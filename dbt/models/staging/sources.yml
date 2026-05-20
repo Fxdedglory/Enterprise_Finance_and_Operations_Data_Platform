@@ -1,0 +1,101 @@
+version: 2
+
+sources:
+  - name: erp
+    description: NetSuite-like ERP exports landed by dlt into Snowflake Bronze.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW_DB') }}"
+    schema: BRONZE
+    config:
+      loaded_at_field: try_to_timestamp_ntz(_ingested_at)
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: gl_transactions
+        identifier: bronze_erp_gl_transactions
+      - name: chart_of_accounts
+        identifier: bronze_erp_chart_of_accounts
+      - name: vendors
+        identifier: bronze_erp_vendors
+      - name: customers
+        identifier: bronze_erp_customers
+      - name: purchase_orders
+        identifier: bronze_erp_purchase_orders
+      - name: invoices
+        identifier: bronze_erp_invoices
+
+  - name: crm
+    description: HubSpot-like sales and customer development exports.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW_DB') }}"
+    schema: BRONZE
+    config:
+      loaded_at_field: try_to_timestamp_ntz(_ingested_at)
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: customers
+        identifier: bronze_crm_customers
+      - name: opportunities
+        identifier: bronze_crm_opportunities
+      - name: pipeline
+        identifier: bronze_crm_pipeline
+      - name: sales_activities
+        identifier: bronze_crm_sales_activities
+
+  - name: ops
+    description: SQL Server-style manufacturing and distribution extracts.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW_DB') }}"
+    schema: BRONZE
+    config:
+      loaded_at_field: try_to_timestamp_ntz(_ingested_at)
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: production_batches
+        identifier: bronze_ops_production_batches
+      - name: inventory
+        identifier: bronze_ops_inventory
+      - name: shipments
+        identifier: bronze_ops_shipments
+      - name: work_orders
+        identifier: bronze_ops_work_orders
+      - name: sites
+        identifier: bronze_ops_sites
+
+  - name: qms
+    description: Quality management system workflow exports.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW_DB') }}"
+    schema: BRONZE
+    config:
+      loaded_at_field: try_to_timestamp_ntz(_ingested_at)
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: capa
+        identifier: bronze_qms_capa
+      - name: deviations
+        identifier: bronze_qms_deviations
+      - name: audits
+        identifier: bronze_qms_audits
+      - name: quality_events
+        identifier: bronze_qms_quality_events
+
+  - name: sharepoint
+    description: Governed manual business uploads collected from SharePoint.
+    database: "{{ env_var('SNOWFLAKE_RAW_DATABASE', 'RAW_DB') }}"
+    schema: BRONZE
+    config:
+      loaded_at_field: try_to_timestamp_ntz(_ingested_at)
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 72, period: hour}
+    tables:
+      - name: manual_forecasts
+        identifier: bronze_sharepoint_manual_forecasts
+      - name: inventory_adjustments
+        identifier: bronze_sharepoint_inventory_adjustments
+      - name: site_targets
+        identifier: bronze_sharepoint_site_targets

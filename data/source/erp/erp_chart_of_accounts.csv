@@ -1,0 +1,9 @@
+account_id,account_name,account_type,is_active,updated_at
+4000,Revenue - Product Sales,Revenue,true,2026-03-26T08:15:00
+4010,Revenue - Service Contracts,Revenue,true,2026-03-26T08:45:00
+5000,Cost of Goods Sold,Expense,true,2026-03-26T08:45:00
+6100,Manufacturing Supplies,Expense,true,2026-03-26T08:45:00
+6200,Quality Assurance Expense,Expense,true,2026-03-26T08:15:00
+7000,Research and Development,Expense,true,2026-03-26T08:15:00
+1100,Accounts Receivable,Asset,true,2026-03-26T08:30:00
+2100,Accounts Payable,Liability,true,2026-03-26T08:45:00

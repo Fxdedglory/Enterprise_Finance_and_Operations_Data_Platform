@@ -1,0 +1,6 @@
+vendor_id,vendor_name,vendor_category,payment_terms,is_critical_supplier,updated_at
+V-1001,Aster Biologics Supply,Critical Materials,Due on Receipt,true,2026-03-31T08:00:00
+V-1002,Northstar Cold Chain,Logistics,Due on Receipt,false,2026-03-31T08:00:00
+V-1003,Keystone Lab Services,Quality Services,Net 30,true,2026-03-31T08:45:00
+V-1004,Mosaic Cleanroom Systems,Facilities,Due on Receipt,false,2026-03-31T08:00:00
+V-1005,Helix Packaging Co,Packaging,Due on Receipt,false,2026-03-31T08:30:00

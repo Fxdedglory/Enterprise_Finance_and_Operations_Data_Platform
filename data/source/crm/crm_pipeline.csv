@@ -1,0 +1,7 @@
+stage_name,stage_probability,stage_sort_order,is_closed_stage,updated_at
+Prospecting,0.15,1,false,2026-04-18T08:15:00
+Qualified,0.3,2,false,2026-04-18T08:15:00
+Proposal,0.55,3,false,2026-04-18T08:30:00
+Contract Review,0.75,4,false,2026-04-18T08:15:00
+Closed Won,1.0,5,true,2026-04-18T08:15:00
+Closed Lost,0.0,6,true,2026-04-18T08:45:00

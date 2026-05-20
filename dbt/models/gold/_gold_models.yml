@@ -1,0 +1,160 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Shared calendar dimension for finance and operations reporting.
+    columns:
+      - name: date_sk
+        description: YYYYMMDD date surrogate key.
+        tests: [not_null, unique]
+
+  - name: dim_customer
+    description: Customer dimension for ERP and CRM analysis.
+    columns:
+      - name: customer_sk
+        description: Customer surrogate key.
+        tests: [not_null, unique]
+
+  - name: dim_vendor
+    description: Vendor dimension for spend analytics.
+    columns:
+      - name: vendor_sk
+        description: Vendor surrogate key.
+        tests: [not_null, unique]
+
+  - name: dim_account
+    description: Chart of accounts dimension for financial statement reporting.
+    columns:
+      - name: account_sk
+        description: Account surrogate key.
+        tests: [not_null, unique]
+
+  - name: dim_site
+    description: Manufacturing and distribution site dimension.
+    columns:
+      - name: site_sk
+        description: Site surrogate key.
+        tests: [not_null, unique]
+
+  - name: dim_product
+    description: Product dimension for inventory, production, and fulfillment analysis.
+    columns:
+      - name: product_sk
+        description: Product surrogate key.
+        tests: [not_null, unique]
+
+  - name: fact_gl_transactions
+    description: General ledger fact table for financial reporting.
+    columns:
+      - name: gl_transaction_sk
+        description: General ledger transaction surrogate key.
+        tests: [not_null, unique]
+      - name: account_sk
+        description: Account dimension key.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_sk
+
+  - name: fact_sales_pipeline
+    description: Sales pipeline fact table for pipeline value, win rate, and velocity KPIs.
+    columns:
+      - name: opportunity_sk
+        description: Opportunity surrogate key.
+        tests: [not_null, unique]
+
+  - name: fact_inventory
+    description: Inventory fact table for lot balances and inventory risk.
+    columns:
+      - name: inventory_sk
+        description: Inventory surrogate key.
+        tests: [not_null, unique]
+      - name: product_sk
+        description: Product dimension key.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_sk
+
+  - name: fact_shipments
+    description: Shipment fact table for fulfillment and cold-chain KPIs.
+    columns:
+      - name: shipment_sk
+        description: Shipment surrogate key.
+        tests: [not_null, unique]
+
+  - name: fact_production_batches
+    description: Production batch fact table for throughput and yield reporting.
+    columns:
+      - name: batch_sk
+        description: Production batch surrogate key.
+        tests: [not_null, unique]
+
+  - name: fact_quality_events
+    description: Quality event fact table for CAPA aging, deviations, audits, and SLA reporting.
+    columns:
+      - name: quality_event_sk
+        description: Quality event surrogate key.
+        tests: [not_null, unique]
+
+  - name: mart_finance_monthly_close
+    description: Monthly finance mart with revenue, expenses, and operating margin.
+    columns:
+      - name: accounting_period
+        description: Accounting period in YYYY-MM format.
+        tests: [not_null, unique]
+
+  - name: mart_invoice_aging
+    description: Invoice aging mart by customer and aging bucket.
+    columns:
+      - name: aging_bucket
+        description: Receivables aging bucket.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Paid", "Current", "1-30", "31-60", "61-90", "90+"]
+
+  - name: mart_vendor_spend
+    description: Vendor spend mart for finance and procurement review.
+    columns:
+      - name: vendor_name
+        description: Vendor display name.
+        tests: [not_null]
+
+  - name: mart_operations_daily_kpis
+    description: Daily operations mart with throughput, fulfillment, yield, and quality hold metrics.
+    columns:
+      - name: metric_date
+        description: KPI activity date.
+        tests: [not_null]
+
+  - name: mart_inventory_risk
+    description: Inventory risk mart by site and product.
+    columns:
+      - name: adjusted_quantity_on_hand
+        description: Adjusted inventory quantity available for analysis.
+
+  - name: mart_sales_pipeline_summary
+    description: Sales pipeline mart by stage and owner.
+    columns:
+      - name: stage_name
+        description: CRM pipeline stage.
+        tests: [not_null]
+
+  - name: mart_quality_sla
+    description: Quality SLA mart for open events, breach counts, and compliance.
+    columns:
+      - name: event_source
+        description: Quality workflow source.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["QUALITY_EVENT", "DEVIATION", "CAPA", "AUDIT"]
+
+  - name: mart_executive_kpis
+    description: Executive KPI rollup spanning finance, fulfillment, production yield, and quality compliance.
+    columns:
+      - name: total_revenue
+        description: Total revenue across available accounting periods.

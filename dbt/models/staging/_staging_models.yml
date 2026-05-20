@@ -1,0 +1,272 @@
+version: 2
+
+models:
+  - name: stg_erp_gl_transactions
+    description: Typed and deduplicated ERP general ledger transaction lines.
+    columns:
+      - name: transaction_id
+        description: ERP general ledger transaction identifier.
+        tests: [not_null, unique]
+      - name: account_id
+        description: Natural key for the chart of accounts.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_erp_chart_of_accounts')
+                field: account_id
+      - name: amount
+        description: Signed transaction amount in source currency.
+        tests: [not_null]
+
+  - name: stg_erp_chart_of_accounts
+    description: Current ERP chart of accounts reference data.
+    columns:
+      - name: account_id
+        description: Account natural key.
+        tests: [not_null, unique]
+      - name: account_type
+        description: Financial statement classification.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Revenue", "Expense", "Asset", "Liability"]
+
+  - name: stg_erp_vendors
+    description: Current ERP vendor master records.
+    columns:
+      - name: vendor_id
+        description: Vendor natural key.
+        tests: [not_null, unique]
+      - name: vendor_category
+        description: Procurement category used for vendor spend analysis.
+
+  - name: stg_erp_customers
+    description: Current ERP customer master records.
+    columns:
+      - name: customer_id
+        description: ERP customer natural key.
+        tests: [not_null, unique]
+      - name: status
+        description: ERP customer lifecycle status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Active", "Inactive"]
+              config:
+                severity: warn
+
+  - name: stg_erp_purchase_orders
+    description: ERP purchase order headers for supplier spend and receipt tracking.
+    columns:
+      - name: purchase_order_id
+        description: Purchase order natural key.
+        tests: [not_null, unique]
+      - name: vendor_id
+        description: Vendor associated with the order.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_erp_vendors')
+                field: vendor_id
+      - name: po_status
+        description: Current purchase order status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Open", "Partially Received", "Closed"]
+
+  - name: stg_erp_invoices
+    description: ERP customer invoices with due dates and settlement status.
+    columns:
+      - name: invoice_id
+        description: Invoice natural key.
+        tests: [not_null, unique]
+      - name: customer_id
+        description: ERP customer billed on the invoice.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_erp_customers')
+                field: customer_id
+      - name: invoice_status
+        description: Invoice collection status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Paid", "Open", "Past Due"]
+
+  - name: stg_crm_customers
+    description: CRM customer account records.
+    columns:
+      - name: crm_customer_id
+        description: CRM customer natural key.
+        tests: [not_null, unique]
+      - name: lifecycle_stage
+        description: CRM lifecycle stage.
+
+  - name: stg_crm_pipeline
+    description: CRM sales stage reference data and stage probabilities.
+    columns:
+      - name: stage_name
+        description: Pipeline stage name.
+        tests: [not_null, unique]
+      - name: stage_probability
+        description: Expected close probability for weighted pipeline.
+        tests: [not_null]
+
+  - name: stg_crm_opportunities
+    description: CRM opportunity records used for pipeline reporting.
+    columns:
+      - name: opportunity_id
+        description: Opportunity natural key.
+        tests: [not_null, unique]
+      - name: stage_name
+        description: Current CRM pipeline stage.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_crm_pipeline')
+                field: stage_name
+
+  - name: stg_crm_sales_activities
+    description: CRM activity records associated with opportunities.
+    columns:
+      - name: activity_id
+        description: CRM activity natural key.
+        tests: [not_null, unique]
+      - name: opportunity_id
+        description: Parent opportunity key.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_crm_opportunities')
+                field: opportunity_id
+
+  - name: stg_ops_sites
+    description: Operations site reference data.
+    columns:
+      - name: site_id
+        description: Site natural key.
+        tests: [not_null, unique]
+      - name: site_type
+        description: Operational site classification.
+
+  - name: stg_ops_inventory
+    description: Inventory lot balances from the manufacturing operations system.
+    columns:
+      - name: inventory_id
+        description: Inventory lot balance natural key.
+        tests: [not_null, unique]
+      - name: inventory_status
+        description: Current inventory disposition.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Available", "Quarantine", "Allocated", "Expired"]
+
+  - name: stg_ops_production_batches
+    description: Manufacturing batch lifecycle and release data.
+    columns:
+      - name: batch_id
+        description: Production batch natural key.
+        tests: [not_null, unique]
+      - name: batch_status
+        description: Batch lifecycle status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Released", "In Process", "Rejected"]
+
+  - name: stg_ops_shipments
+    description: Customer shipment records from distribution operations.
+    columns:
+      - name: shipment_id
+        description: Shipment natural key.
+        tests: [not_null, unique]
+      - name: shipment_status
+        description: Shipment lifecycle status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Delivered", "In Transit", "Delayed"]
+
+  - name: stg_ops_work_orders
+    description: Manufacturing work orders used for capacity planning context.
+    columns:
+      - name: work_order_id
+        description: Work order natural key.
+        tests: [not_null, unique]
+      - name: work_order_status
+        description: Current work order status.
+
+  - name: stg_qms_capa
+    description: Corrective and preventive action workflow records.
+    columns:
+      - name: capa_id
+        description: CAPA natural key.
+        tests: [not_null, unique]
+      - name: capa_status
+        description: Current CAPA workflow status.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["Open", "In Review", "Closed", "Overdue"]
+
+  - name: stg_qms_deviations
+    description: Quality deviation workflow records.
+    columns:
+      - name: deviation_id
+        description: Deviation natural key.
+        tests: [not_null, unique]
+      - name: deviation_status
+        description: Deviation investigation status.
+
+  - name: stg_qms_audits
+    description: Internal, supplier, and regulatory readiness audit records.
+    columns:
+      - name: audit_id
+        description: Audit natural key.
+        tests: [not_null, unique]
+      - name: findings_count
+        description: Count of findings identified in the audit.
+
+  - name: stg_qms_quality_events
+    description: General quality event records used for enterprise quality KPIs.
+    columns:
+      - name: quality_event_id
+        description: Quality event natural key.
+        tests: [not_null, unique]
+      - name: event_status
+        description: Event workflow status.
+
+  - name: stg_sharepoint_manual_forecasts
+    description: Finance and operations monthly forecast uploads from SharePoint.
+    columns:
+      - name: forecast_id
+        description: Forecast upload row identifier.
+        tests: [not_null, unique]
+      - name: forecast_month
+        description: Month the forecast applies to.
+
+  - name: stg_sharepoint_inventory_adjustments
+    description: Governed inventory adjustment uploads from SharePoint.
+    columns:
+      - name: adjustment_id
+        description: Manual inventory adjustment identifier.
+        tests: [not_null, unique]
+      - name: adjustment_reason
+        description: Business reason for the inventory correction.
+
+  - name: stg_sharepoint_site_targets
+    description: Monthly operational target uploads by site.
+    columns:
+      - name: site_id
+        description: Site natural key.
+        tests:
+          - relationships:
+              arguments:
+                to: ref('stg_ops_sites')
+                field: site_id
+      - name: target_month
+        description: Month the target applies to.

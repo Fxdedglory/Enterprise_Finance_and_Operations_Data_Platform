@@ -1,0 +1,39 @@
+name: enterprise_data_platform
+version: "1.0.0"
+config-version: 2
+
+profile: enterprise_data_platform
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+models:
+  enterprise_data_platform:
+    staging:
+      +database: "{{ env_var('SNOWFLAKE_CORE_DATABASE', 'CORE_DB') }}"
+      +schema: STAGING
+      +materialized: view
+      +tags: ["staging"]
+    silver:
+      +database: "{{ env_var('SNOWFLAKE_CORE_DATABASE', 'CORE_DB') }}"
+      +schema: SILVER
+      +materialized: view
+      +tags: ["silver"]
+    gold:
+      +database: "{{ env_var('SNOWFLAKE_MART_DATABASE', 'MART_DB') }}"
+      +schema: GOLD
+      +materialized: table
+      +tags: ["gold"]
+
+tests:
+  enterprise_data_platform:
+    +severity: error
+
