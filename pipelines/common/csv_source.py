@@ -17,6 +17,24 @@ from pipelines.common.run_logging import PipelineRunLogger
 load_dotenv()
 
 
+def _ensure_dlt_snowflake_env() -> None:
+    """Map the platform .env contract into dlt's Snowflake config contract."""
+    mappings = {
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__HOST": "SNOWFLAKE_ACCOUNT",
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__USERNAME": "SNOWFLAKE_USER",
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__PASSWORD": "SNOWFLAKE_PASSWORD",
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__DATABASE": "SNOWFLAKE_RAW_DATABASE",
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__WAREHOUSE": "SNOWFLAKE_WAREHOUSE",
+        "DESTINATION__SNOWFLAKE__CREDENTIALS__ROLE": "SNOWFLAKE_ROLE",
+    }
+    for dlt_key, platform_key in mappings.items():
+        if os.getenv(dlt_key):
+            continue
+        value = os.getenv(platform_key)
+        if value:
+            os.environ[dlt_key] = value
+
+
 def _utc_iso() -> str:
     return datetime.now(UTC).replace(tzinfo=None).isoformat()
 
@@ -86,6 +104,7 @@ def run_csv_ingestion(
         )
 
     try:
+        _ensure_dlt_snowflake_env()
         pipeline = dlt.pipeline(
             pipeline_name=pipeline_name,
             destination="snowflake",
@@ -103,4 +122,3 @@ def run_csv_ingestion(
     except Exception as exc:
         logger.failure(exc)
         raise
-
