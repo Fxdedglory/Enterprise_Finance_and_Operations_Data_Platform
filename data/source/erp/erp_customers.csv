@@ -1,6 +1,0 @@
-customer_id,customer_name,customer_segment,region,status,updated_at
-C-2001,Beacon Health Network,Hospital Network,Northeast,Active,2026-04-02T08:00:00
-C-2002,Meridian Specialty Clinics,Clinic Group,Midwest,Active,2026-04-02T08:45:00
-C-2003,Sierra Research Institute,Research,West,Active,2026-04-02T08:45:00
-C-2004,Summit Cell Therapy Center,Treatment Center,South,Active,2026-04-02T08:00:00
-C-2005,Pioneer Medical Partners,Distributor,Northeast,Active,2026-04-02T08:00:00

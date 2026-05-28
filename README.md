@@ -1,184 +1,292 @@
-# Enterprise Finance & Operations Data Platform
+# Enterprise Finance & Operations ERP Simulator
 
-Production-style ELT platform simulating a regulated regenerative medicine / biotech manufacturing organization modernizing ERP analytics, operational reporting, and executive KPI delivery.
+Standalone NetSuite + SAP HANA-style ERP simulator for a regenerative medicine manufacturing CDMO scenario. The repo generates realistic synthetic source data, exposes a backend/API, and includes an internal admin UI scaffold for monitoring and operating the simulator.
 
-The project is built to resemble an internal enterprise analytics platform, not a tutorial. It includes governed source contracts, Snowflake medallion layers, dbt dimensional models, dlt ingestion, Airflow orchestration, data quality checks, operational observability, and Power BI semantic model guidance.
+## Scope
 
-## Architecture
-
-```text
-Mock Enterprise Sources
-  -> dlt ingestion pipelines
-  -> RAW_DB.BRONZE
-  -> dbt staging models in CORE_DB.STAGING
-  -> dbt silver models in CORE_DB.SILVER
-  -> dbt gold facts, dimensions, and marts in MART_DB.GOLD
-  -> Power BI dashboards
-```
-
-Detailed diagrams live in `docs/architecture/`:
-
-- `ingestion_flow.md`
-- `medallion_architecture.md`
-- `snowflake_schema.md`
-- `powerbi_relationships.md`
-
-## Business Domains
-
-- ERP finance: GL activity, chart of accounts, vendors, customers, purchase orders, invoices.
-- CRM sales: customers, opportunities, pipeline stages, sales activities.
-- Operations: production batches, inventory, shipments, work orders, sites.
-- Quality: CAPAs, deviations, audits, quality events.
-- SharePoint uploads: manual forecasts, inventory adjustments, site targets.
-
-## Repository Layout
+This repo owns:
 
 ```text
-airflow/      Airflow DAGs and alert helpers
-dashboards/   Power BI semantic model notes and DAX measures
-data/         Synthetic source extracts
-dbt/          dbt project, models, tests, macros, snapshots, seeds
-docker/       Airflow/dbt container definitions
-docs/         Architecture diagrams, SOPs, data quality framework
-pipelines/    Python dlt ingestion pipelines
-scripts/      Source generation, Snowflake setup, validation helpers
-tests/        Lightweight local validation tests
-tree/         Project structure reference
+ERP simulator
+Synthetic data generation
+Source-system-like database
+Simulator frontend/admin UI
+Simulator backend/API
+Azure hosting readiness
+GitHub iteration
 ```
 
-## Setup
+This repo does not own:
 
-1. Install Python dependencies:
+```text
+Snowflake loading
+dbt models
+Power BI reports
+SharePoint Reverse ETL
+Clinical donor platform
+HR platform
+teemails.com domain integration
+other E:\ directories
+```
 
-   ```powershell
-   uv sync --extra dev
-   ```
+Downstream ingestion, transformation, reporting, and reverse ETL belong later in:
 
-2. Copy environment values:
+```text
+E:\Data_Platform_Engineer_Cloud_Platform
+```
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+## Guardrails
 
-3. Update `.env` with Snowflake credentials and optional alerting settings.
+Do not use:
 
-4. Bootstrap Snowflake as a privileged role:
+```text
+Docker
+Docker Compose
+uv
+Kubernetes
+AKS
+Helm
+container deployment configs
+```
 
-   ```sql
-   -- Run scripts/snowflake_setup.sql in Snowflake
-   ```
-
-5. Generate synthetic source extracts:
-
-   ```powershell
-   uv run python scripts/generate_synthetic_sources.py --output-root data/source --scale 3
-   ```
-
-6. Run dlt ingestion:
-
-   ```powershell
-   uv run python -m pipelines.erp.ingest_erp --data-root data/source
-   uv run python -m pipelines.crm.ingest_crm --data-root data/source
-   uv run python -m pipelines.ops.ingest_ops --data-root data/source
-   uv run python -m pipelines.qms.ingest_qms --data-root data/source
-   uv run python -m pipelines.sharepoint.ingest_sharepoint --data-root data/source
-   ```
-
-7. Run dbt:
-
-   ```powershell
-   Set-Location dbt
-   uv run dbt debug
-   uv run dbt source freshness
-   uv run dbt build
-   ```
-
-8. Start Airflow locally:
-
-   ```powershell
-   docker compose up airflow-init
-   docker compose up airflow-webserver airflow-scheduler
-   ```
-
-   Airflow UI: `http://localhost:8080`, username `admin`, password `admin`.
-
-## Airflow DAGs
-
-- `erp_finance_bronze_ingestion`: generates local source extracts, validates ERP files, loads Bronze via dlt, and validates platform structure.
-- `dbt_medallion_transformations`: runs source freshness, staging, Silver, Gold, dbt tests, and exports test results.
-- `power_bi_reporting_refresh`: validates Gold marts and triggers the Power BI refresh placeholder.
-
-## Snowflake Design
-
-Databases:
-
-- `RAW_DB`: immutable source-shaped Bronze tables.
-- `CORE_DB`: staging, Silver models, and observability.
-- `MART_DB`: Gold facts, dimensions, and marts.
-
-Warehouses:
-
-- `INGEST_WH`
-- `TRANSFORM_WH`
-- `REPORTING_WH`
-
-Roles:
-
-- `DATA_ENGINEER`
-- `FINANCE_ANALYST`
-- `OPERATIONS_ANALYST`
-- `EXECUTIVE_READER`
-
-## dbt Layers
-
-- Staging models standardize source naming, types, deduplication, and freshness.
-- Silver models conform customers, sites, products, accounts, vendors, and core business entities.
-- Gold models expose star schema dimensions/facts and KPI marts for Power BI.
-
-Incremental Silver models use Snowflake `merge` strategy and `updated_at` watermarks.
-
-## Data Quality
-
-Quality controls include:
-
-- dbt source freshness checks.
-- `unique`, `not_null`, `accepted_values`, and `relationships` tests.
-- Singular business-rule tests for invoice amounts, GL account integrity, and quality due dates.
-- Pipeline observability tables:
-  - `CORE_DB.OBSERVABILITY.pipeline_run_history`
-  - `CORE_DB.OBSERVABILITY.pipeline_alerts`
-  - `CORE_DB.OBSERVABILITY.data_quality_results`
-
-## Power BI Delivery
-
-Power BI assets are documented under `dashboards/powerbi/`.
-
-Dashboards:
-
-- Executive: revenue, operating margin, fulfillment, late shipments, open CAPAs, SLA compliance.
-- Operations: throughput, inventory risk, yield, production trends, quality incidents.
-- Finance: GL activity, spend by vendor, invoice aging, monthly close trends.
-- Quality: CAPA aging, open deviations, SLA breaches, audit closure time.
-
-## Operational SOPs
-
-Runbooks live in `docs/sop/`:
-
-- Pipeline restart procedures.
-- dbt deployment steps.
-- Airflow troubleshooting.
-- Snowflake role management.
-
-## Local Validation
-
-Run lightweight checks:
+Preferred local setup:
 
 ```powershell
-uv run python scripts/validate_project_structure.py
-uv run pytest
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
 ```
 
-## Resume Alignment
+## Business Scenario
 
-This project supports resume bullets around Snowflake warehouse engineering, dbt medallion modeling, dlt ingestion, Airflow orchestration, Power BI semantic modeling, enterprise KPI reporting, data quality monitoring, and pipeline observability.
+The simulator models a multi-site regenerative medicine manufacturing company with finance, procurement, inventory, production, quality, customer order, and site operations activity.
 
+Required sites:
+
+```text
+Alachua, Florida
+West Lafayette, Indiana
+Eden Prairie, Minnesota
+Glencoe, Minnesota
+Neunkirchen, Germany
+Glasgow, United Kingdom
+Marton, New Zealand
+```
+
+## Source Domains
+
+NetSuite-like finance and ERP:
+
+```text
+subsidiaries
+accounting periods
+chart of accounts
+departments
+classes
+locations
+customers
+vendors
+items
+transactions and transaction lines
+journal entries and journal entry lines
+sales orders and invoices
+payments
+purchase orders and vendor bills
+budget and forecast versions
+fiscal close status
+```
+
+SAP HANA-like manufacturing and operations:
+
+```text
+plants
+storage locations
+material master
+units of measure
+batches/lots
+work centers
+routings and operations
+production orders and operations
+goods receipts and goods issues
+inventory movements
+inspection lots
+quality results
+nonconformance events
+cost centers
+profit centers
+material cost records
+site operations status
+```
+
+## App/API
+
+The admin UI should look like an internal enterprise operations platform. Planned sections:
+
+```text
+Simulator Dashboard
+Finance Activity
+GL Activity
+Sales Orders
+Purchase Orders
+Inventory
+Manufacturing Orders
+Quality Events
+Sites
+Vendors
+Customers
+Generation Jobs
+Source Freshness
+Schema Drift Events
+Data Quality Issues
+```
+
+Planned API route groups:
+
+```text
+/api/health
+/api/simulator/status
+/api/generation/runs
+/api/netsuite/*
+/api/sap/*
+/api/exports/*
+/api/monitoring/*
+```
+
+Backend route groups:
+
+```text
+/api/health
+/api/simulator/status
+/api/generation/runs
+/api/generation/seed
+/api/generation/incremental
+/api/netsuite/*
+/api/sap/*
+/api/exports/*
+/api/monitoring/*
+```
+
+Frontend scaffold:
+
+```text
+app/frontend/
+```
+
+Backend scaffold:
+
+```text
+app/backend/
+```
+
+## Local Commands
+
+Generate seed data:
+
+```powershell
+python scripts/generate_seed_data.py --output-root data/synthetic --seed 42 --scale 1
+```
+
+Validate generated data:
+
+```powershell
+python scripts/validate_erp_data.py --output-root data/synthetic
+```
+
+Generate an incremental batch:
+
+```powershell
+python scripts/generate_incremental_events.py --business-date 2026-05-28
+```
+
+Export a source batch:
+
+```powershell
+python scripts/export_source_batches.py
+```
+
+Run backend/API:
+
+```powershell
+uvicorn app.backend.main:app --reload
+```
+
+Run tests:
+
+```powershell
+python -m pytest
+ruff check .
+```
+
+Run frontend:
+
+```powershell
+Set-Location app/frontend
+npm install
+npm run dev
+```
+
+## Documentation
+
+Planning docs created for this reset:
+
+```text
+docs/architecture/repo_cleanup_plan.md
+docs/architecture/no_docker_no_uv_migration.md
+docs/architecture/implementation_backlog.md
+docs/contracts/enterprise_erp_simulator_contract.md
+docs/mappings/netsuite_like_domain_model.md
+docs/mappings/sap_hana_like_domain_model.md
+docs/mappings/future_source_to_snowflake_handoff.md
+docs/runbooks/local_development_runbook.md
+docs/runbooks/downstream_handoff_to_data_platform.md
+docs/azure/azure_hosting_plan.md
+```
+
+## Repository Structure
+
+```text
+app/
+  backend/
+  frontend/
+data/
+  synthetic/
+    netsuite/
+    sap_hana/
+    exports/
+  reference/
+docs/
+  architecture/
+  contracts/
+  mappings/
+  runbooks/
+  azure/
+scripts/
+  generate_seed_data.py
+  generate_netsuite_finance_data.py
+  generate_sap_operations_data.py
+  generate_incremental_events.py
+  export_source_batches.py
+  validate_erp_data.py
+sql/
+  source_ddl/
+  sample_queries/
+tests/
+logs/
+tree/
+requirements.txt
+README.md
+```
+
+## Azure Direction
+
+Preferred hosting pattern:
+
+```text
+Azure App Service for web app/API
+Azure Database for PostgreSQL or Azure SQL for simulator persistence
+Azure Storage for export/log artifacts if needed
+Application Insights for monitoring
+```
+
+No Docker and no Kubernetes.

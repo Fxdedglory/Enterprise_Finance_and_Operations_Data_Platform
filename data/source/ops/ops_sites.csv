@@ -1,4 +1,0 @@
-site_id,site_name,state_code,site_type,is_active,updated_at
-S-01,Cambridge Cell Therapy,MA,Manufacturing,true,2026-03-31T08:15:00
-S-02,Raleigh Fill Finish,NC,Manufacturing,true,2026-03-31T08:00:00
-S-03,Phoenix Distribution,AZ,Distribution,true,2026-03-31T08:00:00

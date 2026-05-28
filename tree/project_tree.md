@@ -1,36 +1,47 @@
 # Project Tree
 
 ```text
-Enterprise_Data_Platform/
-|-- airflow/
-|   |-- dags/
-|   `-- include/
-|-- dashboards/
-|   `-- powerbi/
+Enterprise_Finance_and_Operations_Data_Platform/
+|-- app/
+|   |-- backend/
+|   |   |-- __init__.py
+|   |   `-- main.py
+|   |-- frontend/
+|   |   |-- src/
+|   |   |   |-- App.jsx
+|   |   |   |-- main.jsx
+|   |   |   `-- styles.css
+|   |   |-- index.html
+|   |   `-- package.json
+|   `-- __init__.py
 |-- data/
-|   `-- source/
-|-- dbt/
-|   |-- macros/
-|   |-- models/
-|   |   |-- staging/
-|   |   |-- silver/
-|   |   `-- gold/
-|   |-- seeds/
-|   |-- snapshots/
-|   `-- tests/
-|-- docker/
+|   |-- reference/
+|   |   `-- sites.csv
+|   `-- synthetic/
+|       |-- exports/
+|       |-- netsuite/
+|       `-- sap_hana/
 |-- docs/
 |   |-- architecture/
-|   `-- sop/
-|-- pipelines/
-|   |-- common/
-|   |-- erp/
-|   |-- crm/
-|   |-- ops/
-|   |-- qms/
-|   `-- sharepoint/
+|   |-- azure/
+|   |-- contracts/
+|   |-- mappings/
+|   `-- runbooks/
 |-- scripts/
+|   |-- export_source_batches.py
+|   |-- generate_incremental_events.py
+|   |-- generate_netsuite_finance_data.py
+|   |-- generate_sap_operations_data.py
+|   |-- generate_seed_data.py
+|   |-- simulator_common.py
+|   `-- validate_erp_data.py
+|-- sql/
+|   |-- sample_queries/
+|   `-- source_ddl/
 |-- tests/
+|-- logs/
+|-- tree/
+|-- requirements.txt
+|-- pyproject.toml
 `-- README.md
 ```
-

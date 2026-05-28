@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from scripts.generate_seed_data import generate_seed_data
+from scripts.simulator_common import METADATA_FIELDS, read_csv
+
+
+def test_seed_generation_creates_netsuite_and_sap_tables(tmp_path: Path) -> None:
+    counts = generate_seed_data(tmp_path, seed=42, scale=1)
+
+    assert counts["netsuite"]["transactions"] > 0
+    assert counts["netsuite"]["sales_orders"] > 0
+    assert counts["sap_hana"]["production_orders"] > 0
+    assert counts["sap_hana"]["inventory_movements"] > 0
+
+    invoice_rows = read_csv(tmp_path / "netsuite" / "invoices.csv")
+    movement_rows = read_csv(tmp_path / "sap_hana" / "inventory_movements.csv")
+
+    assert set(METADATA_FIELDS).issubset(invoice_rows[0])
+    assert set(METADATA_FIELDS).issubset(movement_rows[0])
+
+
+def test_seed_generation_is_deterministic_for_business_keys(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+
+    generate_seed_data(first, seed=99, scale=1)
+    generate_seed_data(second, seed=99, scale=1)
+
+    first_orders = read_csv(first / "netsuite" / "sales_orders.csv")
+    second_orders = read_csv(second / "netsuite" / "sales_orders.csv")
+
+    assert [row["sales_order_id"] for row in first_orders] == [
+        row["sales_order_id"] for row in second_orders
+    ]

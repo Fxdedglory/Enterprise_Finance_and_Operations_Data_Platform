@@ -1,0 +1,213 @@
+# Implementation Backlog
+
+Status: active implementation backlog. Initial cleanup and scaffold are complete.
+
+## Iteration 1: Repo Cleanup
+
+Commit name: `repo cleanup`
+
+Tasks:
+
+```text
+[x] Replace old README commands with actual simulator setup commands
+[x] Add requirements.txt
+[x] Replace .env.example with simulator-specific placeholders
+[x] Remove Docker files
+[x] Remove uv.lock
+[x] Remove or archive Airflow, dbt, dlt, Snowflake, Power BI, and SharePoint implementation files
+[x] Replace structure tests with simulator structure tests
+[x] Update GitHub Actions to pip-based validation
+```
+
+Done:
+
+```text
+No Docker
+No uv
+No downstream implementation code
+No secrets committed
+Tests reflect simulator target
+```
+
+## Iteration 2: Contracts and Source DDL
+
+Commit name: `docs contracts`
+
+Tasks:
+
+```text
+[ ] Add SQL source DDL for NetSuite-like entities
+[ ] Add SQL source DDL for SAP HANA-like entities
+[ ] Add source metadata contract tests
+[ ] Add sample queries for row counts and freshness
+```
+
+Done:
+
+```text
+Source tables are documented
+Relationships are clear
+DDL is source-shaped, not warehouse-shaped
+```
+
+## Iteration 3: Data Model and Persistence Scaffold
+
+Commit name: `data model`
+
+Tasks:
+
+```text
+[ ] Create app/backend scaffold
+[ ] Add database models
+[ ] Add migration strategy if needed
+[ ] Add seed reference data for sites, subsidiaries, plants, accounts, materials
+```
+
+Done:
+
+```text
+Local database can be initialized
+Reference data loads successfully
+Core relationships validate
+```
+
+## Iteration 4: Generator Scripts
+
+Commit name: `generator scripts`
+
+Tasks:
+
+```text
+[ ] Build generate_seed_data.py
+[ ] Build generate_netsuite_finance_data.py
+[ ] Build generate_sap_operations_data.py
+[ ] Build generate_incremental_events.py
+[ ] Add deterministic seed mode
+[ ] Add late-arriving records, updates, soft deletes, cancellations, and schema drift examples
+```
+
+Done:
+
+```text
+Seed generation works
+Incremental generation works
+Generated row volumes are realistic
+Validation passes
+```
+
+## Iteration 5: Backend Scaffold
+
+Commit name: `backend scaffold`
+
+Tasks:
+
+```text
+[ ] Add health endpoint
+[ ] Add simulator status endpoint
+[ ] Add generation run endpoints
+[ ] Add row count endpoint
+[ ] Add NetSuite-like read endpoints
+[ ] Add SAP-like read endpoints
+[ ] Add monitoring endpoints
+[ ] Add export batch endpoint
+```
+
+Done:
+
+```text
+API starts locally
+Health check returns OK
+Core endpoints return data
+Tests cover endpoint contracts
+```
+
+## Iteration 6: Frontend Scaffold
+
+Commit name: `frontend scaffold`
+
+Tasks:
+
+```text
+[ ] Create internal admin layout
+[ ] Add simulator dashboard
+[ ] Add row counts and status views
+[ ] Add finance and operations tables
+[ ] Add generation jobs view
+[ ] Add freshness, schema drift, and data quality views
+[ ] Connect to backend API
+```
+
+Done:
+
+```text
+UI runs locally
+Core navigation works
+Dashboard reflects backend state
+No marketing-style landing page
+```
+
+## Iteration 7: Validation and Export
+
+Commit name: `validation scripts`
+
+Tasks:
+
+```text
+[ ] Build validate_erp_data.py
+[ ] Build export_source_batches.py
+[ ] Add manifest generation
+[ ] Add generated data size checks
+[ ] Add foreign key and watermark checks
+```
+
+Done:
+
+```text
+Export batch created
+Manifest includes row counts and watermarks
+Validation catches seeded issues
+```
+
+## Iteration 8: Azure Docs and Hosting Readiness
+
+Commit name: `azure docs`
+
+Tasks:
+
+```text
+[ ] Confirm App Service startup command
+[ ] Document database migration/deployment steps
+[ ] Document App Settings
+[ ] Document export storage setup
+[ ] Add cost controls
+```
+
+Done:
+
+```text
+No Docker deployment path
+No Kubernetes references
+Azure resource reuse strategy documented
+```
+
+## Ongoing GitHub Workflow
+
+Before each push:
+
+```text
+[ ] Run tests if present
+[ ] Check secrets
+[ ] Check generated data size
+[ ] Update README
+[ ] Update tree snapshot if sync-tree is available
+```
+
+Each iteration is done when:
+
+```text
+work committed
+GitHub remote verified
+README updated
+no secrets committed
+no unnecessary generated bulk data committed
+```

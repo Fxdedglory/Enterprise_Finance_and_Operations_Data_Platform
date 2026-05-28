@@ -1,2 +1,0 @@
-"""SharePoint upload ingestion package."""
-

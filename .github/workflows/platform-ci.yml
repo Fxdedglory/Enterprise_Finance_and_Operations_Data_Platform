@@ -1,4 +1,4 @@
-name: platform-ci
+name: erp-simulator-ci
 
 on:
   pull_request:
@@ -10,14 +10,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     env:
-      SNOWFLAKE_ACCOUNT: dummy
-      SNOWFLAKE_USER: dummy
-      SNOWFLAKE_PASSWORD: dummy
-      SNOWFLAKE_ROLE: DATA_ENGINEER
-      SNOWFLAKE_WAREHOUSE: TRANSFORM_WH
-      SNOWFLAKE_RAW_DATABASE: RAW_DB
-      SNOWFLAKE_CORE_DATABASE: CORE_DB
-      SNOWFLAKE_MART_DATABASE: MART_DB
+      SIMULATOR_ENV: ci
+      SIMULATOR_DATA_ROOT: data/synthetic
     steps:
       - uses: actions/checkout@v4
 
@@ -25,24 +19,33 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install uv
-        run: python -m pip install uv
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: app/frontend/package-lock.json
 
-      - name: Install dependencies
-        run: uv sync --extra dev
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Generate synthetic sources
-        run: uv run python scripts/generate_synthetic_sources.py --output-root data/source --scale 1
+      - name: Generate simulator seed data
+        run: python scripts/generate_seed_data.py --output-root data/synthetic --scale 1 --seed 42
 
-      - name: Validate project structure
-        run: uv run python scripts/validate_project_structure.py
-
-      - name: Lint Python
-        run: uv run ruff check .
+      - name: Validate simulator data
+        run: python scripts/validate_erp_data.py --output-root data/synthetic
 
       - name: Run tests
-        run: uv run python -m pytest
+        run: python -m pytest
 
-      - name: Parse dbt project
-        run: uv run dbt parse --project-dir dbt --profiles-dir dbt --no-partial-parse
+      - name: Lint Python
+        run: ruff check .
 
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: app/frontend
+        run: npm run build

@@ -1,2 +1,0 @@
-"""CRM ingestion package."""
-
