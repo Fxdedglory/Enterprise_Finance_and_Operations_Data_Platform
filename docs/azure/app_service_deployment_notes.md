@@ -9,7 +9,7 @@ Start simple:
 ```text
 Backend/API: Azure App Service, Python 3.12
 Frontend: built Vite assets served separately or by a future backend static route
-Persistence: local CSV for demos, PostgreSQL/Azure SQL planned
+Persistence: CSV for local demos, Azure Database for PostgreSQL for durable source state
 Exports: local CSV for demos, Azure Storage planned
 Monitoring: Application Insights planned
 ```
@@ -60,17 +60,18 @@ SIMULATOR_DATA_ROOT=/home/site/wwwroot/data/synthetic
 SIMULATOR_EXPORT_ROOT=/home/site/wwwroot/data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
 SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
-SIMULATOR_STORAGE_BACKEND=csv
+SIMULATOR_STORAGE_BACKEND=postgresql
+SIMULATOR_DATABASE_URL=<Azure Database for PostgreSQL connection string, set in App Settings>
 SIMULATOR_CORS_ORIGINS=https://<frontend-hostname>
 APPINSIGHTS_CONNECTION_STRING=<set in Azure, do not commit>
 AZURE_STORAGE_CONNECTION_STRING=<optional, set in Azure, do not commit>
 ```
 
-Future database settings after database persistence is implemented:
+Local/demo file-backed settings:
 
 ```text
-SIMULATOR_STORAGE_BACKEND=postgresql
-SIMULATOR_DATABASE_URL=<set in Azure, do not commit>
+SIMULATOR_STORAGE_BACKEND=csv
+SIMULATOR_DATABASE_URL=
 ```
 
 Frontend build setting:
@@ -109,6 +110,20 @@ Expected readiness:
 /api/health -> status ok
 /api/simulator/health -> status healthy or attention with validation details
 /api/dashboard/summary -> status ready after seed data exists
+/api/simulator/status -> database_connectivity.status ok when DB mode is enabled
+```
+
+## PostgreSQL Deployment Preparation
+
+Do not provision resources from this repo yet. Before a future deployment:
+
+```text
+[ ] Confirm whether an existing Azure Database for PostgreSQL Flexible Server can be reused.
+[ ] Confirm database name, firewall/private networking, and SSL settings.
+[ ] Store SIMULATOR_DATABASE_URL only in App Service settings, GitHub secrets, or Key Vault.
+[ ] Run python scripts/init_source_database.py from an approved deployment context.
+[ ] Run python scripts/load_seed_data_to_database.py --generate-first --truncate only against the intended simulator database.
+[ ] Keep generated exports out of Git; use Azure Storage only after account reuse is approved.
 ```
 
 ## GitHub Actions
@@ -130,7 +145,7 @@ It does not log in to Azure, provision resources, or deploy.
 ## Known Limitations
 
 - File-backed generated data is not durable production persistence.
-- Database persistence is scaffolded as a seam but not implemented.
+- PostgreSQL source persistence is implemented as an optional path.
 - Azure Storage export writing is planned but not implemented.
 - Application Insights variables are documented but SDK instrumentation is not yet wired.
 - Frontend static serving from the backend is not yet implemented.

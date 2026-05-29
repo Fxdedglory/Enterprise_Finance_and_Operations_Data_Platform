@@ -191,7 +191,7 @@ APPINSIGHTS_CONNECTION_STRING=
 AZURE_STORAGE_CONNECTION_STRING=
 ```
 
-`SIMULATOR_STORAGE_BACKEND=csv` is the implemented persistence mode today. `SIMULATOR_DATABASE_URL` is reserved for the future PostgreSQL/Azure SQL implementation.
+`SIMULATOR_STORAGE_BACKEND=csv` is the default local mode. `SIMULATOR_STORAGE_BACKEND=postgresql` enables the optional PostgreSQL-backed source-record store when `SIMULATOR_DATABASE_URL` is set.
 
 ## Local Commands
 
@@ -229,6 +229,24 @@ Export a source batch:
 
 ```powershell
 python scripts/export_source_batches.py
+```
+
+Initialize a PostgreSQL source database:
+
+```powershell
+python scripts/init_source_database.py --database-url $env:SIMULATOR_DATABASE_URL
+```
+
+Generate/load seed data into PostgreSQL:
+
+```powershell
+python scripts/load_seed_data_to_database.py --generate-first --truncate --seed 42 --scale 1
+```
+
+Export PostgreSQL-backed source data:
+
+```powershell
+python scripts/export_database_batches.py --export-root data/synthetic/exports
 ```
 
 Run backend/API:
@@ -360,10 +378,14 @@ scripts/
   generate_incremental_events.py
   generation_service.py
   run_continuous_generation.py
+  init_source_database.py
+  load_seed_data_to_database.py
+  export_database_batches.py
   export_source_batches.py
   validate_erp_data.py
 sql/
   source_ddl/
+    postgresql_source_database.sql
   sample_queries/
 tests/
 logs/
@@ -407,4 +429,5 @@ Azure Storage export writing is planned but not implemented.
 Application Insights settings are documented but SDK instrumentation is not wired yet.
 The backend does not yet serve the frontend dist directory directly.
 Continuous generation is local-process based; hosted scheduling is intentionally not implemented yet.
+PostgreSQL source persistence is implemented as an optional path; local smoke tests do not require a running database.
 ```

@@ -215,6 +215,31 @@ Generated bulk data and exports remain ignored
 Writes use staging/temp-file safety patterns
 ```
 
+## Iteration 10: PostgreSQL Persistence Path
+
+Commit name: `add postgres persistence path`
+
+Tasks:
+
+```text
+[x] Add PostgreSQL source database DDL
+[x] Add optional DatabaseSourceStore behind SIMULATOR_STORAGE_BACKEND
+[x] Keep csv as the default local mode
+[x] Add init, seed-load, and database export scripts
+[x] Add API storage health/database connectivity details
+[x] Add tests for CSV and DB storage abstractions without external services
+[x] Update Azure Database for PostgreSQL docs and app settings
+```
+
+Done:
+
+```text
+Local smoke tests do not require PostgreSQL
+Database mode can be enabled with SIMULATOR_STORAGE_BACKEND=postgresql and SIMULATOR_DATABASE_URL
+No Azure resources are provisioned
+No generated bulk data is committed
+```
+
 ## Ongoing GitHub Workflow
 
 Before each push:

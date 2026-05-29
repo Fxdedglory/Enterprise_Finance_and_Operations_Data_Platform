@@ -197,7 +197,23 @@ site_id
 
 ## Storage Contract
 
-Development storage is currently file-backed CSV/JSON for portability and deterministic local demos. The API is behind a storage abstraction so the design can later move to Azure SQL or Azure Database for PostgreSQL.
+Development storage defaults to file-backed CSV/JSON for portability and deterministic local demos. PostgreSQL is implemented as an optional database-backed mode through `SIMULATOR_STORAGE_BACKEND=postgresql`.
+
+Implemented storage modes:
+
+```text
+csv
+postgresql
+postgres
+```
+
+PostgreSQL source records are stored in:
+
+```text
+simulator_source.source_records
+```
+
+The record ledger stores source namespace, source table, source primary key, batch/watermark metadata, and a JSONB payload so source schema drift can be preserved without breaking exports.
 
 Exports should be written under:
 

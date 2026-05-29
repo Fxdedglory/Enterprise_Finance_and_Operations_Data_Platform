@@ -30,22 +30,30 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |   |-- mappings/
 |   `-- runbooks/
 |-- scripts/
+|   |-- database_persistence.py
+|   |-- export_database_batches.py
 |   |-- export_source_batches.py
 |   |-- generate_incremental_events.py
 |   |-- generate_netsuite_finance_data.py
 |   |-- generate_sap_operations_data.py
 |   |-- generate_seed_data.py
 |   |-- generation_service.py
+|   |-- init_source_database.py
+|   |-- load_seed_data_to_database.py
 |   |-- run_continuous_generation.py
 |   |-- simulator_common.py
 |   `-- validate_erp_data.py
 |-- sql/
 |   |-- sample_queries/
 |   `-- source_ddl/
+|       |-- netsuite_like_source_ddl.sql
+|       |-- postgresql_source_database.sql
+|       `-- sap_hana_like_source_ddl.sql
 |-- tests/
 |   |-- test_backend_api.py
 |   |-- test_generation_service.py
 |   |-- test_seed_generation.py
+|   |-- test_storage_abstraction.py
 |   `-- test_validation_and_exports.py
 |-- logs/
 |-- tree/

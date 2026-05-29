@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.backend.config import Settings, get_settings
 from app.backend.storage import SourceStore, create_source_store
+from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
 from scripts.generation_service import (
     get_generation_status,
@@ -55,16 +56,36 @@ def source_store() -> SourceStore:
     )
 
 
+def _is_database_mode() -> bool:
+    return settings().storage_backend in {"postgres", "postgresql"}
+
+
+def _storage_health() -> dict[str, Any]:
+    try:
+        return source_store().health_check()
+    except Exception as exc:
+        return {
+            "status": "failed",
+            "backend": settings().storage_backend,
+            "database_configured": settings().is_database_configured,
+            "message": str(exc),
+        }
+
+
 def _csv_rows(source: str, entity: str, limit: int) -> list[dict[str, str]]:
     entity_name = safe_entity_name(entity)
-    rows = source_store().read_table(source, entity_name, limit)
-    if not rows and not source_store().table_path(source, entity_name).exists():
+    store = source_store()
+    rows = store.read_table(source, entity_name, limit)
+    if not rows and not store.table_exists(source, entity_name):
         raise HTTPException(status_code=404, detail=f"Unknown source entity: {source}.{entity}")
     return rows
 
 
 def _source_counts(source: str) -> dict[str, int]:
-    return source_store().row_counts(source)
+    try:
+        return source_store().row_counts(source)
+    except Exception:
+        return {}
 
 
 def _read_source_table(source: str, table: str) -> list[dict[str, str]]:
@@ -189,6 +210,7 @@ def simulator_status() -> dict[str, Any]:
         "export_root": str(settings().export_root),
         "storage_backend": settings().storage_backend,
         "database_configured": settings().is_database_configured,
+        "database_connectivity": _storage_health(),
         "row_counts": counts,
         "exports": len(_export_manifests()),
         "generator_status": generator["status"],
@@ -208,6 +230,7 @@ def simulator_config() -> dict[str, Any]:
         "continuous_interval_seconds": current_settings.continuous_interval_seconds,
         "storage_backend": current_settings.storage_backend,
         "database_configured": current_settings.is_database_configured,
+        "database_connectivity": _storage_health(),
         "azure_storage_configured": current_settings.is_azure_storage_configured,
         "appinsights_configured": current_settings.is_appinsights_configured,
         "cors_origin_count": len(current_settings.cors_origins),
@@ -218,13 +241,17 @@ def simulator_config() -> dict[str, Any]:
 def simulator_health() -> dict[str, Any]:
     validation = _validation_payload()
     status = simulator_status()
+    storage_health = _storage_health()
     return {
-        "status": "healthy" if status["status"] == "ready" and validation["status"] == "passed" else "attention",
+        "status": "healthy"
+        if status["status"] == "ready" and validation["status"] == "passed" and storage_health["status"] == "ok"
+        else "attention",
         "api": "ok",
         "data_status": status["status"],
         "validation_status": validation["status"],
         "validation_issue_count": validation["issue_count"],
         "storage_backend": settings().storage_backend,
+        "database_connectivity": storage_health,
         "azure_storage_configured": settings().is_azure_storage_configured,
         "appinsights_configured": settings().is_appinsights_configured,
         "checked_at": utc_now(),
@@ -269,12 +296,21 @@ def generation_logs(limit: int = Query(default=50, ge=1, le=200)) -> list[dict[s
 
 @app.post("/api/generation/seed")
 def run_seed_generation(request: SeedRequest) -> dict[str, str]:
-    return run_seed_cycle(
+    run = run_seed_cycle(
         settings().data_root,
         seed=request.seed,
         scale=request.scale,
         export_root=settings().export_root,
     )
+    if _is_database_mode() and settings().is_database_configured and run["status"] == "succeeded":
+        load_seed_data_to_database(
+            settings().data_root,
+            database_url=settings().database_url,
+            seed=request.seed,
+            scale=request.scale,
+            truncate=True,
+        )
+    return run
 
 
 @app.post("/api/generation/incremental")
@@ -351,11 +387,18 @@ def export_files() -> list[dict[str, Any]]:
 
 @app.post("/api/exports/batches")
 def create_export_batch(request: ExportRequest) -> dict[str, str]:
-    batch_root = export_source_batches(
-        settings().data_root,
-        batch_id=request.batch_id,
-        export_root=settings().export_root,
-    )
+    if _is_database_mode():
+        batch_root = export_database_source_batches(
+            settings().export_root,
+            database_url=settings().database_url,
+            batch_id=request.batch_id,
+        )
+    else:
+        batch_root = export_source_batches(
+            settings().data_root,
+            batch_id=request.batch_id,
+            export_root=settings().export_root,
+        )
     return {"status": "succeeded", "batch_path": str(batch_root)}
 
 

@@ -59,6 +59,24 @@ Export source batch:
 python scripts/export_source_batches.py
 ```
 
+Optional PostgreSQL source database initialization:
+
+```powershell
+python scripts/init_source_database.py --database-url $env:SIMULATOR_DATABASE_URL
+```
+
+Optional PostgreSQL seed load:
+
+```powershell
+python scripts/load_seed_data_to_database.py --generate-first --truncate --seed 42 --scale 1
+```
+
+Optional PostgreSQL-backed export:
+
+```powershell
+python scripts/export_database_batches.py --export-root data/synthetic/exports
+```
+
 Validate generated source data:
 
 ```powershell
@@ -149,6 +167,20 @@ AZURE_STORAGE_CONNECTION_STRING=
 ```
 
 Old downstream platform variables are intentionally absent.
+
+## PostgreSQL Persistence Mode
+
+CSV remains the local default. To use PostgreSQL:
+
+```powershell
+$env:SIMULATOR_STORAGE_BACKEND="postgresql"
+$env:SIMULATOR_DATABASE_URL="postgresql+psycopg://USER:PASSWORD@HOST:5432/DBNAME?sslmode=require"
+python scripts/init_source_database.py
+python scripts/load_seed_data_to_database.py --generate-first --truncate
+uvicorn app.backend.main:app --reload
+```
+
+The database path stores source records in `simulator_source.source_records` with indexed source namespace, table, business key, watermark, batch, and JSONB payload fields. This preserves schema drift and CSV export compatibility. Local tests use mocks/in-memory stores and do not require PostgreSQL.
 
 ## Export Manifests
 

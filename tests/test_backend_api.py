@@ -40,6 +40,8 @@ def test_status_endpoint_returns_row_count_shape() -> None:
     assert "row_counts" in payload
     assert "netsuite" in payload["row_counts"]
     assert "sap_hana" in payload["row_counts"]
+    assert payload["storage_backend"] == "csv"
+    assert payload["database_connectivity"]["status"] == "ok"
 
 
 def test_dashboard_summary_endpoint_returns_operational_sections() -> None:
@@ -74,6 +76,7 @@ def test_config_endpoint_does_not_expose_secret_values() -> None:
     assert response.status_code == 200
     payload = response.json()
     assert "storage_backend" in payload
+    assert "database_connectivity" in payload
     assert "SIMULATOR_DATABASE_URL" not in payload
     assert "AZURE_STORAGE_CONNECTION_STRING" not in payload
 
@@ -132,3 +135,22 @@ def test_generation_seed_and_validation_api_record_runs(temp_simulator_settings:
     assert validation_response.json()["status"] == "passed"
     assert runs_response.status_code == 200
     assert runs_response.json()[0]["generation_type"] == "seed"
+
+
+def test_simulator_status_reports_database_mode_configuration_gap(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("SIMULATOR_STORAGE_BACKEND", "postgresql")
+    monkeypatch.setenv("SIMULATOR_DATABASE_URL", "")
+    monkeypatch.setenv("SIMULATOR_DATA_ROOT", str(tmp_path / "synthetic"))
+    get_settings.cache_clear()
+    client = TestClient(app)
+
+    response = client.get("/api/simulator/status")
+
+    get_settings.cache_clear()
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["storage_backend"] == "postgresql"
+    assert payload["database_connectivity"]["status"] == "failed"

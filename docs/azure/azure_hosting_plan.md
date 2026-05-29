@@ -8,7 +8,7 @@ Use simple Azure hosting without Docker or Kubernetes:
 
 ```text
 Azure App Service
-Azure Database for PostgreSQL or Azure SQL
+Azure Database for PostgreSQL
 Azure Storage Account for export artifacts if needed
 Application Insights for application monitoring
 Log Analytics workspace only if needed for centralized logs
@@ -57,7 +57,7 @@ Why:
 
 - Good fit for relational source-system simulation.
 - Strong local-to-cloud portability with SQLAlchemy.
-- Handles multi-table ERP-style relationships cleanly.
+- Supports the implemented `simulator_source.source_records` JSONB source ledger.
 - Lower friction for app development than warehouse-first design.
 
 Alternative:
@@ -67,6 +67,15 @@ Azure SQL Database
 ```
 
 Use Azure SQL if portfolio alignment with SQL Server is more important than PostgreSQL portability.
+
+Current implementation note:
+
+```text
+SIMULATOR_STORAGE_BACKEND=postgresql
+SIMULATOR_DATABASE_URL=postgresql+psycopg://...
+```
+
+Azure SQL is not implemented yet.
 
 ## Frontend Hosting Choice
 
@@ -174,6 +183,8 @@ Use lifecycle policies for old export batches if needed.
 [ ] Confirm `VITE_API_BASE_URL` points at the intended API host for frontend builds
 [ ] Confirm `SIMULATOR_CORS_ORIGINS` contains exact frontend hostnames
 [ ] Confirm database migration path exists
+[ ] Confirm PostgreSQL DDL initialization script has run once
+[ ] Confirm seed data load script targets the intended simulator database
 [ ] Confirm App Service startup command is documented
 [ ] Confirm environment variables are set
 [ ] Confirm Application Insights is connected
