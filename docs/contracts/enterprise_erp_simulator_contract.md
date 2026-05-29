@@ -69,6 +69,8 @@ Route groups:
 ```text
 GET  /api/health
 GET  /api/simulator/status
+GET  /api/simulator/health
+GET  /api/dashboard/summary
 GET  /api/generation/runs
 POST /api/generation/seed
 POST /api/generation/incremental
@@ -82,6 +84,8 @@ POST /api/exports/batches
 GET  /api/monitoring/source-freshness
 GET  /api/monitoring/schema-drift-events
 GET  /api/monitoring/data-quality-issues
+GET  /api/validation/results
+GET  /api/samples/{source}/{entity}
 ```
 
 Implementation can start read-heavy. Mutating endpoints can initially run local scripts synchronously, then move to background jobs if needed.

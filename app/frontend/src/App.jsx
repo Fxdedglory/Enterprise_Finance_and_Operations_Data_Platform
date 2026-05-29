@@ -3,100 +3,162 @@ import {
   AlertTriangle,
   Boxes,
   Building2,
+  CheckCircle2,
   CircleDollarSign,
   ClipboardCheck,
   Database,
   Factory,
   FileOutput,
   Gauge,
+  HeartPulse,
   PackageSearch,
   Play,
   RefreshCw,
   ShieldCheck,
   ShoppingCart,
-  Square,
   Truck,
   UsersRound,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
-const fallbackStatus = {
-  status: "empty",
-  row_counts: {
-    netsuite: {
-      transactions: 0,
-      transaction_lines: 0,
-      sales_orders: 0,
-      purchase_orders: 0,
-      invoices: 0,
-      vendors: 0,
-      customers: 0,
-    },
-    sap_hana: {
-      production_orders: 0,
-      inventory_movements: 0,
-      inspection_lots: 0,
-      nonconformance_events: 0,
-      plants: 0,
-      material_master: 0,
-    },
-  },
-  exports: 0,
-};
-
 const navItems = [
   ["Simulator Dashboard", Gauge],
-  ["Finance Activity", CircleDollarSign],
-  ["GL Activity", Activity],
-  ["Sales Orders", ShoppingCart],
-  ["Purchase Orders", Truck],
+  ["Finance", CircleDollarSign],
   ["Inventory", Boxes],
-  ["Manufacturing Orders", Factory],
-  ["Quality Events", ClipboardCheck],
-  ["Sites", Building2],
+  ["Manufacturing", Factory],
+  ["Quality", ClipboardCheck],
   ["Vendors", PackageSearch],
   ["Customers", UsersRound],
-  ["Generation Jobs", Play],
-  ["Source Freshness", RefreshCw],
-  ["Schema Drift Events", AlertTriangle],
-  ["Data Quality Issues", ShieldCheck],
+  ["Exports", FileOutput],
+  ["Simulator Health", HeartPulse],
 ];
 
-const siteRows = [
-  ["Alachua", "Florida", "Released orders", "91%", "2 holds"],
-  ["West Lafayette", "Indiana", "Material watch", "84%", "1 hold"],
-  ["Eden Prairie", "Minnesota", "Distribution", "89%", "0 holds"],
-  ["Neunkirchen", "Germany", "QA hold watch", "76%", "4 holds"],
-  ["Glasgow", "United Kingdom", "Normal", "88%", "1 hold"],
-  ["Marton", "New Zealand", "Constrained", "71%", "3 holds"],
-];
+const emptySummary = {
+  status: "empty",
+  row_counts: { netsuite: {}, sap_hana: {} },
+  top_tables: [],
+  generation_run: null,
+  validation: { status: "unknown", issue_count: 0, checked_at: "" },
+  exports: { batch_count: 0 },
+  domains: {
+    finance: { invoice_count: 0, invoice_revenue: 0, open_ap_exposure: 0 },
+    inventory: { movement_count: 0, movement_valuation: 0, quality_hold_movements: 0 },
+    manufacturing: { production_order_count: 0, completed_order_count: 0, completion_rate: 0 },
+    quality: { nonconformance_count: 0, estimated_quality_cost: 0 },
+    vendors: { vendor_count: 0, high_risk_count: 0 },
+    customers: { customer_count: 0 },
+  },
+};
 
-function flattenCounts(status) {
-  const counts = status?.row_counts ?? fallbackStatus.row_counts;
-  return Object.entries(counts).flatMap(([source, tables]) =>
-    Object.entries(tables ?? {}).map(([table, count]) => ({ source, table, count })),
-  );
+const sampleConfig = {
+  Finance: [
+    ["Invoices", "netsuite", "invoices", ["invoice_id", "customer_id", "invoice_status", "subtotal_amount", "total_amount"]],
+    ["GL Lines", "netsuite", "transaction_lines", ["transaction_id", "account_id", "debit_amount", "credit_amount", "memo"]],
+  ],
+  Inventory: [
+    ["Inventory Movements", "sap", "inventory_movements", ["inventory_movement_id", "movement_type", "plant_id", "material_id", "quantity", "valuation_amount"]],
+    ["Batches", "sap", "batches_lots", ["batch_id", "material_id", "plant_id", "batch_status", "release_status"]],
+  ],
+  Manufacturing: [
+    ["Production Orders", "sap", "production_orders", ["production_order_id", "plant_id", "material_id", "order_status", "planned_quantity", "actual_good_quantity"]],
+    ["Site Status", "sap", "site_operations_status", ["plant_id", "production_capacity_percent", "open_production_orders", "open_quality_events", "status_summary"]],
+  ],
+  Quality: [
+    ["Nonconformance Events", "sap", "nonconformance_events", ["event_number", "plant_id", "event_type", "severity", "event_status", "estimated_quality_cost"]],
+    ["Inspection Lots", "sap", "inspection_lots", ["inspection_lot_id", "material_id", "batch_id", "inspection_status", "usage_decision"]],
+  ],
+  Vendors: [
+    ["Vendors", "netsuite", "vendors", ["vendor_id", "vendor_name", "vendor_category", "risk_tier", "qualified_supplier_status"]],
+    ["Purchase Orders", "netsuite", "purchase_orders", ["purchase_order_id", "vendor_id", "po_status", "total_amount", "receipt_plant_id"]],
+  ],
+  Customers: [
+    ["Customers", "netsuite", "customers", ["customer_id", "customer_name", "customer_type", "market_segment", "credit_limit"]],
+    ["Sales Orders", "netsuite", "sales_orders", ["sales_order_id", "customer_id", "sales_order_status", "backorder_flag", "total_amount"]],
+  ],
+};
+
+async function getJson(path) {
+  const response = await fetch(`${API_BASE}${path}`);
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+function sumCounts(counts) {
+  return Object.values(counts ?? {}).reduce((sourceSum, tables) => {
+    return sourceSum + Object.values(tables ?? {}).reduce((sum, count) => sum + Number(count), 0);
+  }, 0);
+}
+
+function formatNumber(value) {
+  return Number(value ?? 0).toLocaleString();
+}
+
+function formatCurrency(value) {
+  return Number(value ?? 0).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
+}
+
+function normalizeRows(sampleResponses) {
+  return sampleResponses.reduce((acc, sample) => {
+    acc[sample.label] = sample.rows ?? [];
+    return acc;
+  }, {});
 }
 
 function App() {
   const [active, setActive] = useState("Simulator Dashboard");
-  const [status, setStatus] = useState(fallbackStatus);
+  const [summary, setSummary] = useState(emptySummary);
+  const [runs, setRuns] = useState([]);
+  const [freshness, setFreshness] = useState([]);
+  const [validation, setValidation] = useState({ status: "unknown", issue_count: 0, issues: [] });
+  const [exports, setExports] = useState([]);
+  const [exportFiles, setExportFiles] = useState([]);
+  const [samples, setSamples] = useState({});
   const [message, setMessage] = useState("Simulator idle");
   const [busy, setBusy] = useState(false);
 
-  async function refreshStatus() {
+  const refreshAll = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE}/api/simulator/status`);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      setStatus(await response.json());
+      const [summaryPayload, runsPayload, freshnessPayload, validationPayload, exportsPayload, filesPayload] =
+        await Promise.all([
+          getJson("/api/dashboard/summary"),
+          getJson("/api/generation/runs?limit=5"),
+          getJson("/api/monitoring/source-freshness"),
+          getJson("/api/validation/results"),
+          getJson("/api/exports/batches"),
+          getJson("/api/exports/files"),
+        ]);
+
+      const sampleRequests = Object.values(sampleConfig)
+        .flat()
+        .map(([label, source, entity]) =>
+          getJson(`/api/samples/${source}/${entity}?limit=8`).then((payload) => ({
+            label,
+            rows: payload.rows,
+          })),
+        );
+      const samplePayload = await Promise.all(sampleRequests);
+
+      setSummary(summaryPayload);
+      setRuns(runsPayload);
+      setFreshness(freshnessPayload);
+      setValidation(validationPayload);
+      setExports(exportsPayload);
+      setExportFiles(filesPayload);
+      setSamples(normalizeRows(samplePayload));
       setMessage("Status refreshed");
     } catch {
-      setStatus(fallbackStatus);
+      setSummary(emptySummary);
       setMessage("API offline");
     }
-  }
+  }, []);
 
   async function postAction(path, body, successMessage) {
     setBusy(true);
@@ -106,28 +168,25 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body ?? {}),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
       await response.json();
       setMessage(successMessage);
-      await refreshStatus();
+      await refreshAll();
     } catch {
-      setMessage("Action queued locally");
+      setMessage("Action unavailable");
     } finally {
       setBusy(false);
     }
   }
 
   useEffect(() => {
-    refreshStatus();
-  }, []);
+    refreshAll();
+  }, [refreshAll]);
 
-  const countRows = useMemo(() => flattenCounts(status), [status]);
-  const netsuiteTotal = countRows
-    .filter((row) => row.source === "netsuite")
-    .reduce((sum, row) => sum + row.count, 0);
-  const sapTotal = countRows
-    .filter((row) => row.source === "sap_hana")
-    .reduce((sum, row) => sum + row.count, 0);
+  const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
+  const validationTone = validation.status === "passed" ? "green" : "red";
 
   return (
     <main className="app-shell">
@@ -162,142 +221,254 @@ function App() {
             <p>Regenerative medicine manufacturing source simulator</p>
           </div>
           <div className="actions">
-            <button title="Run seed generation" type="button" onClick={() => postAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete")} disabled={busy}>
+            <button
+              disabled={busy}
+              onClick={() => postAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete")}
+              title="Run seed generation"
+              type="button"
+            >
               <Play size={16} />
               <span>Seed</span>
             </button>
-            <button title="Generate incremental batch" type="button" onClick={() => postAction("/api/generation/incremental", { business_date: "2026-05-28", seed: 42 }, "Incremental batch generated")} disabled={busy}>
+            <button
+              disabled={busy}
+              onClick={() =>
+                postAction(
+                  "/api/generation/incremental",
+                  { business_date: "2026-05-28", seed: 42 },
+                  "Incremental batch generated",
+                )
+              }
+              title="Generate incremental batch"
+              type="button"
+            >
               <RefreshCw size={16} />
               <span>Incremental</span>
             </button>
-            <button title="Export source batch" type="button" onClick={() => postAction("/api/exports/batches", {}, "Export batch created")} disabled={busy}>
+            <button
+              disabled={busy}
+              onClick={() => postAction("/api/exports/batches", {}, "Export batch created")}
+              title="Export source batch"
+              type="button"
+            >
               <FileOutput size={16} />
               <span>Export</span>
             </button>
           </div>
         </header>
 
-        <section className="status-strip" aria-label="Simulator status">
-          <Metric label="Simulator" value={status.status ?? "empty"} tone="green" />
-          <Metric label="NetSuite rows" value={netsuiteTotal.toLocaleString()} tone="teal" />
-          <Metric label="SAP rows" value={sapTotal.toLocaleString()} tone="amber" />
-          <Metric label="Export batches" value={String(status.exports ?? 0)} tone="violet" />
-        </section>
+        {active === "Simulator Dashboard" && (
+          <Dashboard
+            exports={exports}
+            freshness={freshness}
+            message={message}
+            runs={runs}
+            summary={summary}
+            totalRows={totalRows}
+            validation={validation}
+            validationTone={validationTone}
+          />
+        )}
 
-        <section className="content-grid">
-          <div className="panel wide">
-            <div className="panel-heading">
-              <h2>Source Row Counts</h2>
-              <span>{message}</span>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Source</th>
-                  <th>Table</th>
-                  <th>Rows</th>
-                  <th>Freshness</th>
-                </tr>
-              </thead>
-              <tbody>
-                {countRows.slice(0, 14).map((row) => (
-                  <tr key={`${row.source}.${row.table}`}>
-                    <td>{row.source}</td>
-                    <td>{row.table}</td>
-                    <td>{row.count.toLocaleString()}</td>
-                    <td>
-                      <span className={row.count > 0 ? "pill ok" : "pill muted"}>
-                        {row.count > 0 ? "available" : "empty"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {sampleConfig[active] && (
+          <DomainPage
+            active={active}
+            config={sampleConfig[active]}
+            samples={samples}
+            summary={summary.domains?.[active.toLowerCase()] ?? {}}
+          />
+        )}
 
-          <div className="panel">
-            <div className="panel-heading">
-              <h2>Generation Jobs</h2>
-              <span>local</span>
-            </div>
-            <div className="job-list">
-              <Job icon={Play} label="Seed generation" status="Ready" />
-              <Job icon={RefreshCw} label="Daily incrementals" status="Ready" />
-              <Job icon={FileOutput} label="Batch exports" status="Ready" />
-              <Job icon={Square} label="Continuous activity" status="Stopped" />
-            </div>
-          </div>
+        {active === "Exports" && <ExportsPage batches={exports} files={exportFiles} />}
 
-          <div className="panel wide">
-            <div className="panel-heading">
-              <h2>Site Operations</h2>
-              <span>capacity and quality holds</span>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Site</th>
-                  <th>Region</th>
-                  <th>Status</th>
-                  <th>Capacity</th>
-                  <th>Quality</th>
-                </tr>
-              </thead>
-              <tbody>
-                {siteRows.map((row) => (
-                  <tr key={row[0]}>
-                    {row.map((cell) => (
-                      <td key={cell}>{cell}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="panel">
-            <div className="panel-heading">
-              <h2>Monitor</h2>
-              <span>source controls</span>
-            </div>
-            <div className="monitor-list">
-              <Monitor label="Source freshness" value="tracked" />
-              <Monitor label="Schema drift" value="captured" />
-              <Monitor label="Data quality" value="validated" />
-              <Monitor label="Watermarks" value="enabled" />
-            </div>
-          </div>
-        </section>
+        {active === "Simulator Health" && (
+          <HealthPage freshness={freshness} summary={summary} validation={validation} />
+        )}
       </section>
     </main>
   );
 }
 
+function Dashboard({ exports, freshness, message, runs, summary, totalRows, validation, validationTone }) {
+  return (
+    <>
+      <section className="status-strip" aria-label="Simulator status">
+        <Metric label="Simulator" value={summary.status ?? "empty"} tone="green" />
+        <Metric label="Generated rows" value={formatNumber(totalRows)} tone="teal" />
+        <Metric label="Generation runs" value={formatNumber(runs.length)} tone="amber" />
+        <Metric label="Validation" value={validation.status ?? "unknown"} tone={validationTone} />
+        <Metric label="Exports" value={formatNumber(exports.length)} tone="violet" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Domain Snapshot" meta={message} wide>
+          <div className="domain-grid">
+            <Snapshot label="Invoice revenue" value={formatCurrency(summary.domains.finance.invoice_revenue)} />
+            <Snapshot label="AP exposure" value={formatCurrency(summary.domains.finance.open_ap_exposure)} />
+            <Snapshot label="Inventory valuation" value={formatCurrency(summary.domains.inventory.movement_valuation)} />
+            <Snapshot label="Quality cost" value={formatCurrency(summary.domains.quality.estimated_quality_cost)} />
+            <Snapshot label="Completion rate" value={`${Math.round(summary.domains.manufacturing.completion_rate * 100)}%`} />
+            <Snapshot label="High-risk vendors" value={formatNumber(summary.domains.vendors.high_risk_count)} />
+          </div>
+        </Panel>
+
+        <Panel title="Recent Runs" meta="generation">
+          <SimpleList
+            empty="No generation runs yet"
+            rows={runs}
+            render={(run) => (
+              <>
+                <span>{run.generation_run_id}</span>
+                <strong>{run.status}</strong>
+              </>
+            )}
+          />
+        </Panel>
+
+        <Panel title="Largest Source Tables" meta="row counts" wide>
+          <DataTable
+            columns={["source_system", "source_table", "row_count"]}
+            rows={summary.top_tables}
+          />
+        </Panel>
+
+        <Panel title="Source Freshness" meta={`${freshness.length} tables`}>
+          <SimpleList
+            empty="No freshness records"
+            rows={freshness.slice(0, 7)}
+            render={(row) => (
+              <>
+                <span>{row.source_table}</span>
+                <strong>{row.status ?? row.row_count ?? "tracked"}</strong>
+              </>
+            )}
+          />
+        </Panel>
+      </section>
+    </>
+  );
+}
+
+function DomainPage({ active, config, samples, summary }) {
+  return (
+    <>
+      <section className="status-strip compact" aria-label={`${active} metrics`}>
+        {Object.entries(summary).map(([key, value]) => (
+          <Metric key={key} label={key.replaceAll("_", " ")} value={typeof value === "number" ? formatNumber(value) : String(value)} tone="teal" />
+        ))}
+      </section>
+      <section className="content-grid">
+        {config.map(([label, , , columns]) => (
+          <Panel key={label} title={label} meta="sample rows" wide>
+            <DataTable columns={columns} rows={samples[label] ?? []} />
+          </Panel>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function ExportsPage({ batches, files }) {
+  return (
+    <section className="content-grid">
+      <Panel title="Export Batches" meta={`${batches.length} batches`} wide>
+        <DataTable
+          columns={["batch_id", "generated_at", "total_row_count"]}
+          rows={batches}
+        />
+      </Panel>
+      <Panel title="Export Files" meta={`${files.length} files`} wide>
+        <DataTable
+          columns={["batch_id", "file_name", "relative_path", "size_bytes"]}
+          rows={files}
+        />
+      </Panel>
+    </section>
+  );
+}
+
+function HealthPage({ freshness, summary, validation }) {
+  const healthRows = [
+    { check: "API status", status: "ok", detail: "FastAPI health endpoint available" },
+    { check: "Data root", status: summary.status, detail: `${formatNumber(sumCounts(summary.row_counts))} generated rows` },
+    { check: "Validation", status: validation.status, detail: `${validation.issue_count ?? 0} open issues` },
+    { check: "Freshness", status: freshness.length > 0 ? "tracked" : "empty", detail: `${freshness.length} source tables` },
+  ];
+  return (
+    <section className="content-grid">
+      <Panel title="Simulator Health" meta="readiness" wide>
+        <DataTable columns={["check", "status", "detail"]} rows={healthRows} />
+      </Panel>
+      <Panel title="Validation Issues" meta={validation.status ?? "unknown"} wide>
+        <DataTable columns={["validation_issue_id", "severity", "description"]} rows={validation.issues ?? []} />
+      </Panel>
+    </section>
+  );
+}
+
+function Panel({ children, meta, title, wide = false }) {
+  return (
+    <div className={wide ? "panel wide" : "panel"}>
+      <div className="panel-heading">
+        <h2>{title}</h2>
+        <span>{meta}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function Metric({ label, value, tone }) {
+  const Icon = tone === "red" ? AlertTriangle : tone === "green" ? CheckCircle2 : Activity;
   return (
     <div className={`metric ${tone}`}>
+      <Icon size={18} />
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
   );
 }
 
-function Job({ icon: Icon, label, status }) {
+function Snapshot({ label, value }) {
   return (
-    <div className="job-row">
-      <Icon size={17} />
+    <div className="snapshot">
       <span>{label}</span>
-      <strong>{status}</strong>
+      <strong>{value}</strong>
     </div>
   );
 }
 
-function Monitor({ label, value }) {
+function SimpleList({ empty, render, rows }) {
+  if (!rows.length) {
+    return <div className="empty-state">{empty}</div>;
+  }
+  return <div className="list-rows">{rows.map((row, index) => <div className="list-row" key={row.batch_id ?? row.generation_run_id ?? row.source_table ?? index}>{render(row)}</div>)}</div>;
+}
+
+function DataTable({ columns, rows }) {
+  if (!rows.length) {
+    return <div className="empty-state">No rows available</div>;
+  }
   return (
-    <div className="monitor-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column}>{column.replaceAll("_", " ")}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={row.source_primary_key ?? row.id ?? `${columns[0]}-${index}`}>
+              {columns.map((column) => (
+                <td key={column}>{String(row[column] ?? "")}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

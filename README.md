@@ -158,13 +158,17 @@ Backend route groups:
 ```text
 /api/health
 /api/simulator/status
+/api/simulator/health
+/api/dashboard/summary
 /api/generation/runs
 /api/generation/seed
 /api/generation/incremental
+/api/validation/results
 /api/netsuite/*
 /api/sap/*
 /api/exports/*
 /api/monitoring/*
+/api/samples/*
 ```
 
 Frontend scaffold:
@@ -211,6 +215,15 @@ Run backend/API:
 uvicorn app.backend.main:app --reload
 ```
 
+Useful local API checks:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/dashboard/summary
+Invoke-RestMethod http://127.0.0.1:8000/api/validation/results
+Invoke-RestMethod http://127.0.0.1:8000/api/samples/netsuite/invoices
+Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/production_orders
+```
+
 Run tests:
 
 ```powershell
@@ -224,6 +237,20 @@ Run frontend:
 Set-Location app/frontend
 npm install
 npm run dev
+```
+
+The admin UI includes:
+
+```text
+Simulator Dashboard
+Finance
+Inventory
+Manufacturing
+Quality
+Vendors
+Customers
+Exports
+Simulator Health
 ```
 
 ## Documentation

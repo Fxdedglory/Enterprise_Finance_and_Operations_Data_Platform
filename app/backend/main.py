@@ -53,6 +53,13 @@ def _source_counts(source: str) -> dict[str, int]:
     return {path.stem: row_count(path) for path in sorted(source_path.glob("*.csv"))}
 
 
+def _read_source_table(source: str, table: str) -> list[dict[str, str]]:
+    path = data_root() / source / f"{safe_entity_name(table)}.csv"
+    if not path.exists():
+        return []
+    return read_csv(path)
+
+
 def _export_manifests() -> list[dict[str, Any]]:
     export_root = data_root() / "exports"
     manifests = []
@@ -64,6 +71,79 @@ def _export_manifests() -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             manifests.append({"batch_id": manifest_path.parent.name, "status": "invalid_manifest"})
     return manifests
+
+
+def _validation_payload() -> dict[str, Any]:
+    issues = validate_erp_data(data_root()) if data_root().exists() else ["data root does not exist"]
+    return {
+        "status": "passed" if not issues else "failed",
+        "issue_count": len(issues),
+        "checked_at": utc_now(),
+        "issues": [
+            {
+                "validation_issue_id": f"VAL-{idx + 1:03d}",
+                "severity": "medium",
+                "description": issue,
+            }
+            for idx, issue in enumerate(issues)
+        ],
+    }
+
+
+def _latest_generation_run() -> dict[str, str] | None:
+    runs = generation_runs(limit=1)
+    return runs[0] if runs else None
+
+
+def _top_tables(counts: dict[str, dict[str, int]], limit: int = 8) -> list[dict[str, Any]]:
+    rows = [
+        {"source_system": source, "source_table": table, "row_count": count}
+        for source, tables in counts.items()
+        for table, count in tables.items()
+    ]
+    return sorted(rows, key=lambda row: row["row_count"], reverse=True)[:limit]
+
+
+def _domain_snapshot() -> dict[str, Any]:
+    invoices = _read_source_table("netsuite", "invoices")
+    vendor_bills = _read_source_table("netsuite", "vendor_bills")
+    inventory_movements = _read_source_table("sap_hana", "inventory_movements")
+    production_orders = _read_source_table("sap_hana", "production_orders")
+    nonconformance_events = _read_source_table("sap_hana", "nonconformance_events")
+    vendors = _read_source_table("netsuite", "vendors")
+    customers = _read_source_table("netsuite", "customers")
+
+    revenue = sum(float(row["subtotal_amount"]) for row in invoices)
+    ap_exposure = sum(float(row["amount_remaining"]) for row in vendor_bills)
+    quality_cost = sum(float(row["estimated_quality_cost"]) for row in nonconformance_events)
+    inventory_value = sum(float(row["valuation_amount"]) for row in inventory_movements)
+    completed_orders = sum(
+        1 for row in production_orders if row["order_status"] in {"Technically Complete", "Closed"}
+    )
+
+    return {
+        "finance": {
+            "invoice_count": len(invoices),
+            "invoice_revenue": round(revenue, 2),
+            "open_ap_exposure": round(ap_exposure, 2),
+        },
+        "inventory": {
+            "movement_count": len(inventory_movements),
+            "movement_valuation": round(inventory_value, 2),
+            "quality_hold_movements": sum(1 for row in inventory_movements if row["movement_type"] == "343"),
+        },
+        "manufacturing": {
+            "production_order_count": len(production_orders),
+            "completed_order_count": completed_orders,
+            "completion_rate": round(completed_orders / max(len(production_orders), 1), 3),
+        },
+        "quality": {
+            "nonconformance_count": len(nonconformance_events),
+            "estimated_quality_cost": round(quality_cost, 2),
+        },
+        "vendors": {"vendor_count": len(vendors), "high_risk_count": sum(1 for row in vendors if row["risk_tier"] == "High")},
+        "customers": {"customer_count": len(customers)},
+    }
 
 
 app = FastAPI(title=APP_TITLE, version="0.1.0")
@@ -90,6 +170,40 @@ def simulator_status() -> dict[str, Any]:
         "data_root": str(data_root()),
         "row_counts": counts,
         "exports": len(_export_manifests()),
+        "checked_at": utc_now(),
+    }
+
+
+@app.get("/api/simulator/health")
+def simulator_health() -> dict[str, Any]:
+    validation = _validation_payload()
+    status = simulator_status()
+    return {
+        "status": "healthy" if status["status"] == "ready" and validation["status"] == "passed" else "attention",
+        "api": "ok",
+        "data_status": status["status"],
+        "validation_status": validation["status"],
+        "validation_issue_count": validation["issue_count"],
+        "checked_at": utc_now(),
+    }
+
+
+@app.get("/api/dashboard/summary")
+def dashboard_summary() -> dict[str, Any]:
+    counts = {"netsuite": _source_counts("netsuite"), "sap_hana": _source_counts("sap_hana")}
+    validation = _validation_payload()
+    return {
+        "status": "ready" if any(counts.values()) else "empty",
+        "row_counts": counts,
+        "top_tables": _top_tables(counts),
+        "generation_run": _latest_generation_run(),
+        "validation": {
+            "status": validation["status"],
+            "issue_count": validation["issue_count"],
+            "checked_at": validation["checked_at"],
+        },
+        "exports": {"batch_count": len(_export_manifests())},
+        "domains": _domain_snapshot(),
         "checked_at": utc_now(),
     }
 
@@ -148,6 +262,25 @@ def export_batches() -> list[dict[str, Any]]:
     return _export_manifests()
 
 
+@app.get("/api/exports/files")
+def export_files() -> list[dict[str, Any]]:
+    export_root = data_root() / "exports"
+    if not export_root.exists():
+        return []
+    files = []
+    for path in sorted(export_root.glob("**/*")):
+        if path.is_file():
+            files.append(
+                {
+                    "batch_id": path.relative_to(export_root).parts[0],
+                    "file_name": path.name,
+                    "relative_path": str(path.relative_to(export_root).as_posix()),
+                    "size_bytes": path.stat().st_size,
+                }
+            )
+    return files
+
+
 @app.post("/api/exports/batches")
 def create_export_batch(request: ExportRequest) -> dict[str, str]:
     batch_root = export_source_batches(data_root(), batch_id=request.batch_id)
@@ -186,18 +319,37 @@ def schema_drift_events() -> list[dict[str, str]]:
 
 @app.get("/api/monitoring/data-quality-issues")
 def data_quality_issues() -> list[dict[str, str]]:
-    generated_issues = validate_erp_data(data_root()) if data_root().exists() else []
+    generated_issues = _validation_payload()["issues"]
     return [
         {
-            "data_quality_issue_id": f"LOCAL-{idx + 1:03d}",
+            "data_quality_issue_id": issue["validation_issue_id"],
             "source_system": "SIMULATOR_CONTROL",
             "source_table": "validation",
             "source_primary_key": "",
             "issue_type": "validation",
-            "severity": "medium",
+            "severity": issue["severity"],
             "detected_at": utc_now(),
             "status": "open",
-            "description": issue,
+            "description": issue["description"],
         }
-        for idx, issue in enumerate(generated_issues)
+        for issue in generated_issues
     ]
+
+
+@app.get("/api/validation/results")
+def validation_results() -> dict[str, Any]:
+    return _validation_payload()
+
+
+@app.get("/api/samples/{source}/{entity}")
+def sample_entity(
+    source: str,
+    entity: str,
+    limit: int = Query(default=10, ge=1, le=100),
+) -> dict[str, Any]:
+    source_map = {"netsuite": "netsuite", "sap": "sap_hana", "sap_hana": "sap_hana"}
+    source_key = source_map.get(source)
+    if not source_key:
+        raise HTTPException(status_code=404, detail=f"Unknown source: {source}")
+    rows = _csv_rows(source_key, entity, limit)
+    return {"source": source_key, "entity": safe_entity_name(entity), "row_count": len(rows), "rows": rows}

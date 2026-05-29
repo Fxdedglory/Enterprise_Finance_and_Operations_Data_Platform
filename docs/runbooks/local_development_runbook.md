@@ -68,6 +68,16 @@ Expected health check:
 Invoke-RestMethod http://127.0.0.1:8000/api/health
 ```
 
+Operational API checks:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/dashboard/summary
+Invoke-RestMethod http://127.0.0.1:8000/api/validation/results
+Invoke-RestMethod http://127.0.0.1:8000/api/exports/files
+Invoke-RestMethod http://127.0.0.1:8000/api/samples/netsuite/invoices
+Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/inventory_movements
+```
+
 ## Frontend Commands
 
 ```powershell
@@ -79,6 +89,8 @@ npm run dev
 UI capabilities:
 
 ```text
+dashboard cards for row counts, generation runs, source freshness, validation status
+Finance, Inventory, Manufacturing, Quality, Vendors, Customers, Exports, and Simulator Health views
 view row counts
 view simulator status
 run seed generation

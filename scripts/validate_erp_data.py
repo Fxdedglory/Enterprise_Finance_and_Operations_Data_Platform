@@ -66,17 +66,47 @@ EXPECTED_TABLES = {
 
 RELATIONSHIPS = [
     ("netsuite", "transaction_lines", "transaction_id", "transactions", "transaction_id"),
+    ("netsuite", "transactions", "subsidiary_id", "subsidiaries", "subsidiary_id"),
+    ("netsuite", "transactions", "accounting_period_id", "accounting_periods", "accounting_period_id"),
+    ("netsuite", "transaction_lines", "account_id", "chart_of_accounts", "account_id"),
     ("netsuite", "sales_order_lines", "sales_order_id", "sales_orders", "sales_order_id"),
+    ("netsuite", "sales_order_lines", "item_id", "items", "item_id"),
+    ("netsuite", "sales_orders", "customer_id", "customers", "customer_id"),
+    ("netsuite", "invoices", "sales_order_id", "sales_orders", "sales_order_id"),
+    ("netsuite", "invoices", "customer_id", "customers", "customer_id"),
     ("netsuite", "invoice_lines", "invoice_id", "invoices", "invoice_id"),
+    ("netsuite", "invoice_lines", "item_id", "items", "item_id"),
     ("netsuite", "payments", "invoice_id", "invoices", "invoice_id"),
+    ("netsuite", "purchase_orders", "vendor_id", "vendors", "vendor_id"),
     ("netsuite", "purchase_order_lines", "purchase_order_id", "purchase_orders", "purchase_order_id"),
+    ("netsuite", "purchase_order_lines", "item_id", "items", "item_id"),
+    ("netsuite", "vendor_bills", "purchase_order_id", "purchase_orders", "purchase_order_id"),
+    ("netsuite", "vendor_bills", "vendor_id", "vendors", "vendor_id"),
     ("netsuite", "vendor_bill_lines", "vendor_bill_id", "vendor_bills", "vendor_bill_id"),
+    ("netsuite", "vendor_bill_lines", "item_id", "items", "item_id"),
     ("sap_hana", "storage_locations", "plant_id", "plants", "plant_id"),
     ("sap_hana", "batches_lots", "material_id", "material_master", "material_id"),
+    ("sap_hana", "batches_lots", "plant_id", "plants", "plant_id"),
+    ("sap_hana", "work_centers", "plant_id", "plants", "plant_id"),
+    ("sap_hana", "routings", "material_id", "material_master", "material_id"),
+    ("sap_hana", "routings", "plant_id", "plants", "plant_id"),
+    ("sap_hana", "routing_operations", "routing_id", "routings", "routing_id"),
     ("sap_hana", "production_orders", "material_id", "material_master", "material_id"),
+    ("sap_hana", "production_orders", "batch_id", "batches_lots", "batch_id"),
+    ("sap_hana", "production_orders", "routing_id", "routings", "routing_id"),
+    ("sap_hana", "production_orders", "cost_center_id", "cost_centers", "cost_center_id"),
+    ("sap_hana", "production_orders", "profit_center_id", "profit_centers", "profit_center_id"),
     ("sap_hana", "production_order_operations", "production_order_id", "production_orders", "production_order_id"),
+    ("sap_hana", "production_order_operations", "routing_operation_id", "routing_operations", "routing_operation_id"),
+    ("sap_hana", "goods_receipts", "production_order_id", "production_orders", "production_order_id"),
+    ("sap_hana", "goods_issues", "production_order_id", "production_orders", "production_order_id"),
     ("sap_hana", "inventory_movements", "material_id", "material_master", "material_id"),
+    ("sap_hana", "inventory_movements", "batch_id", "batches_lots", "batch_id"),
+    ("sap_hana", "inventory_movements", "plant_id", "plants", "plant_id"),
+    ("sap_hana", "inspection_lots", "batch_id", "batches_lots", "batch_id"),
     ("sap_hana", "quality_results", "inspection_lot_id", "inspection_lots", "inspection_lot_id"),
+    ("sap_hana", "nonconformance_events", "inspection_lot_id", "inspection_lots", "inspection_lot_id"),
+    ("sap_hana", "nonconformance_events", "production_order_id", "production_orders", "production_order_id"),
 ]
 
 
@@ -122,19 +152,134 @@ def validate_erp_data(output_root: Path) -> list[str]:
             )
 
     invoices = loaded.get(("netsuite", "invoices"), [])
+    invoice_lines = loaded.get(("netsuite", "invoice_lines"), [])
+    transaction_lines = loaded.get(("netsuite", "transaction_lines"), [])
+    sap_materials = {row["material_id"] for row in loaded.get(("sap_hana", "material_master"), [])}
+    sap_batches = {row["batch_id"] for row in loaded.get(("sap_hana", "batches_lots"), [])}
+    sap_plants = {row["plant_id"] for row in loaded.get(("sap_hana", "plants"), [])}
+
+    invoice_line_totals: dict[str, float] = {}
+    for line in invoice_lines:
+        invoice_line_totals[line["invoice_id"]] = invoice_line_totals.get(line["invoice_id"], 0.0) + float(
+            line["extended_amount"]
+        )
+
     for row in invoices:
         total = float(row["total_amount"])
+        subtotal = float(row["subtotal_amount"])
+        tax = float(row["tax_amount"])
         if total < 0:
             issues.append(f"negative invoice amount: {row['invoice_id']}")
         if row["due_date"] < row["invoice_date"]:
             issues.append(f"invoice due date before invoice date: {row['invoice_id']}")
+        if round(subtotal + tax, 2) != round(total, 2):
+            issues.append(f"invoice total does not equal subtotal plus tax: {row['invoice_id']}")
+        if round(invoice_line_totals.get(row["invoice_id"], 0.0), 2) != round(subtotal, 2):
+            issues.append(f"invoice line subtotal mismatch: {row['invoice_id']}")
+
+    for row in loaded.get(("netsuite", "sales_order_lines"), []) + invoice_lines:
+        material_id = row.get("material_id", "")
+        batch_id = row.get("batch_id", "")
+        plant_id = row.get("fulfillment_plant_id", "")
+        if material_id and material_id not in sap_materials:
+            issues.append(f"NetSuite line references missing SAP material: {material_id}")
+        if batch_id and batch_id not in sap_batches:
+            issues.append(f"NetSuite line references missing SAP batch: {batch_id}")
+        if plant_id and plant_id not in sap_plants:
+            issues.append(f"NetSuite line references missing SAP plant: {plant_id}")
+
+    lines_by_transaction: dict[str, list[dict[str, str]]] = {}
+    for line in transaction_lines:
+        lines_by_transaction.setdefault(line["transaction_id"], []).append(line)
+    for transaction_id, lines in lines_by_transaction.items():
+        debits = round(sum(float(line["debit_amount"]) for line in lines), 2)
+        credits = round(sum(float(line["credit_amount"]) for line in lines), 2)
+        if debits != credits:
+            issues.append(f"unbalanced GL transaction {transaction_id}: debits {debits} credits {credits}")
+
+    vendor_bill_lines = loaded.get(("netsuite", "vendor_bill_lines"), [])
+    vendor_bill_line_totals: dict[str, float] = {}
+    for line in vendor_bill_lines:
+        vendor_bill_line_totals[line["vendor_bill_id"]] = vendor_bill_line_totals.get(
+            line["vendor_bill_id"],
+            0.0,
+        ) + float(line["extended_cost"])
+    for row in loaded.get(("netsuite", "vendor_bills"), []):
+        if round(vendor_bill_line_totals.get(row["vendor_bill_id"], 0.0), 2) != round(
+            float(row["subtotal_amount"]),
+            2,
+        ):
+            issues.append(f"vendor bill line subtotal mismatch: {row['vendor_bill_id']}")
 
     production_orders = loaded.get(("sap_hana", "production_orders"), [])
+    production_by_id = {row["production_order_id"]: row for row in production_orders}
+    storage_locations = {
+        row["storage_location_id"]: row for row in loaded.get(("sap_hana", "storage_locations"), [])
+    }
     for row in production_orders:
         planned = max(float(row["planned_quantity"]), 1)
         actual = float(row["actual_good_quantity"])
         if actual / planned < 0.65:
             issues.append(f"production yield below threshold: {row['production_order_id']}")
+        if row["planned_finish_date"] < row["planned_start_date"]:
+            issues.append(f"production order finish before start: {row['production_order_id']}")
+        if row["order_status"] in {"Technically Complete", "Closed"} and not row["actual_finish_at"]:
+            issues.append(f"completed production order missing actual finish: {row['production_order_id']}")
+        if float(row["scrap_quantity"]) + actual > planned:
+            issues.append(f"production quantities exceed planned quantity: {row['production_order_id']}")
+
+    operations_by_order: dict[str, list[dict[str, str]]] = {}
+    for row in loaded.get(("sap_hana", "production_order_operations"), []):
+        operations_by_order.setdefault(row["production_order_id"], []).append(row)
+        if row["planned_finish_at"] < row["planned_start_at"]:
+            issues.append(f"operation finish before start: {row['production_order_operation_id']}")
+    for order_id, production_order in production_by_id.items():
+        operations = operations_by_order.get(order_id, [])
+        if len(operations) < 3:
+            issues.append(f"production order has incomplete operation set: {order_id}")
+        if production_order["order_status"] in {"Technically Complete", "Closed"} and any(
+            operation["operation_status"] != "Complete" for operation in operations
+        ):
+            issues.append(f"completed production order has incomplete operations: {order_id}")
+
+    goods_receipts_by_order: dict[str, float] = {}
+    for row in loaded.get(("sap_hana", "goods_receipts"), []):
+        goods_receipts_by_order[row["production_order_id"]] = goods_receipts_by_order.get(
+            row["production_order_id"],
+            0.0,
+        ) + float(row["quantity"])
+    for order_id, production_order in production_by_id.items():
+        if production_order["order_status"] in {"Technically Complete", "Closed"} and round(
+            goods_receipts_by_order.get(order_id, 0.0),
+            2,
+        ) != round(float(production_order["actual_good_quantity"]), 2):
+            issues.append(f"goods receipt quantity mismatch for production order: {order_id}")
+
+    movement_reference_orders = set()
+    for row in loaded.get(("sap_hana", "inventory_movements"), []):
+        if float(row["quantity"]) <= 0:
+            issues.append(f"non-positive inventory movement quantity: {row['inventory_movement_id']}")
+        storage_location = storage_locations.get(row["storage_location_id"])
+        if storage_location and storage_location["plant_id"] != row["plant_id"]:
+            issues.append(f"inventory movement plant/storage mismatch: {row['inventory_movement_id']}")
+        if row["reference_document_type"] == "Production Order":
+            if row["reference_document_id"] not in production_by_id:
+                issues.append(f"inventory movement references missing production order: {row['inventory_movement_id']}")
+            movement_reference_orders.add(row["reference_document_id"])
+    for order_id in production_by_id:
+        if order_id not in movement_reference_orders:
+            issues.append(f"production order has no inventory movement: {order_id}")
+
+    inspection_lots = loaded.get(("sap_hana", "inspection_lots"), [])
+    lots_with_results = {row["inspection_lot_id"] for row in loaded.get(("sap_hana", "quality_results"), [])}
+    lots_with_nonconformance = {
+        row["inspection_lot_id"] for row in loaded.get(("sap_hana", "nonconformance_events"), [])
+    }
+    for row in inspection_lots:
+        if row["inspection_lot_id"] not in lots_with_results:
+            issues.append(f"inspection lot has no quality result: {row['inspection_lot_id']}")
+        if row["usage_decision"] != "Accepted" and row["inspection_lot_id"] not in lots_with_nonconformance:
+            issues.append(f"non-accepted inspection lot missing nonconformance: {row['inspection_lot_id']}")
 
     return issues
 

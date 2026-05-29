@@ -38,6 +38,58 @@ OPERATIONS = [
     ("OP-050", "Packaging and labeling", "Packaging", 60, 30, 99.5),
 ]
 
+PLANT_PROFILES = {
+    "PLT-001": {
+        "preferred_materials": ["MAT-ALLO-001", "MAT-ALLO-002"],
+        "capacity_bias": 1.15,
+        "quality_event_rate": 0.18,
+        "yield_floor": 0.93,
+        "status_summary": "Released orders",
+    },
+    "PLT-002": {
+        "preferred_materials": ["MAT-ALLO-002", "MAT-WIP-001"],
+        "capacity_bias": 1.0,
+        "quality_event_rate": 0.22,
+        "yield_floor": 0.9,
+        "status_summary": "Material watch",
+    },
+    "PLT-003": {
+        "preferred_materials": ["MAT-XENO-001", "MAT-PKG-001"],
+        "capacity_bias": 0.9,
+        "quality_event_rate": 0.16,
+        "yield_floor": 0.94,
+        "status_summary": "Distribution",
+    },
+    "PLT-004": {
+        "preferred_materials": ["MAT-WIP-001", "MAT-ALLO-001"],
+        "capacity_bias": 0.8,
+        "quality_event_rate": 0.28,
+        "yield_floor": 0.87,
+        "status_summary": "Constrained",
+    },
+    "PLT-005": {
+        "preferred_materials": ["MAT-XENO-001", "MAT-RAW-001"],
+        "capacity_bias": 0.85,
+        "quality_event_rate": 0.34,
+        "yield_floor": 0.84,
+        "status_summary": "QA hold watch",
+    },
+    "PLT-006": {
+        "preferred_materials": ["MAT-PKG-001", "MAT-ALLO-001"],
+        "capacity_bias": 0.95,
+        "quality_event_rate": 0.2,
+        "yield_floor": 0.91,
+        "status_summary": "Normal",
+    },
+    "PLT-007": {
+        "preferred_materials": ["MAT-ALLO-001", "MAT-XENO-001"],
+        "capacity_bias": 0.75,
+        "quality_event_rate": 0.31,
+        "yield_floor": 0.85,
+        "status_summary": "Cold-chain constraint",
+    },
+}
+
 
 def _metadata(
     rows_by_table: dict[str, tuple[str, list[dict[str, object]]]],
@@ -183,6 +235,33 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
             }
         )
 
+    for plant in plants:
+        for material_id in PLANT_PROFILES[plant["plant_id"]]["preferred_materials"]:
+            if any(
+                batch["material_id"] == material_id and batch["plant_id"] == plant["plant_id"]
+                for batch in batches_lots
+            ):
+                continue
+            material = next(row for row in material_master if row["material_id"] == material_id)
+            shelf_life = int(material["shelf_life_days"])
+            batch_sequence = len(batches_lots) + 1
+            batches_lots.append(
+                {
+                    "batch_id": f"BATCH-{batch_sequence:06d}",
+                    "batch_number": f"LOT-{plant['plant_code']}-{material_id.replace('MAT-', '')}",
+                    "material_id": material_id,
+                    "plant_id": plant["plant_id"],
+                    "manufacture_date": day(-20 - batch_sequence),
+                    "expiration_date": day(-20 - batch_sequence + shelf_life),
+                    "batch_status": "Released",
+                    "donor_screening_status": "Cleared"
+                    if material["product_family"] in {"Allograft", "Xenograft"}
+                    else "Not Required",
+                    "sterilization_status": "Complete",
+                    "release_status": "Released",
+                }
+            )
+
     for idx in range(scale * 24):
         material = rng.choice(material_master)
         plant = rng.choice(plants)
@@ -205,37 +284,40 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
 
     routings = []
     routing_operations = []
-    for idx, material in enumerate(material_master[:4]):
-        plant = plants[idx % len(plants)]
-        routing_id = f"RTG-{material['material_id']}-{plant['plant_code']}"
-        routings.append(
-            {
-                "routing_id": routing_id,
-                "material_id": material["material_id"],
-                "plant_id": plant["plant_id"],
-                "routing_version": "1",
-                "status": "Active",
-                "effective_start_date": "2026-01-01",
-                "effective_end_date": "",
-            }
-        )
-        plant_work_centers = [wc for wc in work_centers if wc["plant_id"] == plant["plant_id"]]
-        for op_idx, (op_code, op_name, _, labor, machine, expected_yield) in enumerate(OPERATIONS, start=1):
-            routing_operations.append(
+    materials_by_id = {material["material_id"]: material for material in material_master}
+    for plant in plants:
+        profile = PLANT_PROFILES[plant["plant_id"]]
+        for material_id in profile["preferred_materials"]:
+            material = materials_by_id[material_id]
+            routing_id = f"RTG-{material['material_id']}-{plant['plant_code']}"
+            routings.append(
                 {
-                    "routing_operation_id": f"{routing_id}-OP{op_idx:03d}",
                     "routing_id": routing_id,
-                    "operation_sequence": str(op_idx * 10),
-                    "operation_code": op_code,
-                    "operation_description": op_name,
-                    "work_center_id": plant_work_centers[(op_idx - 1) % len(plant_work_centers)][
-                        "work_center_id"
-                    ],
-                    "standard_labor_minutes": str(labor),
-                    "standard_machine_minutes": str(machine),
-                    "expected_yield_percent": f"{expected_yield:.2f}",
+                    "material_id": material["material_id"],
+                    "plant_id": plant["plant_id"],
+                    "routing_version": "1",
+                    "status": "Active",
+                    "effective_start_date": "2026-01-01",
+                    "effective_end_date": "",
                 }
             )
+            plant_work_centers = [wc for wc in work_centers if wc["plant_id"] == plant["plant_id"]]
+            for op_idx, (op_code, op_name, _, labor, machine, expected_yield) in enumerate(OPERATIONS, start=1):
+                routing_operations.append(
+                    {
+                        "routing_operation_id": f"{routing_id}-OP{op_idx:03d}",
+                        "routing_id": routing_id,
+                        "operation_sequence": str(op_idx * 10),
+                        "operation_code": op_code,
+                        "operation_description": op_name,
+                        "work_center_id": plant_work_centers[(op_idx - 1) % len(plant_work_centers)][
+                            "work_center_id"
+                        ],
+                        "standard_labor_minutes": str(round(labor / profile["capacity_bias"])),
+                        "standard_machine_minutes": str(round(machine / profile["capacity_bias"])),
+                        "expected_yield_percent": f"{max(expected_yield, profile['yield_floor'] * 100):.2f}",
+                    }
+                )
 
     production_orders = []
     production_order_operations = []
@@ -246,15 +328,28 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
     quality_results = []
     nonconformance_events = []
 
-    for idx in range(scale * 18):
-        routing = rng.choice(routings)
+    weighted_routings = [
+        routing
+        for routing in routings
+        for _ in range(max(1, round(PLANT_PROFILES[routing["plant_id"]]["capacity_bias"] * 4)))
+    ]
+
+    for idx in range(scale * 28):
+        routing = rng.choice(weighted_routings)
         material = next(m for m in material_master if m["material_id"] == routing["material_id"])
         plant = next(p for p in plants if p["plant_id"] == routing["plant_id"])
-        batch = rng.choice([b for b in batches_lots if b["material_id"] == material["material_id"]])
+        plant_batches = [
+            b
+            for b in batches_lots
+            if b["material_id"] == material["material_id"] and b["plant_id"] == plant["plant_id"]
+        ]
+        batch = rng.choice(plant_batches)
         order_id = f"POPR-{700000 + idx}"
-        planned_qty = rng.randint(25, 400)
-        scrap_qty = rng.randint(0, max(1, planned_qty // 20))
-        rework_qty = rng.randint(0, max(1, planned_qty // 30))
+        profile = PLANT_PROFILES[plant["plant_id"]]
+        planned_qty = round(rng.randint(25, 400) * profile["capacity_bias"])
+        expected_scrap_ceiling = max(1, round(planned_qty * (1 - profile["yield_floor"])))
+        scrap_qty = rng.randint(0, expected_scrap_ceiling)
+        rework_qty = rng.randint(0, max(1, expected_scrap_ceiling // 2))
         good_qty = planned_qty - scrap_qty
         status = rng.choice(["Released", "In Process", "Technically Complete", "Closed"])
         cost_center = next(c for c in cost_centers if c["plant_id"] == plant["plant_id"])
@@ -368,7 +463,13 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
             )
 
         lot_id = f"IL-{900000 + idx}"
-        usage_decision = rng.choice(["Accepted", "Accepted with Deviation", "Rejected"])
+        quality_draw = rng.random()
+        if quality_draw < profile["quality_event_rate"] * 0.18:
+            usage_decision = "Rejected"
+        elif quality_draw < profile["quality_event_rate"]:
+            usage_decision = "Accepted with Deviation"
+        else:
+            usage_decision = "Accepted"
         inspection_lots.append(
             {
                 "inspection_lot_id": lot_id,
@@ -408,13 +509,13 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
                     "batch_id": batch["batch_id"],
                     "production_order_id": order_id,
                     "inspection_lot_id": lot_id,
-                    "event_type": rng.choice(["Yield Variance", "Bioburden Alert", "Label Review"]),
+                    "event_type": rng.choice(["Yield Variance", "Bioburden Alert", "Label Review", "Cold Chain Excursion"]),
                     "severity": "Major" if usage_decision == "Rejected" else "Minor",
                     "event_status": rng.choice(["Open", "Under Review", "Closed"]),
                     "detected_at": timestamp((idx % 35) + 7, 13),
                     "disposition": "Rework" if usage_decision != "Rejected" else "Scrap",
                     "capa_required": str(usage_decision == "Rejected").lower(),
-                    "estimated_quality_cost": f"{rng.uniform(1200, 24000):.2f}",
+                    "estimated_quality_cost": f"{rng.uniform(1200, 24000) * (1.4 if profile['quality_event_rate'] > 0.3 else 1):.2f}",
                 }
             )
 
@@ -440,14 +541,20 @@ def build_sap_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[str, o
             "site_operations_status_id": f"OPS-{plant['plant_id']}-20260528",
             "plant_id": plant["plant_id"],
             "status_date": "2026-05-28",
-            "production_capacity_percent": str(rng.randint(71, 97)),
+            "production_capacity_percent": str(
+                min(99, max(60, round(rng.randint(76, 94) * PLANT_PROFILES[plant["plant_id"]]["capacity_bias"])))
+            ),
             "open_production_orders": str(rng.randint(4, 22)),
             "overdue_orders": str(rng.randint(0, 4)),
             "inventory_hold_count": str(rng.randint(0, 8)),
             "open_quality_events": str(rng.randint(0, 6)),
-            "staffing_constraint_flag": str(rng.random() < 0.18).lower(),
-            "equipment_constraint_flag": str(rng.random() < 0.22).lower(),
-            "status_summary": rng.choice(["Normal", "Constrained", "QA Hold Watch", "Material Watch"]),
+            "staffing_constraint_flag": str(
+                rng.random() < (0.28 if PLANT_PROFILES[plant["plant_id"]]["capacity_bias"] < 0.85 else 0.12)
+            ).lower(),
+            "equipment_constraint_flag": str(
+                rng.random() < (0.3 if PLANT_PROFILES[plant["plant_id"]]["quality_event_rate"] > 0.3 else 0.16)
+            ).lower(),
+            "status_summary": PLANT_PROFILES[plant["plant_id"]]["status_summary"],
         }
         for plant in plants
     ]

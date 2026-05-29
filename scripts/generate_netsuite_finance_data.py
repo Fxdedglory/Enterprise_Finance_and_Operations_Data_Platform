@@ -26,6 +26,7 @@ ACCOUNTS = [
     ("1100", "Accounts Receivable", "Asset", "Debit"),
     ("1200", "Inventory", "Asset", "Debit"),
     ("2000", "Accounts Payable", "Liability", "Credit"),
+    ("2150", "Sales Tax Payable", "Liability", "Credit"),
     ("3000", "Intercompany Clearing", "Equity", "Credit"),
     ("4000", "Product Revenue", "Revenue", "Credit"),
     ("4010", "Service Revenue", "Revenue", "Credit"),
@@ -67,12 +68,26 @@ VENDORS = [
 ]
 
 ITEMS = [
-    ("ITEM-ALLO-001", "Cortical Allograft Matrix", "Finished Good", "Allograft", "EA", True),
-    ("ITEM-ALLO-002", "Demineralized Bone Fiber", "Finished Good", "Allograft", "EA", True),
-    ("ITEM-XENO-001", "Porcine Collagen Scaffold", "Finished Good", "Xenograft", "EA", True),
-    ("ITEM-SVC-001", "Aseptic Processing Service", "Service", "Processing", "HR", False),
-    ("ITEM-RAW-001", "Sterile Buffer Reagent", "Raw Material", "Reagents", "L", True),
+    ("ITEM-ALLO-001", "MAT-ALLO-001", "Cortical Allograft Matrix", "Finished Good", "Allograft", "EA", True),
+    ("ITEM-ALLO-002", "MAT-ALLO-002", "Demineralized Bone Fiber", "Finished Good", "Allograft", "EA", True),
+    ("ITEM-XENO-001", "MAT-XENO-001", "Porcine Collagen Scaffold", "Finished Good", "Xenograft", "EA", True),
+    ("ITEM-SVC-001", "", "Aseptic Processing Service", "Service", "Processing", "HR", False),
+    ("ITEM-RAW-001", "MAT-RAW-001", "Sterile Buffer Reagent", "Raw Material", "Reagents", "L", True),
 ]
+
+MATERIAL_FULFILLMENT = {
+    "MAT-ALLO-001": ("BATCH-000001", "PLT-001", "LOC-ALACHUA"),
+    "MAT-ALLO-002": ("BATCH-000002", "PLT-002", "LOC-WLAF"),
+    "MAT-XENO-001": ("BATCH-000003", "PLT-003", "LOC-EDEN"),
+    "MAT-RAW-001": ("BATCH-000005", "PLT-005", "LOC-NEUNK"),
+}
+
+REVENUE_ACCOUNT_ID = "ACC-4000"
+AR_ACCOUNT_ID = "ACC-1100"
+INVENTORY_ACCOUNT_ID = "ACC-1200"
+AP_ACCOUNT_ID = "ACC-2000"
+TAX_ACCOUNT_ID = "ACC-2150"
+COGS_ACCOUNT_ID = "ACC-5000"
 
 
 def _metadata(
@@ -207,6 +222,7 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
     items = [
         {
             "item_id": item_id,
+            "material_id": material_id,
             "item_number": item_id.replace("ITEM-", ""),
             "item_name": name,
             "item_type": item_type,
@@ -219,7 +235,7 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
             "standard_cost": f"{rng.uniform(85, 1600):.2f}",
             "status": "Active",
         }
-        for item_id, name, item_type, family, uom, lot_controlled in ITEMS
+        for item_id, material_id, name, item_type, family, uom, lot_controlled in ITEMS
     ]
 
     transactions: list[dict[str, object]] = []
@@ -235,6 +251,8 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
     vendor_bill_lines: list[dict[str, object]] = []
     journal_entries: list[dict[str, object]] = []
     journal_entry_lines: list[dict[str, object]] = []
+    sellable_items = [item for item in items if item["item_type"] in {"Finished Good", "Service"}]
+    procurement_items = [item for item in items if item["item_type"] != "Service"]
 
     for idx in range(scale * 18):
         customer = rng.choice(customers)
@@ -243,6 +261,7 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
         period = accounting_periods[idx % len(accounting_periods)]
         order_id = f"SO-{100000 + idx}"
         order_total = 0.0
+        current_order_lines: list[dict[str, object]] = []
         order_status = rng.choice(["Pending Fulfillment", "Partially Fulfilled", "Billed"])
         sales_orders.append(
             {
@@ -261,26 +280,33 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
         )
 
         for line_idx in range(1, rng.randint(2, 4)):
-            item = rng.choice(items)
+            item = rng.choice(sellable_items)
             quantity = rng.randint(1, 12)
             unit_price = float(item["standard_cost"]) * rng.uniform(1.4, 2.2)
             amount = round(quantity * unit_price, 2)
-            order_total += amount
-            sales_order_lines.append(
-                {
-                    "sales_order_line_id": f"{order_id}-L{line_idx}",
-                    "sales_order_id": order_id,
-                    "line_number": str(line_idx),
-                    "item_id": item["item_id"],
-                    "quantity_ordered": str(quantity),
-                    "quantity_fulfilled": str(quantity if order_status == "Billed" else max(quantity - 1, 0)),
-                    "unit_price": f"{unit_price:.2f}",
-                    "extended_amount": f"{amount:.2f}",
-                    "location_id": location["location_id"],
-                    "department_id": "DEP-COM",
-                    "class_id": rng.choice(classes)["class_id"],
-                }
+            batch_id, fulfillment_plant_id, line_location_id = MATERIAL_FULFILLMENT.get(
+                item["material_id"],
+                ("", "", location["location_id"]),
             )
+            order_total += amount
+            order_line = {
+                "sales_order_line_id": f"{order_id}-L{line_idx}",
+                "sales_order_id": order_id,
+                "line_number": str(line_idx),
+                "item_id": item["item_id"],
+                "material_id": item["material_id"],
+                "batch_id": batch_id,
+                "fulfillment_plant_id": fulfillment_plant_id,
+                "quantity_ordered": str(quantity),
+                "quantity_fulfilled": str(quantity if order_status == "Billed" else max(quantity - 1, 0)),
+                "unit_price": f"{unit_price:.2f}",
+                "extended_amount": f"{amount:.2f}",
+                "location_id": line_location_id,
+                "department_id": "DEP-COM",
+                "class_id": rng.choice(classes)["class_id"],
+            }
+            sales_order_lines.append(order_line)
+            current_order_lines.append(order_line)
 
         sales_orders[-1]["total_amount"] = f"{order_total:.2f}"
         transactions.append(
@@ -303,10 +329,13 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
         if order_status == "Billed":
             invoice_id = f"INV-{200000 + idx}"
             invoice_total = order_total
+            invoice_transaction_id = f"NS-TXN-INV-{200000 + idx}"
+            tax_amount = round(invoice_total * 0.03, 2)
+            total_amount = invoice_total + tax_amount
             invoices.append(
                 {
                     "invoice_id": invoice_id,
-                    "transaction_id": f"NS-TXN-INV-{200000 + idx}",
+                    "transaction_id": invoice_transaction_id,
                     "sales_order_id": order_id,
                     "customer_id": customer["customer_id"],
                     "invoice_number": invoice_id,
@@ -315,23 +344,98 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
                     "invoice_status": rng.choice(["Open", "Paid", "Partially Paid"]),
                     "currency": subsidiary["base_currency"],
                     "subtotal_amount": f"{invoice_total:.2f}",
-                    "tax_amount": f"{invoice_total * 0.03:.2f}",
-                    "total_amount": f"{invoice_total * 1.03:.2f}",
+                    "tax_amount": f"{tax_amount:.2f}",
+                    "total_amount": f"{total_amount:.2f}",
                     "amount_remaining": f"{0 if idx % 3 else invoice_total * 0.33:.2f}",
                 }
             )
-            invoice_lines.append(
+            transactions.append(
                 {
-                    "invoice_line_id": f"{invoice_id}-L1",
-                    "invoice_id": invoice_id,
-                    "item_id": sales_order_lines[-1]["item_id"],
-                    "quantity": sales_order_lines[-1]["quantity_ordered"],
-                    "unit_price": sales_order_lines[-1]["unit_price"],
-                    "extended_amount": f"{invoice_total:.2f}",
-                    "department_id": "DEP-COM",
-                    "class_id": sales_order_lines[-1]["class_id"],
-                    "location_id": location["location_id"],
+                    "transaction_id": invoice_transaction_id,
+                    "transaction_number": invoice_id,
+                    "transaction_type": "Invoice",
+                    "transaction_status": invoices[-1]["invoice_status"],
+                    "subsidiary_id": subsidiary["subsidiary_id"],
+                    "accounting_period_id": period["accounting_period_id"],
+                    "transaction_date": invoices[-1]["invoice_date"],
+                    "posting_date": invoices[-1]["invoice_date"],
+                    "currency": subsidiary["base_currency"],
+                    "exchange_rate": "1.0000",
+                    "entity_id": customer["customer_id"],
+                    "memo": "Posted customer invoice",
                 }
+            )
+            for invoice_line_idx, order_line in enumerate(current_order_lines, start=1):
+                invoice_lines.append(
+                    {
+                        "invoice_line_id": f"{invoice_id}-L{invoice_line_idx}",
+                        "invoice_id": invoice_id,
+                        "sales_order_line_id": order_line["sales_order_line_id"],
+                        "item_id": order_line["item_id"],
+                        "material_id": order_line["material_id"],
+                        "batch_id": order_line["batch_id"],
+                        "quantity": order_line["quantity_ordered"],
+                        "unit_price": order_line["unit_price"],
+                        "extended_amount": order_line["extended_amount"],
+                        "department_id": "DEP-COM",
+                        "class_id": order_line["class_id"],
+                        "location_id": order_line["location_id"],
+                    }
+                )
+            transaction_lines.extend(
+                [
+                    {
+                        "transaction_line_id": f"TL-{invoice_id}-AR",
+                        "transaction_id": invoice_transaction_id,
+                        "line_number": "1",
+                        "item_id": "",
+                        "account_id": AR_ACCOUNT_ID,
+                        "department_id": "DEP-COM",
+                        "class_id": "CLS-SERVICE",
+                        "location_id": current_order_lines[0]["location_id"],
+                        "quantity": "0",
+                        "unit_price": "0.00",
+                        "debit_amount": f"{total_amount:.2f}",
+                        "credit_amount": "0.00",
+                        "net_amount": f"{total_amount:.2f}",
+                        "tax_amount": "0.00",
+                        "memo": "Invoice accounts receivable",
+                    },
+                    {
+                        "transaction_line_id": f"TL-{invoice_id}-REV",
+                        "transaction_id": invoice_transaction_id,
+                        "line_number": "2",
+                        "item_id": "",
+                        "account_id": REVENUE_ACCOUNT_ID,
+                        "department_id": "DEP-COM",
+                        "class_id": "CLS-ALLOGRAFT",
+                        "location_id": current_order_lines[0]["location_id"],
+                        "quantity": "0",
+                        "unit_price": "0.00",
+                        "debit_amount": "0.00",
+                        "credit_amount": f"{invoice_total:.2f}",
+                        "net_amount": f"{-invoice_total:.2f}",
+                        "tax_amount": "0.00",
+                        "memo": "Invoice product revenue",
+                    },
+                    {
+                        "transaction_line_id": f"TL-{invoice_id}-TAX",
+                        "transaction_id": invoice_transaction_id,
+                        "line_number": "3",
+                        "item_id": "",
+                        "account_id": TAX_ACCOUNT_ID,
+                        "department_id": "DEP-FIN",
+                        "class_id": "CLS-SERVICE",
+                        "location_id": current_order_lines[0]["location_id"],
+                        "quantity": "0",
+                        "unit_price": "0.00",
+                        "debit_amount": "0.00",
+                        "credit_amount": f"{tax_amount:.2f}",
+                        "net_amount": f"{-tax_amount:.2f}",
+                        "tax_amount": f"{tax_amount:.2f}",
+                        "memo": "Invoice tax liability",
+                    },
+                ]
             )
             payments.append(
                 {
@@ -349,11 +453,15 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
     for idx in range(scale * 14):
         vendor = rng.choice(vendors)
         location = rng.choice(locations)
-        item = rng.choice(items)
+        item = rng.choice(procurement_items)
         po_id = f"PO-{400000 + idx}"
         quantity = rng.randint(8, 80)
         unit_cost = float(item["standard_cost"]) * rng.uniform(0.75, 1.15)
         amount = quantity * unit_cost
+        batch_id, receipt_plant_id, receipt_location_id = MATERIAL_FULFILLMENT.get(
+            item["material_id"],
+            ("", "", location["location_id"]),
+        )
         purchase_orders.append(
             {
                 "purchase_order_id": po_id,
@@ -366,6 +474,7 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
                 "buyer": rng.choice(["A. Patel", "M. Chen", "J. Rivera"]),
                 "currency": "USD",
                 "total_amount": f"{amount:.2f}",
+                "receipt_plant_id": receipt_plant_id,
             }
         )
         purchase_order_lines.append(
@@ -373,11 +482,13 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
                 "purchase_order_line_id": f"{po_id}-L1",
                 "purchase_order_id": po_id,
                 "item_id": item["item_id"],
+                "material_id": item["material_id"],
+                "batch_id": batch_id,
                 "quantity_ordered": str(quantity),
                 "quantity_received": str(quantity - rng.randint(0, 3)),
                 "unit_cost": f"{unit_cost:.2f}",
                 "extended_cost": f"{amount:.2f}",
-                "location_id": location["location_id"],
+                "location_id": receipt_location_id,
                 "department_id": "DEP-SC",
                 "class_id": rng.choice(classes)["class_id"],
             }
@@ -385,10 +496,13 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
 
         if idx % 2 == 0:
             bill_id = f"VB-{500000 + idx}"
+            bill_transaction_id = f"NS-TXN-VB-{500000 + idx}"
+            tax_amount = round(amount * 0.02, 2)
+            total_amount = amount + tax_amount
             vendor_bills.append(
                 {
                     "vendor_bill_id": bill_id,
-                    "transaction_id": f"NS-TXN-VB-{500000 + idx}",
+                    "transaction_id": bill_transaction_id,
                     "purchase_order_id": po_id,
                     "vendor_id": vendor["vendor_id"],
                     "bill_number": bill_id,
@@ -396,9 +510,27 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
                     "due_date": day((idx % 40) + 37),
                     "bill_status": rng.choice(["Open", "Approved", "Paid"]),
                     "subtotal_amount": f"{amount:.2f}",
-                    "tax_amount": f"{amount * 0.02:.2f}",
-                    "total_amount": f"{amount * 1.02:.2f}",
-                    "amount_remaining": f"{0 if idx % 4 == 0 else amount * 1.02:.2f}",
+                    "tax_amount": f"{tax_amount:.2f}",
+                    "total_amount": f"{total_amount:.2f}",
+                    "amount_remaining": f"{0 if idx % 4 == 0 else total_amount:.2f}",
+                }
+            )
+            transactions.append(
+                {
+                    "transaction_id": bill_transaction_id,
+                    "transaction_number": bill_id,
+                    "transaction_type": "Vendor Bill",
+                    "transaction_status": vendor_bills[-1]["bill_status"],
+                    "subsidiary_id": subsidiaries[idx % len(subsidiaries)]["subsidiary_id"],
+                    "accounting_period_id": accounting_periods[idx % len(accounting_periods)][
+                        "accounting_period_id"
+                    ],
+                    "transaction_date": vendor_bills[-1]["bill_date"],
+                    "posting_date": vendor_bills[-1]["bill_date"],
+                    "currency": "USD",
+                    "exchange_rate": "1.0000",
+                    "entity_id": vendor["vendor_id"],
+                    "memo": "Posted supplier bill",
                 }
             )
             vendor_bill_lines.append(
@@ -407,13 +539,56 @@ def build_netsuite_rows(seed: int = 42, scale: int = 1) -> dict[str, list[dict[s
                     "vendor_bill_id": bill_id,
                     "purchase_order_line_id": f"{po_id}-L1",
                     "item_id": item["item_id"],
+                    "material_id": item["material_id"],
+                    "batch_id": batch_id,
                     "quantity": str(quantity),
                     "unit_cost": f"{unit_cost:.2f}",
                     "extended_cost": f"{amount:.2f}",
                     "department_id": "DEP-SC",
                     "class_id": purchase_order_lines[-1]["class_id"],
-                    "location_id": location["location_id"],
+                    "location_id": receipt_location_id,
                 }
+            )
+            debit_account_id = (
+                INVENTORY_ACCOUNT_ID if item["item_type"] in {"Raw Material", "Finished Good"} else COGS_ACCOUNT_ID
+            )
+            transaction_lines.extend(
+                [
+                    {
+                        "transaction_line_id": f"TL-{bill_id}-DR",
+                        "transaction_id": bill_transaction_id,
+                        "line_number": "1",
+                        "item_id": item["item_id"],
+                        "account_id": debit_account_id,
+                        "department_id": "DEP-SC",
+                        "class_id": purchase_order_lines[-1]["class_id"],
+                        "location_id": receipt_location_id,
+                        "quantity": str(quantity),
+                        "unit_price": f"{unit_cost:.2f}",
+                        "debit_amount": f"{total_amount:.2f}",
+                        "credit_amount": "0.00",
+                        "net_amount": f"{total_amount:.2f}",
+                        "tax_amount": f"{tax_amount:.2f}",
+                        "memo": "Vendor bill inventory or expense",
+                    },
+                    {
+                        "transaction_line_id": f"TL-{bill_id}-AP",
+                        "transaction_id": bill_transaction_id,
+                        "line_number": "2",
+                        "item_id": "",
+                        "account_id": AP_ACCOUNT_ID,
+                        "department_id": "DEP-FIN",
+                        "class_id": purchase_order_lines[-1]["class_id"],
+                        "location_id": receipt_location_id,
+                        "quantity": "0",
+                        "unit_price": "0.00",
+                        "debit_amount": "0.00",
+                        "credit_amount": f"{total_amount:.2f}",
+                        "net_amount": f"{-total_amount:.2f}",
+                        "tax_amount": "0.00",
+                        "memo": "Vendor bill accounts payable",
+                    },
+                ]
             )
 
     for idx in range(scale * 8):

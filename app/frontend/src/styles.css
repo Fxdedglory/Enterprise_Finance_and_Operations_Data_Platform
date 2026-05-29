@@ -179,8 +179,12 @@ h2 {
 
 .status-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
+}
+
+.status-strip.compact {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
 .metric {
@@ -191,6 +195,10 @@ h2 {
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+
+.metric svg {
+  color: var(--text-soft);
 }
 
 .metric.green {
@@ -209,8 +217,13 @@ h2 {
   border-left-color: var(--violet);
 }
 
+.metric.red {
+  border-left-color: var(--red);
+}
+
 .metric span {
   display: block;
+  margin-top: 9px;
   color: var(--text-muted);
   font-size: 12px;
   text-transform: uppercase;
@@ -218,9 +231,10 @@ h2 {
 
 .metric strong {
   display: block;
-  margin-top: 12px;
+  margin-top: 9px;
   font-size: clamp(23px, 3vw, 31px);
   line-height: 1;
+  overflow-wrap: anywhere;
 }
 
 .content-grid {
@@ -260,6 +274,11 @@ h2 {
 table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
 }
 
 th,
@@ -302,12 +321,14 @@ td {
 }
 
 .job-list,
-.monitor-list {
+.monitor-list,
+.list-rows {
   display: grid;
 }
 
 .job-row,
-.monitor-row {
+.monitor-row,
+.list-row {
   min-height: 52px;
   padding: 0 16px;
   display: grid;
@@ -326,10 +347,60 @@ td {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
+.list-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.list-row span,
+.list-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .job-row strong,
-.monitor-row strong {
+.monitor-row strong,
+.list-row strong {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.domain-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: #e9eef0;
+}
+
+.snapshot {
+  min-height: 86px;
+  padding: 16px;
+  background: #ffffff;
+}
+
+.snapshot span {
+  color: var(--text-muted);
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.snapshot strong {
+  display: block;
+  margin-top: 12px;
+  color: #172026;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.empty-state {
+  min-height: 72px;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 @media (max-width: 980px) {
@@ -347,6 +418,10 @@ td {
 
   .content-grid,
   .status-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .domain-grid {
     grid-template-columns: 1fr;
   }
 
