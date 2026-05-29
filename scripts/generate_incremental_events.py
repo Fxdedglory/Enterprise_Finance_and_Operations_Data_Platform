@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 from pathlib import Path
@@ -22,10 +23,11 @@ def generate_incremental_events(
     output_root: Path,
     business_date: str,
     seed: int = 42,
+    export_root: Path | None = None,
 ) -> Path:
     rng = random.Random(seed + 2400)
     batch_id = f"incremental-{business_date.replace('-', '')}"
-    batch_root = output_root / "exports" / batch_id
+    batch_root = (export_root or output_root / "exports") / batch_id
     extracted_at = utc_now()
 
     invoice_update = {
@@ -169,12 +171,21 @@ def generate_incremental_events(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-root", type=Path, default=Path("data/synthetic"))
+    parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
+    parser.add_argument("--export-root", type=Path, default=None)
     parser.add_argument("--business-date", required=True)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
-    batch_root = generate_incremental_events(args.output_root, args.business_date, seed=args.seed)
+    export_root = args.export_root or Path(
+        os.getenv("SIMULATOR_EXPORT_ROOT", str(args.output_root / "exports"))
+    )
+    batch_root = generate_incremental_events(
+        args.output_root,
+        args.business_date,
+        seed=args.seed,
+        export_root=export_root,
+    )
     print(f"incremental batch: {batch_root}")
 
 

@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from app.backend.config import Settings, get_settings
+from app.backend.storage import SourceStore, create_source_store
 from scripts.export_source_batches import export_source_batches
 from scripts.generate_incremental_events import generate_incremental_events
 from scripts.generate_seed_data import generate_seed_data
-from scripts.simulator_common import read_csv, row_count, safe_entity_name, utc_now
+from scripts.simulator_common import read_csv, safe_entity_name, utc_now
 from scripts.validate_erp_data import validate_erp_data
 
 APP_TITLE = "Enterprise ERP Simulator API"
@@ -34,34 +34,37 @@ class ExportRequest(BaseModel):
     batch_id: str | None = None
 
 
-def data_root() -> Path:
-    return Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic"))
+def settings() -> Settings:
+    return get_settings()
+
+
+def source_store() -> SourceStore:
+    current_settings = settings()
+    return create_source_store(
+        current_settings.storage_backend,
+        current_settings.data_root,
+        current_settings.database_url,
+    )
 
 
 def _csv_rows(source: str, entity: str, limit: int) -> list[dict[str, str]]:
     entity_name = safe_entity_name(entity)
-    path = data_root() / source / f"{entity_name}.csv"
-    if not path.exists():
+    rows = source_store().read_table(source, entity_name, limit)
+    if not rows and not source_store().table_path(source, entity_name).exists():
         raise HTTPException(status_code=404, detail=f"Unknown source entity: {source}.{entity}")
-    return read_csv(path)[:limit]
+    return rows
 
 
 def _source_counts(source: str) -> dict[str, int]:
-    source_path = data_root() / source
-    if not source_path.exists():
-        return {}
-    return {path.stem: row_count(path) for path in sorted(source_path.glob("*.csv"))}
+    return source_store().row_counts(source)
 
 
 def _read_source_table(source: str, table: str) -> list[dict[str, str]]:
-    path = data_root() / source / f"{safe_entity_name(table)}.csv"
-    if not path.exists():
-        return []
-    return read_csv(path)
+    return source_store().read_table(source, table)
 
 
 def _export_manifests() -> list[dict[str, Any]]:
-    export_root = data_root() / "exports"
+    export_root = settings().export_root
     manifests = []
     if not export_root.exists():
         return manifests
@@ -74,7 +77,8 @@ def _export_manifests() -> list[dict[str, Any]]:
 
 
 def _validation_payload() -> dict[str, Any]:
-    issues = validate_erp_data(data_root()) if data_root().exists() else ["data root does not exist"]
+    data_root = settings().data_root
+    issues = validate_erp_data(data_root) if data_root.exists() else ["data root does not exist"]
     return {
         "status": "passed" if not issues else "failed",
         "issue_count": len(issues),
@@ -150,7 +154,7 @@ app = FastAPI(title=APP_TITLE, version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("SIMULATOR_CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origins=settings().cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -159,7 +163,12 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": APP_TITLE, "checked_at": utc_now()}
+    return {
+        "status": "ok",
+        "service": APP_TITLE,
+        "environment": settings().simulator_env,
+        "checked_at": utc_now(),
+    }
 
 
 @app.get("/api/simulator/status")
@@ -167,10 +176,29 @@ def simulator_status() -> dict[str, Any]:
     counts = {"netsuite": _source_counts("netsuite"), "sap_hana": _source_counts("sap_hana")}
     return {
         "status": "ready" if any(counts.values()) else "empty",
-        "data_root": str(data_root()),
+        "data_root": str(settings().data_root),
+        "export_root": str(settings().export_root),
+        "storage_backend": settings().storage_backend,
+        "database_configured": settings().is_database_configured,
         "row_counts": counts,
         "exports": len(_export_manifests()),
         "checked_at": utc_now(),
+    }
+
+
+@app.get("/api/simulator/config")
+def simulator_config() -> dict[str, Any]:
+    current_settings = settings()
+    return {
+        "environment": current_settings.simulator_env,
+        "data_root": str(current_settings.data_root),
+        "export_root": str(current_settings.export_root),
+        "default_seed": current_settings.default_seed,
+        "storage_backend": current_settings.storage_backend,
+        "database_configured": current_settings.is_database_configured,
+        "azure_storage_configured": current_settings.is_azure_storage_configured,
+        "appinsights_configured": current_settings.is_appinsights_configured,
+        "cors_origin_count": len(current_settings.cors_origins),
     }
 
 
@@ -184,6 +212,9 @@ def simulator_health() -> dict[str, Any]:
         "data_status": status["status"],
         "validation_status": validation["status"],
         "validation_issue_count": validation["issue_count"],
+        "storage_backend": settings().storage_backend,
+        "azure_storage_configured": settings().is_azure_storage_configured,
+        "appinsights_configured": settings().is_appinsights_configured,
         "checked_at": utc_now(),
     }
 
@@ -210,7 +241,7 @@ def dashboard_summary() -> dict[str, Any]:
 
 @app.get("/api/generation/runs")
 def generation_runs(limit: int = Query(default=20, ge=1, le=200)) -> list[dict[str, str]]:
-    path = data_root() / "simulator_control" / "generation_runs.csv"
+    path = settings().data_root / "simulator_control" / "generation_runs.csv"
     if not path.exists():
         return []
     return read_csv(path)[:limit]
@@ -218,16 +249,17 @@ def generation_runs(limit: int = Query(default=20, ge=1, le=200)) -> list[dict[s
 
 @app.post("/api/generation/seed")
 def run_seed_generation(request: SeedRequest) -> dict[str, Any]:
-    counts = generate_seed_data(data_root(), seed=request.seed, scale=request.scale)
+    counts = generate_seed_data(settings().data_root, seed=request.seed, scale=request.scale)
     return {"status": "succeeded", "row_counts": counts}
 
 
 @app.post("/api/generation/incremental")
 def run_incremental_generation(request: IncrementalRequest) -> dict[str, str]:
     batch_root = generate_incremental_events(
-        data_root(),
+        settings().data_root,
         business_date=request.business_date,
         seed=request.seed,
+        export_root=settings().export_root,
     )
     return {"status": "succeeded", "batch_path": str(batch_root)}
 
@@ -264,7 +296,7 @@ def export_batches() -> list[dict[str, Any]]:
 
 @app.get("/api/exports/files")
 def export_files() -> list[dict[str, Any]]:
-    export_root = data_root() / "exports"
+    export_root = settings().export_root
     if not export_root.exists():
         return []
     files = []
@@ -283,7 +315,11 @@ def export_files() -> list[dict[str, Any]]:
 
 @app.post("/api/exports/batches")
 def create_export_batch(request: ExportRequest) -> dict[str, str]:
-    batch_root = export_source_batches(data_root(), batch_id=request.batch_id)
+    batch_root = export_source_batches(
+        settings().data_root,
+        batch_id=request.batch_id,
+        export_root=settings().export_root,
+    )
     return {"status": "succeeded", "batch_path": str(batch_root)}
 
 
@@ -308,7 +344,7 @@ def source_freshness() -> list[dict[str, Any]]:
 
 @app.get("/api/monitoring/schema-drift-events")
 def schema_drift_events() -> list[dict[str, str]]:
-    export_root = data_root() / "exports"
+    export_root = settings().export_root
     if not export_root.exists():
         return []
     rows: list[dict[str, str]] = []

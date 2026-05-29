@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from datetime import UTC, datetime
@@ -25,10 +26,14 @@ def _watermarks(path: Path) -> tuple[str, str]:
     return min(values), max(values)
 
 
-def export_source_batches(output_root: Path, batch_id: str | None = None) -> Path:
+def export_source_batches(
+    output_root: Path,
+    batch_id: str | None = None,
+    export_root: Path | None = None,
+) -> Path:
     generated_at = datetime.now(UTC).replace(microsecond=0).isoformat()
     batch_id = batch_id or f"batch_{generated_at.replace(':', '').replace('-', '')}"
-    batch_root = output_root / "exports" / batch_id
+    batch_root = (export_root or output_root / "exports") / batch_id
     batch_root.mkdir(parents=True, exist_ok=True)
 
     table_entries = []
@@ -116,11 +121,15 @@ def export_source_batches(output_root: Path, batch_id: str | None = None) -> Pat
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-root", type=Path, default=Path("data/synthetic"))
+    parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
+    parser.add_argument("--export-root", type=Path, default=None)
     parser.add_argument("--batch-id")
     args = parser.parse_args()
 
-    batch_root = export_source_batches(args.output_root, batch_id=args.batch_id)
+    export_root = args.export_root or Path(
+        os.getenv("SIMULATOR_EXPORT_ROOT", str(args.output_root / "exports"))
+    )
+    batch_root = export_source_batches(args.output_root, batch_id=args.batch_id, export_root=export_root)
     print(f"export batch: {batch_root}")
 
 

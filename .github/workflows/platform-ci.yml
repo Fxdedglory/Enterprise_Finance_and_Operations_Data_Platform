@@ -12,6 +12,9 @@ jobs:
     env:
       SIMULATOR_ENV: ci
       SIMULATOR_DATA_ROOT: data/synthetic
+      SIMULATOR_EXPORT_ROOT: data/synthetic/exports
+      SIMULATOR_STORAGE_BACKEND: csv
+      SIMULATOR_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     steps:
       - uses: actions/checkout@v4
 

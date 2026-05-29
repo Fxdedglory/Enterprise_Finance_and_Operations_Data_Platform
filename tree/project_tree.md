@@ -5,6 +5,8 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- app/
 |   |-- backend/
 |   |   |-- __init__.py
+|   |   |-- config.py
+|   |   |-- storage.py
 |   |   `-- main.py
 |   |-- frontend/
 |   |   |-- src/
@@ -42,6 +44,8 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- logs/
 |-- tree/
 |-- requirements.txt
+|-- .azure/
+|   `-- deployment-plan.md
 |-- pyproject.toml
 `-- README.md
 ```

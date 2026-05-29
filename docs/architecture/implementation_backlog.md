@@ -175,11 +175,11 @@ Commit name: `azure docs`
 Tasks:
 
 ```text
-[ ] Confirm App Service startup command
-[ ] Document database migration/deployment steps
-[ ] Document App Settings
-[ ] Document export storage setup
-[ ] Add cost controls
+[x] Confirm App Service startup command
+[x] Document database migration/deployment steps
+[x] Document App Settings
+[x] Document export storage setup
+[x] Add cost controls
 ```
 
 Done:

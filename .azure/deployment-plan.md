@@ -1,0 +1,40 @@
+# Azure Deployment Plan
+
+Status: Readiness complete - no provisioning performed
+
+## Scope
+
+Prepare the ERP simulator for a future Azure App Service deployment without provisioning Azure resources and without adding Docker, uv, Kubernetes, Snowflake, dbt, Power BI, or SharePoint implementation.
+
+## Current Application
+
+- Backend: FastAPI app under `app/backend`.
+- Frontend: React/Vite admin UI under `app/frontend`.
+- Current persistence: file-based CSV/JSON under `data/synthetic`, ignored by Git.
+- Generated exports: `data/synthetic/exports`, ignored by Git.
+
+## Target Azure Shape
+
+- Azure App Service for the backend/API.
+- App Service or Static Web Apps for the built frontend.
+- Azure Database for PostgreSQL or Azure SQL for future persistence.
+- Azure Storage Account for future export artifacts.
+- Application Insights for monitoring.
+
+## No-Provisioning Guardrail
+
+This pass does not create, update, or delete Azure resources. It only prepares configuration, docs, tests, and code seams needed for a future deployment.
+
+## Planned Readiness Work
+
+1. Completed: centralized backend settings and documented environment variables.
+2. Completed: added storage abstraction scaffolding for current CSV/JSON storage and future database-backed persistence.
+3. Completed: ensured CORS and frontend API base URL are environment driven.
+4. Completed: documented local and Azure startup/build commands.
+5. Completed: kept GitHub Actions simple and non-destructive.
+6. Completed: added endpoint tests for health, dashboard, validation, exports, config, and samples.
+7. Completed: verified generated data and build artifacts remain ignored.
+
+## Deployment Approval
+
+Future resource provisioning requires an explicit deployment ACK and Azure context confirmation before any `az`, `azd`, Terraform, Bicep, or portal-driven resource creation.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -52,7 +53,7 @@ def generate_seed_data(output_root: Path, seed: int = 42, scale: int = 1) -> dic
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-root", type=Path, default=Path("data/synthetic"))
+    parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--scale", type=int, default=1)
     args = parser.parse_args()

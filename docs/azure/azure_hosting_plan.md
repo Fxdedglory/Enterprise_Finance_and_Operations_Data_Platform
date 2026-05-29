@@ -105,10 +105,12 @@ Use App Service application settings for:
 
 ```text
 SIMULATOR_ENV
-SIMULATOR_DATABASE_URL
 SIMULATOR_DATA_ROOT
 SIMULATOR_EXPORT_ROOT
 SIMULATOR_DEFAULT_SEED
+SIMULATOR_STORAGE_BACKEND
+SIMULATOR_DATABASE_URL
+SIMULATOR_CORS_ORIGINS
 AZURE_STORAGE_CONNECTION_STRING
 APPINSIGHTS_CONNECTION_STRING
 ```
@@ -169,6 +171,8 @@ Use lifecycle policies for old export batches if needed.
 [ ] Confirm requirements.txt installs cleanly
 [ ] Confirm local tests pass
 [ ] Confirm no secrets are staged
+[ ] Confirm `VITE_API_BASE_URL` points at the intended API host for frontend builds
+[ ] Confirm `SIMULATOR_CORS_ORIGINS` contains exact frontend hostnames
 [ ] Confirm database migration path exists
 [ ] Confirm App Service startup command is documented
 [ ] Confirm environment variables are set
@@ -176,6 +180,8 @@ Use lifecycle policies for old export batches if needed.
 [ ] Confirm export storage is configured if enabled
 [ ] Confirm README includes current local and hosted commands
 ```
+
+See `docs/azure/app_service_deployment_notes.md` for concrete startup commands and App Service settings.
 
 ## Cost-Control Notes
 

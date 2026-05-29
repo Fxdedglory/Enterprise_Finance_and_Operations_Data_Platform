@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import sys
 from pathlib import Path
@@ -597,7 +598,7 @@ def generate_sap(output_root: Path, seed: int = 42, scale: int = 1) -> dict[str,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-root", type=Path, default=Path("data/synthetic"))
+    parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--scale", type=int, default=1)
     args = parser.parse_args()

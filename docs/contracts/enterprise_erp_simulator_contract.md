@@ -69,6 +69,7 @@ Route groups:
 ```text
 GET  /api/health
 GET  /api/simulator/status
+GET  /api/simulator/config
 GET  /api/simulator/health
 GET  /api/dashboard/summary
 GET  /api/generation/runs

@@ -121,36 +121,18 @@ site operations status
 
 ## App/API
 
-The admin UI should look like an internal enterprise operations platform. Planned sections:
+The admin UI is an internal enterprise operations console with these sections:
 
 ```text
 Simulator Dashboard
-Finance Activity
-GL Activity
-Sales Orders
-Purchase Orders
+Finance
 Inventory
-Manufacturing Orders
-Quality Events
-Sites
+Manufacturing
+Quality
 Vendors
 Customers
-Generation Jobs
-Source Freshness
-Schema Drift Events
-Data Quality Issues
-```
-
-Planned API route groups:
-
-```text
-/api/health
-/api/simulator/status
-/api/generation/runs
-/api/netsuite/*
-/api/sap/*
-/api/exports/*
-/api/monitoring/*
+Exports
+Simulator Health
 ```
 
 Backend route groups:
@@ -159,6 +141,7 @@ Backend route groups:
 /api/health
 /api/simulator/status
 /api/simulator/health
+/api/simulator/config
 /api/dashboard/summary
 /api/generation/runs
 /api/generation/seed
@@ -182,6 +165,27 @@ Backend scaffold:
 ```text
 app/backend/
 ```
+
+## Configuration
+
+Copy `.env.example` to `.env` for local overrides. Keep `.env` untracked.
+
+Key variables:
+
+```text
+SIMULATOR_ENV=local
+SIMULATOR_DATA_ROOT=data/synthetic
+SIMULATOR_EXPORT_ROOT=data/synthetic/exports
+SIMULATOR_DEFAULT_SEED=42
+SIMULATOR_STORAGE_BACKEND=csv
+SIMULATOR_DATABASE_URL=
+SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+VITE_API_BASE_URL=http://127.0.0.1:8000
+APPINSIGHTS_CONNECTION_STRING=
+AZURE_STORAGE_CONNECTION_STRING=
+```
+
+`SIMULATOR_STORAGE_BACKEND=csv` is the implemented persistence mode today. `SIMULATOR_DATABASE_URL` is reserved for the future PostgreSQL/Azure SQL implementation.
 
 ## Local Commands
 
@@ -253,6 +257,14 @@ Exports
 Simulator Health
 ```
 
+Production frontend build:
+
+```powershell
+Set-Location app/frontend
+npm ci
+npm run build
+```
+
 ## Documentation
 
 Planning docs created for this reset:
@@ -261,6 +273,7 @@ Planning docs created for this reset:
 docs/architecture/repo_cleanup_plan.md
 docs/architecture/no_docker_no_uv_migration.md
 docs/architecture/implementation_backlog.md
+docs/architecture/persistence_strategy.md
 docs/contracts/enterprise_erp_simulator_contract.md
 docs/mappings/netsuite_like_domain_model.md
 docs/mappings/sap_hana_like_domain_model.md
@@ -268,6 +281,7 @@ docs/mappings/future_source_to_snowflake_handoff.md
 docs/runbooks/local_development_runbook.md
 docs/runbooks/downstream_handoff_to_data_platform.md
 docs/azure/azure_hosting_plan.md
+docs/azure/app_service_deployment_notes.md
 ```
 
 ## Repository Structure
@@ -317,3 +331,26 @@ Application Insights for monitoring
 ```
 
 No Docker and no Kubernetes.
+
+Azure deployment preparation:
+
+```text
+Backend startup: python -m uvicorn app.backend.main:app --host 0.0.0.0 --port ${PORT:-8000}
+Frontend build: npm ci && npm run build from app/frontend
+CORS: set SIMULATOR_CORS_ORIGINS to exact hosted frontend origins
+API base: set VITE_API_BASE_URL to the backend App Service URL for split hosting
+Persistence: use csv locally; PostgreSQL/Azure SQL is planned, not implemented
+Exports: local filesystem now; Azure Storage is planned, not implemented
+```
+
+The GitHub Actions workflow is intentionally non-destructive. It installs dependencies, generates ignored local seed data, validates data, runs tests/lint, and builds the frontend. It does not log in to Azure or provision resources.
+
+## Known Limitations
+
+```text
+File-backed CSV/JSON data is local-demo persistence, not durable hosted persistence.
+Database-backed PostgreSQL/Azure SQL storage is scaffolded but not implemented.
+Azure Storage export writing is planned but not implemented.
+Application Insights settings are documented but SDK instrumentation is not wired yet.
+The backend does not yet serve the frontend dist directory directly.
+```

@@ -111,6 +111,9 @@ SIMULATOR_ENV=local
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
+SIMULATOR_STORAGE_BACKEND=csv
+SIMULATOR_DATABASE_URL=
+SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 VITE_API_BASE_URL=http://127.0.0.1:8000
 APPINSIGHTS_CONNECTION_STRING=
 AZURE_STORAGE_CONNECTION_STRING=
@@ -140,3 +143,5 @@ Old downstream platform variables are intentionally absent.
 - If the backend cannot connect to the database, check `SIMULATOR_DATABASE_URL`.
 - If exports are missing, check `SIMULATOR_EXPORT_ROOT` and the generation run status.
 - If hosted logs are needed, use Application Insights rather than local files.
+- If the frontend cannot call the API, check `VITE_API_BASE_URL` and `SIMULATOR_CORS_ORIGINS`.
+- If `SIMULATOR_STORAGE_BACKEND` is not `csv`, the database-backed store is not implemented yet.
