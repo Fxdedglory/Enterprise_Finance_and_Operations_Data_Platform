@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,9 @@ from scripts.simulator_common import read_csv, safe_entity_name, utc_now
 from scripts.validate_erp_data import validate_erp_data
 
 APP_TITLE = "Enterprise ERP Simulator API"
+APP_NAME = "erp-simulator"
+STALE_THRESHOLD_MINUTES = 24 * 60
+APP_STARTED_MONOTONIC = time.monotonic()
 
 KNOWN_EMPTY_SAMPLE_ENTITIES = {
     "netsuite": {
@@ -206,6 +210,150 @@ def _build_metadata() -> dict[str, str]:
     }
 
 
+def _safe_export_summary(manifest: dict[str, Any] | None) -> dict[str, Any]:
+    if not manifest:
+        return {}
+    tables = manifest.get("tables") or []
+    return {
+        "batch_id": manifest.get("batch_id"),
+        "extraction_batch_id": manifest.get("extraction_batch_id"),
+        "generated_at": manifest.get("generated_at"),
+        "source_systems": manifest.get("source_systems", []),
+        "table_count": len(tables),
+        "tables": [
+            {
+                "source_system": row.get("source_system"),
+                "source_table": row.get("source_table"),
+                "row_count": row.get("row_count", 0),
+                "schema_version": row.get("schema_version"),
+                "checksum_sha256": row.get("checksum_sha256"),
+            }
+            for row in tables
+        ],
+        "total_row_count": manifest.get("total_row_count", 0),
+    }
+
+
+def _legacy_source_freshness_rows() -> list[dict[str, Any]]:
+    latest_manifest = next(iter(_export_manifests()), None)
+    if latest_manifest:
+        return latest_manifest.get("tables", [])
+    status = simulator_status()
+    return [
+        {
+            "source_system": source,
+            "source_table": table,
+            "row_count": count,
+            "status": "available" if count else "empty",
+            "checked_at": status["checked_at"],
+        }
+        for source, tables in status["row_counts"].items()
+        for table, count in tables.items()
+    ]
+
+
+def _monitoring_run_summary(run: dict[str, Any]) -> dict[str, Any]:
+    row_count = run.get("row_count")
+    if row_count is None:
+        row_count = run.get("rows_affected")
+    error_message = ""
+    if run.get("status") == "failed":
+        error_message = run.get("error_message") or run.get("message") or ""
+    return {
+        "run_id": run.get("generation_run_id") or run.get("run_id") or run.get("batch_id"),
+        "run_type": run.get("generation_type") or run.get("run_type"),
+        "status": run.get("status"),
+        "started_at": run.get("started_at"),
+        "finished_at": run.get("finished_at"),
+        "duration_seconds": run.get("duration_seconds"),
+        "rows_affected": row_count,
+        "error_message": error_message,
+    }
+
+
+def _monitoring_run_history_payload() -> dict[str, Any]:
+    generation_runs = read_generation_runs(settings().data_root, limit=25)
+    validation = _validation_payload()
+    manifests = _export_manifests()[:10]
+    return {
+        "app_name": APP_NAME,
+        "recent_generation_runs": [_monitoring_run_summary(run) for run in generation_runs],
+        "recent_validation_runs": [
+            {
+                "run_id": f"validation-{validation.get('checked_at', utc_now())}",
+                "run_type": "validation",
+                "status": validation.get("status"),
+                "started_at": validation.get("checked_at"),
+                "finished_at": validation.get("checked_at"),
+                "duration_seconds": None,
+                "rows_affected": 0,
+                "error_message": "" if validation.get("status") == "passed" else "Validation issues present.",
+            }
+        ],
+        "recent_export_runs": [
+            {
+                "run_id": manifest.get("extraction_batch_id") or manifest.get("batch_id"),
+                "run_type": "export",
+                "status": manifest.get("status", "succeeded"),
+                "started_at": manifest.get("generated_at"),
+                "finished_at": manifest.get("generated_at"),
+                "duration_seconds": None,
+                "rows_affected": manifest.get("total_row_count", 0),
+                "error_message": "" if manifest.get("status", "succeeded") == "succeeded" else "Export issue present.",
+            }
+            for manifest in manifests
+        ],
+    }
+
+
+def _empty_security_events() -> dict[str, Any]:
+    return {
+        "app_name": APP_NAME,
+        "events": [],
+        "schema_fields": [
+            "event_id",
+            "timestamp_utc",
+            "app_name",
+            "event_type",
+            "severity",
+            "user_id",
+            "role",
+            "ip_address",
+            "hashed_ip",
+            "user_agent",
+            "route",
+            "status_code",
+            "message",
+        ],
+    }
+
+
+def _empty_user_access_events() -> dict[str, Any]:
+    return {
+        "app_name": APP_NAME,
+        "events": [],
+        "schema_fields": [
+            "event_id",
+            "timestamp_utc",
+            "app_name",
+            "auth_event_type",
+            "user_id",
+            "username",
+            "role",
+            "is_internal_user",
+            "is_external_user",
+            "partner_org_id",
+            "ip_address",
+            "hashed_ip",
+            "browser",
+            "device_type",
+            "cloudflare_ray_id",
+            "success",
+            "failure_reason",
+        ],
+    }
+
+
 def _domain_snapshot() -> dict[str, Any]:
     invoices = _read_source_table("netsuite", "invoices")
     vendor_bills = _read_source_table("netsuite", "vendor_bills")
@@ -270,6 +418,24 @@ def health() -> dict[str, Any]:
         "database_configured": current_settings.is_database_configured,
         "frontend_build_available": (current_settings.frontend_dist / "index.html").exists(),
         "checked_at": utc_now(),
+    }
+
+
+@app.get("/api/monitoring/health")
+def monitoring_health() -> dict[str, Any]:
+    current_settings = settings()
+    storage_health = _storage_health()
+    metadata = _build_metadata()
+    return {
+        "app_name": APP_NAME,
+        "environment": metadata["environment"],
+        "status": "ok" if storage_health.get("status") == "ok" else "degraded",
+        "version": metadata["version"],
+        "build_sha": metadata["build_sha"],
+        "timestamp_utc": utc_now(),
+        "storage_backend": current_settings.storage_backend,
+        "database_status": storage_health.get("status") if _is_database_mode() else "not_applicable",
+        "uptime_seconds": round(time.monotonic() - APP_STARTED_MONOTONIC, 3),
     }
 
 
@@ -520,22 +686,74 @@ def create_export_batch(request: ExportRequest) -> dict[str, str]:
 
 
 @app.get("/api/monitoring/source-freshness")
-def source_freshness() -> list[dict[str, Any]]:
-    latest_manifest = next(iter(_export_manifests()), None)
-    if not latest_manifest:
-        status = simulator_status()
-        return [
-            {
-                "source_system": source,
-                "source_table": table,
-                "row_count": count,
-                "status": "available" if count else "empty",
-                "checked_at": status["checked_at"],
-            }
-            for source, tables in status["row_counts"].items()
-            for table, count in tables.items()
-        ]
-    return latest_manifest.get("tables", [])
+def source_freshness() -> dict[str, Any]:
+    latest_manifest = _latest_export_manifest()
+    validation = _validation_payload()
+    generation = _latest_generation_run() or {}
+    freshness_rows = _legacy_source_freshness_rows()
+    latest_generated_at = generation.get("finished_at") or generation.get("generated_at")
+    latest_export_at = latest_manifest.get("generated_at") if latest_manifest else None
+    latest_validation_at = validation.get("checked_at")
+    source_systems = sorted({row.get("source_system", "") for row in freshness_rows if row.get("source_system")})
+    return {
+        "app_name": APP_NAME,
+        "source_systems": source_systems or ["NETSUITE_ERP", "SAP_HANA_OPERATIONS"],
+        "latest_generated_at": latest_generated_at,
+        "latest_extraction_batch_id": latest_manifest.get("extraction_batch_id") if latest_manifest else None,
+        "latest_validation_at": latest_validation_at,
+        "latest_export_at": latest_export_at,
+        "freshness_status": "ok" if freshness_rows else "no_data",
+        "stale_threshold_minutes": STALE_THRESHOLD_MINUTES,
+        "tables": freshness_rows,
+    }
+
+
+@app.get("/api/monitoring/validation")
+def monitoring_validation() -> dict[str, Any]:
+    validation = _validation_payload()
+    return {
+        "app_name": APP_NAME,
+        "latest_validation_status": validation.get("status", "unknown"),
+        "latest_validation_at": validation.get("checked_at"),
+        "errors_count": validation.get("issue_count", 0),
+        "warnings_count": 0,
+        "validation_summary": {
+            "status": validation.get("status", "unknown"),
+            "issue_count": validation.get("issue_count", 0),
+            "issues": validation.get("issues", [])[:25],
+        },
+        "validation_artifact_path": "",
+    }
+
+
+@app.get("/api/monitoring/export-manifest")
+def monitoring_export_manifest() -> dict[str, Any]:
+    latest_manifest = _latest_export_manifest()
+    export_summary = _safe_export_summary(latest_manifest)
+    return {
+        "app_name": APP_NAME,
+        "latest_export_batch_id": export_summary.get("extraction_batch_id") or export_summary.get("batch_id"),
+        "latest_export_at": export_summary.get("generated_at"),
+        "export_file_count": export_summary.get("table_count", 0),
+        "export_row_count": export_summary.get("total_row_count", 0),
+        "export_manifest_summary": export_summary,
+        "export_status": "ok" if latest_manifest else "no_data",
+    }
+
+
+@app.get("/api/monitoring/run-history")
+def monitoring_run_history() -> dict[str, Any]:
+    return _monitoring_run_history_payload()
+
+
+@app.get("/api/monitoring/security-events")
+def monitoring_security_events() -> dict[str, Any]:
+    return _empty_security_events()
+
+
+@app.get("/api/monitoring/user-access")
+def monitoring_user_access() -> dict[str, Any]:
+    return _empty_user_access_events()
 
 
 @app.get("/api/monitoring/schema-drift-events")

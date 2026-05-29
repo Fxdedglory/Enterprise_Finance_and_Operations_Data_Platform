@@ -123,6 +123,11 @@ function normalizeRows(sampleResponses) {
   }, {});
 }
 
+function normalizeFreshness(payload) {
+  if (Array.isArray(payload)) return payload;
+  return payload?.tables ?? payload?.freshness ?? [];
+}
+
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -181,7 +186,7 @@ function App() {
       setRuns(runsPayload);
       setGeneratorStatus(statusPayload);
       setGenerationLogs(logsPayload);
-      setFreshness(freshnessPayload);
+      setFreshness(normalizeFreshness(freshnessPayload));
       setValidation(validationPayload);
       setExports(exportsPayload);
       setExportFiles(filesPayload);
