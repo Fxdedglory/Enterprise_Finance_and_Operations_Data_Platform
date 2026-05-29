@@ -1,7 +1,7 @@
 site_id,site_name,city,state_region,country,currency,timezone
 SITE-ALACHUA,Alachua Regenerative Medicine Campus,Alachua,Florida,United States,USD,America/New_York
 SITE-WLAF,West Lafayette Biologics Facility,West Lafayette,Indiana,United States,USD,America/Indiana/Indianapolis
-SITE-EDEN,Eden Prairie Distribution and QA,Eden Prairie,Minnesota,United States,USD,America/Chicago
+SITE-EP,Eden Prairie Distribution and QA,Eden Prairie,Minnesota,United States,USD,America/Chicago
 SITE-GLENCOE,Glencoe Processing Annex,Glencoe,Minnesota,United States,USD,America/Chicago
 SITE-NEUNK,Neunkirchen Precision Manufacturing,Neunkirchen,Saarland,Germany,EUR,Europe/Berlin
 SITE-GLASGOW,Glasgow Advanced Materials Site,Glasgow,Scotland,United Kingdom,GBP,Europe/London

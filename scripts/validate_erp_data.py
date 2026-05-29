@@ -10,7 +10,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from scripts.simulator_common import METADATA_FIELDS, read_csv  # noqa: E402
+from scripts.simulator_common import METADATA_FIELDS, SITES, read_csv  # noqa: E402
 
 EXPECTED_TABLES = {
     "netsuite": [
@@ -158,6 +158,23 @@ def validate_erp_data(output_root: Path) -> list[str]:
     sap_materials = {row["material_id"] for row in loaded.get(("sap_hana", "material_master"), [])}
     sap_batches = {row["batch_id"] for row in loaded.get(("sap_hana", "batches_lots"), [])}
     sap_plants = {row["plant_id"] for row in loaded.get(("sap_hana", "plants"), [])}
+    conformed_sites = {row["site_id"] for row in SITES}
+    netsuite_locations = loaded.get(("netsuite", "locations"), [])
+    sap_plant_rows = loaded.get(("sap_hana", "plants"), [])
+
+    netsuite_site_ids = {row["site_id"] for row in netsuite_locations}
+    netsuite_location_ids = {row["location_id"] for row in netsuite_locations}
+    sap_site_ids = {row["site_id"] for row in sap_plant_rows}
+    if netsuite_site_ids != conformed_sites:
+        issues.append(
+            "NetSuite locations do not match conformed site ids: "
+            f"missing={sorted(conformed_sites - netsuite_site_ids)} extra={sorted(netsuite_site_ids - conformed_sites)}"
+        )
+    if sap_site_ids != conformed_sites:
+        issues.append(
+            "SAP plants do not match conformed site ids: "
+            f"missing={sorted(conformed_sites - sap_site_ids)} extra={sorted(sap_site_ids - conformed_sites)}"
+        )
 
     invoice_line_totals: dict[str, float] = {}
     for line in invoice_lines:
@@ -182,12 +199,15 @@ def validate_erp_data(output_root: Path) -> list[str]:
         material_id = row.get("material_id", "")
         batch_id = row.get("batch_id", "")
         plant_id = row.get("fulfillment_plant_id", "")
+        location_id = row.get("line_location_id") or row.get("location_id", "")
         if material_id and material_id not in sap_materials:
             issues.append(f"NetSuite line references missing SAP material: {material_id}")
         if batch_id and batch_id not in sap_batches:
             issues.append(f"NetSuite line references missing SAP batch: {batch_id}")
         if plant_id and plant_id not in sap_plants:
             issues.append(f"NetSuite line references missing SAP plant: {plant_id}")
+        if location_id and location_id not in netsuite_location_ids:
+            issues.append(f"NetSuite line references missing NetSuite location: {location_id}")
 
     lines_by_transaction: dict[str, list[dict[str, str]]] = {}
     for line in transaction_lines:

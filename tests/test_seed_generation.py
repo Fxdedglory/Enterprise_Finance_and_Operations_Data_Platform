@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from scripts.generate_seed_data import generate_seed_data
-from scripts.simulator_common import METADATA_FIELDS, read_csv
+from scripts.simulator_common import METADATA_FIELDS, SITES, read_csv
 
 
 def test_seed_generation_creates_netsuite_and_sap_tables(tmp_path: Path) -> None:
@@ -19,6 +19,23 @@ def test_seed_generation_creates_netsuite_and_sap_tables(tmp_path: Path) -> None
 
     assert set(METADATA_FIELDS).issubset(invoice_rows[0])
     assert set(METADATA_FIELDS).issubset(movement_rows[0])
+
+
+def test_seed_generation_uses_conformed_site_ids(tmp_path: Path) -> None:
+    generate_seed_data(tmp_path, seed=42, scale=1)
+
+    expected_sites = {row["site_id"] for row in SITES}
+    locations = read_csv(tmp_path / "netsuite" / "locations.csv")
+    plants = read_csv(tmp_path / "sap_hana" / "plants.csv")
+    sales_order_lines = read_csv(tmp_path / "netsuite" / "sales_order_lines.csv")
+
+    assert {row["site_id"] for row in locations} == expected_sites
+    assert {row["site_id"] for row in plants} == expected_sites
+    assert "SITE-EP" in expected_sites
+    assert "SITE-EDEN" not in expected_sites
+    assert {row["location_id"] for row in sales_order_lines if row["location_id"]} <= {
+        row["location_id"] for row in locations
+    }
 
 
 def test_seed_generation_is_deterministic_for_business_keys(tmp_path: Path) -> None:

@@ -46,7 +46,7 @@ SITES = [
         "timezone": "America/Indiana/Indianapolis",
     },
     {
-        "site_id": "SITE-EDEN",
+        "site_id": "SITE-EP",
         "site_name": "Eden Prairie Distribution and QA",
         "city": "Eden Prairie",
         "state_region": "Minnesota",
