@@ -121,13 +121,15 @@ Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/inventory_movements
 Local API controls:
 
 ```powershell
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1}' -ContentType 'application/json'
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1,"confirm":true}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42,"confirm":true}' -ContentType 'application/json'
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/validation -Body '{}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/exports/batches -Body '{"confirm":true}' -ContentType 'application/json'
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/continuous/stop -Body '{}' -ContentType 'application/json'
 ```
 
 `/api/generation/continuous/start` is guarded by design. Start continuous generation from a terminal so the long-running process has an explicit operator-owned lifecycle.
+Seed, incremental, and export API actions require `confirm=true` because they write generated source/export files.
 
 ## Frontend Commands
 
@@ -162,10 +164,15 @@ view data quality issues
 
 ```text
 SIMULATOR_ENV=local
+SIMULATOR_APP_VERSION=0.1.0
+SIMULATOR_BUILD_SHA=local
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
 SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
+SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS=5
+SIMULATOR_MAX_CONTINUOUS_CYCLES=96
+SIMULATOR_ALLOW_INFINITE_CONTINUOUS=false
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
@@ -215,6 +222,35 @@ These manifests are source-system extraction metadata for future handoff only. T
 - Continuous generation writes cycle logs to `data/synthetic/simulator_control/generation_cycles.jsonl`.
 - The stop-file path is exposed by `/api/generation/status`; the stop API and `--request-stop` command create that file.
 - Generated data and exports remain ignored by Git.
+- Continuous runs are bounded by default; use `--cycles 0 --allow-infinite` only for a supervised local process.
+
+## Demo Walkthrough
+
+```powershell
+python scripts/generate_seed_data.py --output-root data/synthetic --seed 42 --scale 1
+python scripts/validate_erp_data.py --output-root data/synthetic
+uvicorn app.backend.main:app --reload
+```
+
+In a second terminal:
+
+```powershell
+Set-Location app/frontend
+npm install
+npm run dev
+```
+
+Open the admin UI, review the ERP Simulator dashboard, run validation, and create an export batch from the guarded controls.
+
+For a single-App-Service smoke:
+
+```powershell
+Set-Location app/frontend
+npm run build
+Set-Location ../..
+python scripts/start_app_service.py --check
+python scripts/preflight_check.py
+```
 
 ## Local Validation Checklist
 
@@ -239,4 +275,4 @@ These manifests are source-system extraction metadata for future handoff only. T
 - If exports are missing, check `SIMULATOR_EXPORT_ROOT` and the generation run status.
 - If hosted logs are needed, use Application Insights rather than local files.
 - If the frontend cannot call the API, check `VITE_API_BASE_URL` and `SIMULATOR_CORS_ORIGINS`.
-- If `SIMULATOR_STORAGE_BACKEND` is not `csv`, the database-backed store is not implemented yet.
+- If `SIMULATOR_STORAGE_BACKEND` is `postgresql`, verify `SIMULATOR_DATABASE_URL` and initialize the source schema before loading seed data.

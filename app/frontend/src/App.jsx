@@ -14,6 +14,7 @@ import {
   PackageSearch,
   Play,
   RefreshCw,
+  ShieldCheck,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -34,11 +35,14 @@ const navItems = [
 
 const emptySummary = {
   status: "empty",
+  version: "0.1.0",
+  build_sha: "local",
+  environment: "local",
   row_counts: { netsuite: {}, sap_hana: {} },
   top_tables: [],
   generation_run: null,
   validation: { status: "unknown", issue_count: 0, checked_at: "" },
-  exports: { batch_count: 0 },
+  exports: { batch_count: 0, latest_batch_id: "", latest_generated_at: "", latest_total_row_count: 0 },
   domains: {
     finance: { invoice_count: 0, invoice_revenue: 0, open_ap_exposure: 0 },
     inventory: { movement_count: 0, movement_valuation: 0, quality_hold_movements: 0 },
@@ -119,6 +123,10 @@ function normalizeRows(sampleResponses) {
   }, {});
 }
 
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function App() {
   const [active, setActive] = useState("Simulator Dashboard");
   const [summary, setSummary] = useState(emptySummary);
@@ -132,8 +140,12 @@ function App() {
   const [samples, setSamples] = useState({});
   const [message, setMessage] = useState("Simulator idle");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const refreshAll = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
       const [
         summaryPayload,
@@ -175,29 +187,49 @@ function App() {
       setExportFiles(filesPayload);
       setSamples(normalizeRows(samplePayload));
       setMessage("Status refreshed");
-    } catch {
+    } catch (refreshError) {
       setSummary(emptySummary);
+      setRuns([]);
+      setFreshness([]);
+      setValidation({ status: "unknown", issue_count: 0, issues: [] });
       setGeneratorStatus(emptyGeneratorStatus);
+      setGenerationLogs([]);
+      setExports([]);
+      setExportFiles([]);
+      setSamples({});
       setMessage("API offline");
+      setError(refreshError instanceof Error ? refreshError.message : "Backend API is unavailable");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  async function postAction(path, body, successMessage) {
+  async function postAction(path, body, successMessage, options = {}) {
+    if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
+      setMessage("Action cancelled");
+      return;
+    }
     setBusy(true);
+    setError("");
     try {
+      const payload = options.requiresConfirmation ? { ...(body ?? {}), confirm: true } : (body ?? {});
       const response = await fetch(`${API_BASE}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body ?? {}),
+        body: JSON.stringify(payload),
       });
+      const responsePayload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        const detail = responsePayload.detail;
+        const detailMessage = typeof detail === "object" ? detail.message : detail;
+        throw new Error(detailMessage || `HTTP ${response.status}`);
       }
-      await response.json();
       setMessage(successMessage);
       await refreshAll();
-    } catch {
-      setMessage("Action unavailable");
+    } catch (actionError) {
+      const nextMessage = actionError instanceof Error ? actionError.message : "Action unavailable";
+      setMessage(nextMessage);
+      setError(nextMessage);
     } finally {
       setBusy(false);
     }
@@ -209,6 +241,18 @@ function App() {
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
+  const seedAction = {
+    confirmMessage: "Seed generation replaces the active generated source files. Continue?",
+    requiresConfirmation: true,
+  };
+  const incrementalAction = {
+    confirmMessage: "Incremental generation writes a new source activity batch. Continue?",
+    requiresConfirmation: true,
+  };
+  const exportAction = {
+    confirmMessage: "Export batch creation writes files under the configured export root. Continue?",
+    requiresConfirmation: true,
+  };
 
   return (
     <main className="app-shell">
@@ -238,55 +282,76 @@ function App() {
 
       <section className="workspace">
         <header className="topbar">
-          <div>
+          <div className="title-block">
+            <div className="eyebrow">
+              <ShieldCheck size={15} />
+              <span>ERP Simulator</span>
+            </div>
             <h1>{active}</h1>
-            <p>Regenerative medicine manufacturing source simulator</p>
+            <p>Regenerative medicine manufacturing source system console</p>
           </div>
-          <div className="actions">
-            <button
-              disabled={busy}
-              onClick={() => postAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete")}
-              title="Run seed generation"
-              type="button"
-            >
-              <Play size={16} />
-              <span>Seed</span>
-            </button>
-            <button
-              disabled={busy}
-              onClick={() =>
-                postAction(
-                  "/api/generation/incremental",
-                  { business_date: "2026-05-28", seed: 42 },
-                  "Incremental batch generated",
-                )
-              }
-              title="Generate incremental batch"
-              type="button"
-            >
-              <RefreshCw size={16} />
-              <span>Incremental</span>
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => postAction("/api/generation/validation", {}, "Validation complete")}
-              title="Run validation"
-              type="button"
-            >
-              <ClipboardList size={16} />
-              <span>Validate</span>
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => postAction("/api/exports/batches", {}, "Export batch created")}
-              title="Export source batch"
-              type="button"
-            >
-              <FileOutput size={16} />
-              <span>Export</span>
-            </button>
+          <div className="topbar-tools">
+            <div className="toolbar-status" aria-label="Build and environment">
+              <span>{summary.environment ?? "local"}</span>
+              <strong>v{summary.version ?? "0.1.0"}</strong>
+            </div>
+            <div className="actions">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  postAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete", seedAction)
+                }
+                title="Run seed generation"
+                type="button"
+              >
+                <Play size={16} />
+                <span>Seed</span>
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  postAction(
+                    "/api/generation/incremental",
+                    { business_date: todayIso(), seed: 42 },
+                    "Incremental batch generated",
+                    incrementalAction,
+                  )
+                }
+                title="Generate incremental batch"
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Incremental</span>
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => postAction("/api/generation/validation", {}, "Validation complete")}
+                title="Run validation"
+                type="button"
+              >
+                <ClipboardList size={16} />
+                <span>Validate</span>
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => postAction("/api/exports/batches", {}, "Export batch created", exportAction)}
+                title="Export source batch"
+                type="button"
+              >
+                <FileOutput size={16} />
+                <span>Export</span>
+              </button>
+            </div>
           </div>
         </header>
+
+        {(loading || error) && (
+          <StatusNotice
+            tone={error ? "red" : "teal"}
+            title={error ? "Backend attention needed" : "Loading simulator data"}
+            message={error || "Refreshing row counts, generation runs, validation, and export manifests."}
+          />
+        )}
 
         {active === "Simulator Dashboard" && (
           <Dashboard
@@ -297,7 +362,11 @@ function App() {
             message={message}
             onAction={postAction}
             busy={busy}
+            exportAction={exportAction}
+            incrementalAction={incrementalAction}
+            loading={loading}
             runs={runs}
+            seedAction={seedAction}
             summary={summary}
             totalRows={totalRows}
             validation={validation}
@@ -332,13 +401,17 @@ function App() {
 
 function Dashboard({
   busy,
+  exportAction,
   exports,
   freshness,
   generationLogs,
   generatorStatus,
+  incrementalAction,
+  loading,
   message,
   onAction,
   runs,
+  seedAction,
   summary,
   totalRows,
   validation,
@@ -370,11 +443,14 @@ function Dashboard({
         </Panel>
 
         <Panel title="Simulator Controls" meta={generatorStatus.mode ?? "manual"}>
+          <div className="warning-note">
+            Seed and incremental actions write generated source files. Confirmation is required before the API accepts them.
+          </div>
           <div className="control-grid">
             <button
               className="control-button"
               disabled={busy}
-              onClick={() => onAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete")}
+              onClick={() => onAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete", seedAction)}
               type="button"
             >
               <Play size={16} />
@@ -386,8 +462,9 @@ function Dashboard({
               onClick={() =>
                 onAction(
                   "/api/generation/incremental",
-                  { business_date: "2026-05-28", seed: 42 },
+                  { business_date: todayIso(), seed: 42 },
                   "Incremental batch generated",
+                  incrementalAction,
                 )
               }
               type="button"
@@ -404,12 +481,24 @@ function Dashboard({
               <ClipboardList size={16} />
               <span>Run Validation</span>
             </button>
+            <button
+              className="control-button"
+              disabled={busy}
+              onClick={() => onAction("/api/exports/batches", {}, "Export batch created", exportAction)}
+              type="button"
+            >
+              <FileOutput size={16} />
+              <span>Create Export</span>
+            </button>
           </div>
           <div className="status-detail">
-            <span>{generatorStatus.message}</span>
+            <span>{loading ? "Refreshing simulator state..." : generatorStatus.message}</span>
             <strong>{latestRun ? `${latestRun.generation_run_id} - ${latestRun.status}` : "No latest run"}</strong>
             <span>
               Latest validation: {latestValidation.status ?? "unknown"} ({latestValidation.issue_count ?? 0} issues)
+            </span>
+            <span>
+              Latest export: {summary.exports?.latest_batch_id || "none"} ({formatNumber(summary.exports?.latest_total_row_count)} rows)
             </span>
           </div>
         </Panel>
@@ -484,8 +573,12 @@ function DomainPage({ active, config, samples, summary }) {
 }
 
 function ExportsPage({ batches, files }) {
+  const latestManifest = batches[0] ?? null;
   return (
     <section className="content-grid">
+      <Panel title="Latest Export Manifest" meta={latestManifest?.batch_id ?? "none"} wide>
+        <ManifestSummary manifest={latestManifest} />
+      </Panel>
       <Panel title="Export Batches" meta={`${batches.length} batches`} wide>
         <DataTable
           columns={["batch_id", "extraction_batch_id", "generated_at", "total_row_count"]}
@@ -505,6 +598,7 @@ function ExportsPage({ batches, files }) {
 function HealthPage({ freshness, generationLogs, generatorStatus, summary, validation }) {
   const healthRows = [
     { check: "API status", status: "ok", detail: "FastAPI health endpoint available" },
+    { check: "App version", status: summary.version ?? "unknown", detail: `Build ${summary.build_sha ?? "local"}` },
     { check: "Data root", status: summary.status, detail: `${formatNumber(sumCounts(summary.row_counts))} generated rows` },
     { check: "Generator", status: generatorStatus.status, detail: generatorStatus.message },
     { check: "Validation", status: validation.status, detail: `${validation.issue_count ?? 0} open issues` },
@@ -521,6 +615,19 @@ function HealthPage({ freshness, generationLogs, generatorStatus, summary, valid
       <Panel title="Generation Logs" meta={`${generationLogs.length} latest events`} wide>
         <DataTable columns={["logged_at", "event", "status", "message"]} rows={generationLogs} />
       </Panel>
+    </section>
+  );
+}
+
+function StatusNotice({ message, title, tone }) {
+  const Icon = tone === "red" ? AlertTriangle : Activity;
+  return (
+    <section className={`status-notice ${tone}`} role={tone === "red" ? "alert" : "status"}>
+      <Icon size={18} />
+      <div>
+        <strong>{title}</strong>
+        <span>{message}</span>
+      </div>
     </section>
   );
 }
@@ -558,15 +665,15 @@ function Snapshot({ label, value }) {
 }
 
 function SimpleList({ empty, render, rows }) {
-  if (!rows.length) {
+  if (!rows?.length) {
     return <div className="empty-state">{empty}</div>;
   }
   return <div className="list-rows">{rows.map((row, index) => <div className="list-row" key={row.batch_id ?? row.generation_run_id ?? row.source_table ?? index}>{render(row)}</div>)}</div>;
 }
 
-function DataTable({ columns, rows }) {
-  if (!rows.length) {
-    return <div className="empty-state">No rows available</div>;
+function DataTable({ columns, empty = "No rows available", rows }) {
+  if (!rows?.length) {
+    return <div className="empty-state">{empty}</div>;
   }
   return (
     <div className="table-wrap">
@@ -588,6 +695,29 @@ function DataTable({ columns, rows }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function ManifestSummary({ manifest }) {
+  if (!manifest) {
+    return <div className="empty-state">No export manifest available</div>;
+  }
+  const details = [
+    ["Batch", manifest.batch_id],
+    ["Extraction batch", manifest.extraction_batch_id],
+    ["Generated at", manifest.generated_at],
+    ["Total rows", formatNumber(manifest.total_row_count)],
+    ["Tables", formatNumber(manifest.tables?.length ?? 0)],
+  ];
+  return (
+    <div className="manifest-grid">
+      {details.map(([label, value]) => (
+        <div key={label}>
+          <span>{label}</span>
+          <strong>{value || "none"}</strong>
+        </div>
+      ))}
     </div>
   );
 }

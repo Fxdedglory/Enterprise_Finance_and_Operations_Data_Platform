@@ -179,10 +179,15 @@ Key variables:
 
 ```text
 SIMULATOR_ENV=local
+SIMULATOR_APP_VERSION=0.1.0
+SIMULATOR_BUILD_SHA=local
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
 SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
+SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS=5
+SIMULATOR_MAX_CONTINUOUS_CYCLES=96
+SIMULATOR_ALLOW_INFINITE_CONTINUOUS=false
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
@@ -276,10 +281,13 @@ Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/production_orders
 Local API control examples:
 
 ```powershell
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1}' -ContentType 'application/json'
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1,"confirm":true}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42,"confirm":true}' -ContentType 'application/json'
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/validation -Body '{}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/exports/batches -Body '{"confirm":true}' -ContentType 'application/json'
 ```
+
+Seed, incremental, and export API actions intentionally require `confirm=true` because they write generated source or export files.
 
 Run tests:
 
@@ -320,6 +328,60 @@ npm ci
 npm run build
 ```
 
+## Demo Walkthrough
+
+1. Generate deterministic seed data:
+
+```powershell
+python scripts/generate_seed_data.py --output-root data/synthetic --seed 42 --scale 1
+```
+
+2. Validate the generated ERP source relationships:
+
+```powershell
+python scripts/validate_erp_data.py --output-root data/synthetic
+```
+
+3. Start the backend/API:
+
+```powershell
+uvicorn app.backend.main:app --reload
+```
+
+4. Start the admin UI:
+
+```powershell
+Set-Location app/frontend
+npm install
+npm run dev
+```
+
+5. Open the dashboard at the Vite URL, review row-count cards, source freshness, latest generation run, validation status, and export manifests.
+
+6. Use the guarded dashboard controls to run validation or create an export batch. Seed and incremental actions show a confirmation prompt before writing generated source files.
+
+7. For a production-style single App Service smoke test, build the frontend and start the backend static-file server:
+
+```powershell
+Set-Location app/frontend
+npm run build
+Set-Location ../..
+python scripts/start_app_service.py --check
+python scripts/start_app_service.py
+```
+
+Screenshot placeholders for portfolio polish can be added under `docs/screenshots/` later; screenshots are not required for the current pre-Azure hardening pass.
+
+## Preflight Check
+
+Run the local pre-Azure checklist after building the frontend:
+
+```powershell
+python scripts/preflight_check.py
+```
+
+It verifies the frontend build, required backend files, documented environment variables, Git ignore rules for generated data, absence of Docker/uv/Kubernetes artifacts, and staged-file hygiene for secrets, generated files, and large files.
+
 ## Export Manifests
 
 Export batches and incremental batches write `manifest.json` metadata under `data/synthetic/exports/<batch_id>/`.
@@ -340,7 +402,7 @@ Generated exports are ignored by Git. Only placeholder `.gitkeep` files should b
 
 ## Generation Safety
 
-CSV and JSON writes use same-directory temp files followed by atomic replace. Seed cycles run into a staging folder first, validate the staged dataset, and then publish source CSVs into the active data root. Continuous mode is a local Python process with a stop-file mechanism; the API reports status and can request stop, but starting long-running processes is intentionally operator-owned from a terminal.
+CSV and JSON writes use same-directory temp files followed by atomic replace. Seed cycles run into a staging folder first, validate the staged dataset, and then publish source CSVs into the active data root. Continuous mode is a local Python process with a stop-file mechanism; the API reports status and can request stop, but starting long-running processes is intentionally operator-owned from a terminal. Continuous runs are bounded by default through `SIMULATOR_MAX_CONTINUOUS_CYCLES`, `SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS`, and `SIMULATOR_ALLOW_INFINITE_CONTINUOUS=false`.
 
 ## Documentation
 
@@ -389,6 +451,7 @@ scripts/
   generate_incremental_events.py
   generation_service.py
   run_continuous_generation.py
+  preflight_check.py
   start_app_service.py
   init_source_database.py
   load_seed_data_to_database.py
@@ -437,9 +500,9 @@ The GitHub Actions workflow is intentionally non-destructive. It installs depend
 
 ```text
 File-backed CSV/JSON data is local-demo persistence, not durable hosted persistence.
-Database-backed PostgreSQL/Azure SQL storage is scaffolded but not implemented.
+Azure SQL is documented as a possible future option; PostgreSQL is the implemented database-backed path.
 Azure Storage export writing is planned but not implemented.
 Application Insights settings are documented but SDK instrumentation is not wired yet.
-Continuous generation is local-process based; hosted scheduling is intentionally not implemented yet.
+Continuous generation is local-process based and bounded by default; hosted scheduling is intentionally not implemented yet.
 PostgreSQL source persistence is implemented as an optional path; local smoke tests do not require a running database.
 ```

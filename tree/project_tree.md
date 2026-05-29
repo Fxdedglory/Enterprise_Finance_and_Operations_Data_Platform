@@ -14,6 +14,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |   |   |   |-- main.jsx
 |   |   |   `-- styles.css
 |   |   |-- index.html
+|   |   |-- package-lock.json
 |   |   `-- package.json
 |   `-- __init__.py
 |-- data/
@@ -45,6 +46,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |   |-- generation_service.py
 |   |-- init_source_database.py
 |   |-- load_seed_data_to_database.py
+|   |-- preflight_check.py
 |   |-- run_continuous_generation.py
 |   |-- start_app_service.py
 |   |-- simulator_common.py
@@ -58,6 +60,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- tests/
 |   |-- test_backend_api.py
 |   |-- test_azure_packaging.py
+|   |-- test_continuous_runner.py
 |   |-- test_generation_service.py
 |   |-- test_seed_generation.py
 |   |-- test_storage_abstraction.py
@@ -65,6 +68,10 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- logs/
 |-- tree/
 |-- requirements.txt
+|-- .env.example
+|-- .github/
+|   `-- workflows/
+|       `-- platform-ci.yml
 |-- .azure/
 |   `-- deployment-plan.md
 |-- pyproject.toml

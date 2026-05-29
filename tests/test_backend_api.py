@@ -27,7 +27,11 @@ def test_health_endpoint_returns_ok() -> None:
     response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["service"] == "Enterprise ERP Simulator API"
+    assert "version" in payload
+    assert "storage_backend" in payload
 
 
 def test_status_endpoint_returns_row_count_shape() -> None:
@@ -79,6 +83,8 @@ def test_config_endpoint_does_not_expose_secret_values() -> None:
     assert "database_connectivity" in payload
     assert "serve_frontend" in payload
     assert "frontend_build_available" in payload
+    assert "max_continuous_cycles" in payload
+    assert "min_continuous_interval_seconds" in payload
     assert "SIMULATOR_DATABASE_URL" not in payload
     assert "AZURE_STORAGE_CONNECTION_STRING" not in payload
 
@@ -127,7 +133,7 @@ def test_generation_logs_endpoint_returns_list() -> None:
 def test_generation_seed_and_validation_api_record_runs(temp_simulator_settings: Path) -> None:
     client = TestClient(app)
 
-    seed_response = client.post("/api/generation/seed", json={"seed": 42, "scale": 1})
+    seed_response = client.post("/api/generation/seed", json={"seed": 42, "scale": 1, "confirm": True})
     validation_response = client.post("/api/generation/validation", json={})
     runs_response = client.get("/api/generation/runs?limit=1")
 
@@ -137,6 +143,22 @@ def test_generation_seed_and_validation_api_record_runs(temp_simulator_settings:
     assert validation_response.json()["status"] == "passed"
     assert runs_response.status_code == 200
     assert runs_response.json()[0]["generation_type"] == "seed"
+
+
+def test_mutating_generation_endpoints_require_confirmation(temp_simulator_settings: Path) -> None:
+    client = TestClient(app)
+
+    seed_response = client.post("/api/generation/seed", json={"seed": 42, "scale": 1})
+    incremental_response = client.post(
+        "/api/generation/incremental",
+        json={"business_date": "2026-05-28", "seed": 42},
+    )
+    export_response = client.post("/api/exports/batches", json={})
+
+    assert seed_response.status_code == 409
+    assert incremental_response.status_code == 409
+    assert export_response.status_code == 409
+    assert seed_response.json()["detail"]["status"] == "confirmation_required"
 
 
 def test_simulator_status_reports_database_mode_configuration_gap(

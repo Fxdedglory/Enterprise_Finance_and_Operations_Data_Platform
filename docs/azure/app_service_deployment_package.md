@@ -108,6 +108,8 @@ Run continuous simulator mode for an operator-owned demo process:
 python scripts/run_continuous_generation.py --interval-seconds 60 --seed 42 --scale 1 --cycles 10
 ```
 
+`--cycles 0` is rejected unless an operator explicitly adds `--allow-infinite`. Keep `SIMULATOR_ALLOW_INFINITE_CONTINUOUS=false` for Azure App Service.
+
 Export database-backed source batches:
 
 ```powershell
@@ -120,6 +122,12 @@ Verify health:
 Invoke-RestMethod https://<app-name>.azurewebsites.net/api/health
 Invoke-RestMethod https://<app-name>.azurewebsites.net/api/simulator/status
 Invoke-RestMethod https://<app-name>.azurewebsites.net/api/dashboard/summary
+```
+
+Run local preflight before packaging:
+
+```powershell
+python scripts/preflight_check.py
 ```
 
 ## Notes

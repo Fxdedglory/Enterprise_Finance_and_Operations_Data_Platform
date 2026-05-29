@@ -264,6 +264,31 @@ No Docker, uv, Kubernetes, or downstream platform assets are introduced
 CSV default tests still pass
 ```
 
+## Iteration 12: Pre-Azure Hardening
+
+Commit name: `harden pre azure deployment`
+
+Tasks:
+
+```text
+[x] Add app version/build metadata to health and dashboard responses
+[x] Require explicit confirmation for seed, incremental, and export API writes
+[x] Add bounded continuous generation guardrails
+[x] Improve admin UI branding, readability, empty/loading/error states, and guarded controls
+[x] Expose latest export manifest details in the admin UI
+[x] Add local preflight script for frontend build, env docs, ignore rules, forbidden artifacts, staged secrets, generated data, and large files
+[x] Add demo walkthrough and preflight documentation
+```
+
+Done:
+
+```text
+Simulator is safer for demo and pre-Azure packaging
+No Azure resources are provisioned
+No Docker, uv, Kubernetes, or downstream implementation assets are introduced
+Generated data and frontend build output remain ignored
+```
+
 ## Ongoing GitHub Workflow
 
 Before each push:

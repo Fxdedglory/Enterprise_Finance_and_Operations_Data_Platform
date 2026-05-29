@@ -19,10 +19,15 @@ def _bool_env(value: str) -> bool:
 @dataclass(frozen=True)
 class Settings:
     simulator_env: str
+    app_version: str
+    build_sha: str
     data_root: Path
     export_root: Path
     default_seed: int
     continuous_interval_seconds: int
+    min_continuous_interval_seconds: int
+    max_continuous_cycles: int
+    allow_infinite_continuous: bool
     cors_origins: list[str]
     storage_backend: str
     database_url: str
@@ -50,10 +55,15 @@ def get_settings() -> Settings:
     export_root = Path(os.getenv("SIMULATOR_EXPORT_ROOT", str(data_root / "exports")))
     return Settings(
         simulator_env=os.getenv("SIMULATOR_ENV", "local"),
+        app_version=os.getenv("SIMULATOR_APP_VERSION", "0.1.0"),
+        build_sha=os.getenv("SIMULATOR_BUILD_SHA", os.getenv("WEBSITE_DEPLOYMENT_ID", "local")),
         data_root=data_root,
         export_root=export_root,
         default_seed=int(os.getenv("SIMULATOR_DEFAULT_SEED", "42")),
         continuous_interval_seconds=int(os.getenv("SIMULATOR_CONTINUOUS_INTERVAL_SECONDS", "60")),
+        min_continuous_interval_seconds=int(os.getenv("SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS", "5")),
+        max_continuous_cycles=int(os.getenv("SIMULATOR_MAX_CONTINUOUS_CYCLES", "96")),
+        allow_infinite_continuous=_bool_env(os.getenv("SIMULATOR_ALLOW_INFINITE_CONTINUOUS", "false")),
         cors_origins=_split_csv(
             os.getenv(
                 "SIMULATOR_CORS_ORIGINS",

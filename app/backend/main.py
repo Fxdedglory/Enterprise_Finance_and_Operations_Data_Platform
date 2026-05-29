@@ -34,15 +34,18 @@ APP_TITLE = "Enterprise ERP Simulator API"
 class SeedRequest(BaseModel):
     seed: int = Field(default=42, ge=1)
     scale: int = Field(default=1, ge=1, le=20)
+    confirm: bool = False
 
 
 class IncrementalRequest(BaseModel):
     business_date: str = Field(default_factory=lambda: date.today().isoformat())
     seed: int = Field(default=42, ge=1)
+    confirm: bool = False
 
 
 class ExportRequest(BaseModel):
     batch_id: str | None = None
+    confirm: bool = False
 
 
 def settings() -> Settings:
@@ -72,6 +75,19 @@ def _storage_health() -> dict[str, Any]:
             "database_configured": settings().is_database_configured,
             "message": str(exc),
         }
+
+
+def _require_confirmation(*, confirmed: bool, action: str, message: str) -> None:
+    if confirmed:
+        return
+    raise HTTPException(
+        status_code=409,
+        detail={
+            "status": "confirmation_required",
+            "action": action,
+            "message": message,
+        },
+    )
 
 
 def _csv_rows(source: str, entity: str, limit: int) -> list[dict[str, str]]:
@@ -123,6 +139,11 @@ def _export_manifests() -> list[dict[str, Any]]:
     return manifests
 
 
+def _latest_export_manifest() -> dict[str, Any] | None:
+    manifests = _export_manifests()
+    return manifests[0] if manifests else None
+
+
 def _validation_payload() -> dict[str, Any]:
     data_root = settings().data_root
     issues = validate_erp_data(data_root) if data_root.exists() else ["data root does not exist"]
@@ -153,6 +174,15 @@ def _top_tables(counts: dict[str, dict[str, int]], limit: int = 8) -> list[dict[
         for table, count in tables.items()
     ]
     return sorted(rows, key=lambda row: row["row_count"], reverse=True)[:limit]
+
+
+def _build_metadata() -> dict[str, str]:
+    current_settings = settings()
+    return {
+        "version": current_settings.app_version,
+        "build_sha": current_settings.build_sha,
+        "environment": current_settings.simulator_env,
+    }
 
 
 def _domain_snapshot() -> dict[str, Any]:
@@ -197,7 +227,7 @@ def _domain_snapshot() -> dict[str, Any]:
     }
 
 
-app = FastAPI(title=APP_TITLE, version="0.1.0")
+app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
 
 app.add_middleware(
     CORSMiddleware,
@@ -209,11 +239,15 @@ app.add_middleware(
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
+def health() -> dict[str, Any]:
+    current_settings = settings()
     return {
         "status": "ok",
         "service": APP_TITLE,
-        "environment": settings().simulator_env,
+        **_build_metadata(),
+        "storage_backend": current_settings.storage_backend,
+        "database_configured": current_settings.is_database_configured,
+        "frontend_build_available": (current_settings.frontend_dist / "index.html").exists(),
         "checked_at": utc_now(),
     }
 
@@ -224,6 +258,7 @@ def simulator_status() -> dict[str, Any]:
     generator = get_generation_status(settings().data_root)
     return {
         "status": "ready" if any(counts.values()) else "empty",
+        **_build_metadata(),
         "data_root": str(settings().data_root),
         "export_root": str(settings().export_root),
         "storage_backend": settings().storage_backend,
@@ -246,6 +281,9 @@ def simulator_config() -> dict[str, Any]:
         "export_root": str(current_settings.export_root),
         "default_seed": current_settings.default_seed,
         "continuous_interval_seconds": current_settings.continuous_interval_seconds,
+        "min_continuous_interval_seconds": current_settings.min_continuous_interval_seconds,
+        "max_continuous_cycles": current_settings.max_continuous_cycles,
+        "allow_infinite_continuous": current_settings.allow_infinite_continuous,
         "storage_backend": current_settings.storage_backend,
         "database_configured": current_settings.is_database_configured,
         "database_connectivity": _storage_health(),
@@ -255,6 +293,7 @@ def simulator_config() -> dict[str, Any]:
         "azure_storage_configured": current_settings.is_azure_storage_configured,
         "appinsights_configured": current_settings.is_appinsights_configured,
         "cors_origin_count": len(current_settings.cors_origins),
+        **_build_metadata(),
     }
 
 
@@ -268,9 +307,17 @@ def simulator_health() -> dict[str, Any]:
         if status["status"] == "ready" and validation["status"] == "passed" and storage_health["status"] == "ok"
         else "attention",
         "api": "ok",
+        **_build_metadata(),
         "data_status": status["status"],
         "validation_status": validation["status"],
         "validation_issue_count": validation["issue_count"],
+        "recent_generation_run": _latest_generation_run(),
+        "validation_summary": {
+            "status": validation["status"],
+            "issue_count": validation["issue_count"],
+            "checked_at": validation["checked_at"],
+        },
+        "latest_export_manifest": _latest_export_manifest(),
         "storage_backend": settings().storage_backend,
         "database_connectivity": storage_health,
         "azure_storage_configured": settings().is_azure_storage_configured,
@@ -283,8 +330,10 @@ def simulator_health() -> dict[str, Any]:
 def dashboard_summary() -> dict[str, Any]:
     counts = {"netsuite": _source_counts("netsuite"), "sap_hana": _source_counts("sap_hana")}
     validation = _validation_payload()
+    latest_export = _latest_export_manifest()
     return {
         "status": "ready" if any(counts.values()) else "empty",
+        **_build_metadata(),
         "row_counts": counts,
         "top_tables": _top_tables(counts),
         "generation_run": _latest_generation_run(),
@@ -294,7 +343,12 @@ def dashboard_summary() -> dict[str, Any]:
             "issue_count": validation["issue_count"],
             "checked_at": validation["checked_at"],
         },
-        "exports": {"batch_count": len(_export_manifests())},
+        "exports": {
+            "batch_count": len(_export_manifests()),
+            "latest_batch_id": latest_export.get("batch_id") if latest_export else "",
+            "latest_generated_at": latest_export.get("generated_at") if latest_export else "",
+            "latest_total_row_count": latest_export.get("total_row_count") if latest_export else 0,
+        },
         "domains": _domain_snapshot(),
         "checked_at": utc_now(),
     }
@@ -317,6 +371,11 @@ def generation_logs(limit: int = Query(default=50, ge=1, le=200)) -> list[dict[s
 
 @app.post("/api/generation/seed")
 def run_seed_generation(request: SeedRequest) -> dict[str, str]:
+    _require_confirmation(
+        confirmed=request.confirm,
+        action="seed_generation",
+        message="Seed generation replaces the active generated CSV source files. Resubmit with confirm=true.",
+    )
     run = run_seed_cycle(
         settings().data_root,
         seed=request.seed,
@@ -336,6 +395,11 @@ def run_seed_generation(request: SeedRequest) -> dict[str, str]:
 
 @app.post("/api/generation/incremental")
 def run_incremental_generation(request: IncrementalRequest) -> dict[str, str]:
+    _require_confirmation(
+        confirmed=request.confirm,
+        action="incremental_generation",
+        message="Incremental generation writes a new source activity batch. Resubmit with confirm=true.",
+    )
     return run_incremental_cycle(
         settings().data_root,
         business_date=request.business_date,
@@ -351,13 +415,19 @@ def run_validation() -> dict[str, Any]:
 
 @app.post("/api/generation/continuous/start")
 def start_continuous_generation() -> dict[str, Any]:
+    current_settings = settings()
     return {
         "status": "guarded",
         "mode": "continuous",
         "message": "Start the local continuous runner from a terminal so it has an operator-owned process lifecycle.",
+        "guardrails": {
+            "min_interval_seconds": current_settings.min_continuous_interval_seconds,
+            "max_cycles": current_settings.max_continuous_cycles,
+            "allow_infinite_continuous": current_settings.allow_infinite_continuous,
+        },
         "command": (
             "python scripts/run_continuous_generation.py "
-            f"--interval-seconds {settings().continuous_interval_seconds}"
+            f"--interval-seconds {current_settings.continuous_interval_seconds} --cycles 5"
         ),
     }
 
@@ -408,6 +478,11 @@ def export_files() -> list[dict[str, Any]]:
 
 @app.post("/api/exports/batches")
 def create_export_batch(request: ExportRequest) -> dict[str, str]:
+    _require_confirmation(
+        confirmed=request.confirm,
+        action="export_batch",
+        message="Export batch creation writes files under the configured export root. Resubmit with confirm=true.",
+    )
     if _is_database_mode():
         batch_root = export_database_source_batches(
             settings().export_root,

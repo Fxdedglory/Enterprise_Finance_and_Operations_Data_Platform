@@ -68,9 +68,14 @@ az webapp config appsettings set \
   --name <app-name> \
   --settings \
     SIMULATOR_ENV=azure \
+    SIMULATOR_APP_VERSION=0.1.0 \
+    SIMULATOR_BUILD_SHA=<commit-sha> \
     SIMULATOR_STORAGE_BACKEND=postgresql \
     SIMULATOR_DATA_ROOT=/home/site/wwwroot/data/synthetic \
     SIMULATOR_EXPORT_ROOT=/home/site/wwwroot/data/synthetic/exports \
+    SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS=30 \
+    SIMULATOR_MAX_CONTINUOUS_CYCLES=96 \
+    SIMULATOR_ALLOW_INFINITE_CONTINUOUS=false \
     SIMULATOR_SERVE_FRONTEND=true \
     SIMULATOR_FRONTEND_DIST=app/frontend/dist \
     SIMULATOR_CORS_ORIGINS=https://<app-name>.azurewebsites.net

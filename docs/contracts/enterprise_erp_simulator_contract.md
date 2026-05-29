@@ -1,6 +1,6 @@
 # Enterprise ERP Simulator Contract
 
-Status: implementation scaffold current as of the continuous simulator pass.
+Status: implementation scaffold current as of the pre-Azure hardening pass.
 
 ## Purpose
 
@@ -92,7 +92,7 @@ GET  /api/validation/results
 GET  /api/samples/{source}/{entity}
 ```
 
-Implementation can start read-heavy. Mutating endpoints can initially run local scripts synchronously, then move to background jobs if needed.
+Implementation is read-heavy by default. Seed, incremental, and export endpoints run synchronously in local mode and require an explicit `confirm=true` payload because they write generated source/export files. Continuous process start remains guarded and operator-owned from a terminal.
 
 ## Frontend/Admin UI Contract
 

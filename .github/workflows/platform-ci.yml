@@ -52,3 +52,6 @@ jobs:
       - name: Build frontend
         working-directory: app/frontend
         run: npm run build
+
+      - name: Run pre-Azure preflight
+        run: python scripts/preflight_check.py
