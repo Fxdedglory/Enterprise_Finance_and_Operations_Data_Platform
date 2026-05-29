@@ -424,6 +424,7 @@ docs/azure/app_service_deployment_notes.md
 docs/azure/app_service_deployment_package.md
 docs/azure/app_settings_reference.md
 docs/azure/azure_cli_no_provision_checklist.md
+docs/azure/final_azure_deployment_execution_plan.md
 ```
 
 ## Repository Structure
@@ -492,6 +493,7 @@ API base: leave VITE_API_BASE_URL empty for same-origin App Service hosting; set
 Frontend serving: SIMULATOR_SERVE_FRONTEND=true and SIMULATOR_FRONTEND_DIST=app/frontend/dist
 Persistence: use csv locally; use postgresql with SIMULATOR_DATABASE_URL for Azure Database for PostgreSQL
 Exports: local filesystem now; Azure Storage is planned, not implemented
+Final execution checklist: docs/azure/final_azure_deployment_execution_plan.md
 ```
 
 The GitHub Actions workflow is intentionally non-destructive. It installs dependencies, generates ignored local seed data, validates data, runs tests/lint, and builds the frontend. It does not log in to Azure or provision resources.

@@ -7,6 +7,7 @@ __pycache__/
 .mypy_cache/
 logs/**
 !logs/.gitkeep
+build/
 data/synthetic/**
 !data/synthetic/
 !data/synthetic/netsuite/

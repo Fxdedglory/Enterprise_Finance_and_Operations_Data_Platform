@@ -38,6 +38,7 @@ This pass does not create, update, or delete Azure resources. It only prepares c
 10. Completed: packaged a single-App-Service deployment path with static frontend serving.
 11. Completed: documented Azure CLI no-duplicate-resource checks without executing provisioning.
 12. Completed: added production readiness smoke tests and startup helper.
+13. Completed: added final Azure deployment execution checklist at `docs/azure/final_azure_deployment_execution_plan.md`.
 
 ## Deployment Approval
 

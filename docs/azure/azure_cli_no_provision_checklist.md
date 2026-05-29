@@ -2,6 +2,8 @@
 
 Status: checklist only. Do not run create/update/delete commands without explicit user confirmation.
 
+The final step-by-step execution checklist lives in `docs/azure/final_azure_deployment_execution_plan.md`.
+
 ## Read-Only Context Checks
 
 Use these commands during a future deployment planning session to avoid duplicate resources.
@@ -13,6 +15,8 @@ az appservice plan list --query "[].{name:name, resourceGroup:resourceGroup, loc
 az webapp list --query "[].{name:name, resourceGroup:resourceGroup, state:state, hostNames:defaultHostName}" --output table
 az postgres flexible-server list --query "[].{name:name, resourceGroup:resourceGroup, location:location, version:version}" --output table
 az storage account list --query "[].{name:name, resourceGroup:resourceGroup, location:primaryLocation, sku:sku.name}" --output table
+az resource list --resource-type "Microsoft.Insights/components" --query "[].{name:name, resourceGroup:resourceGroup, location:location}" --output table
+az monitor log-analytics workspace list --query "[].{name:name, resourceGroup:resourceGroup, location:location}" --output table
 ```
 
 ## Existing Resource Reuse Questions

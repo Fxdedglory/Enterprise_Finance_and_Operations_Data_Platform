@@ -19,6 +19,7 @@ SKIP_DIRS = {
     ".ruff_cache",
     "node_modules",
     "dist",
+    "build",
     "data/synthetic",
 }
 
@@ -129,6 +130,7 @@ def check_ignore_rules(results: list[tuple[bool, str]]) -> None:
         "data/synthetic/sap_hana/example.csv",
         "data/synthetic/exports/example/manifest.json",
         "app/frontend/dist/index.html",
+        "build/erp-simulator.zip",
         ".env",
     ]
     ignored: list[str] = []
@@ -170,6 +172,8 @@ def is_generated_or_local_path(path: str) -> bool:
     if normalized.startswith("app/frontend/dist/"):
         return True
     if normalized.startswith("app/frontend/node_modules/"):
+        return True
+    if normalized.startswith("build/"):
         return True
     return False
 
