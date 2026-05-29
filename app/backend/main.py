@@ -30,6 +30,25 @@ from scripts.validate_erp_data import validate_erp_data
 
 APP_TITLE = "Enterprise ERP Simulator API"
 
+KNOWN_EMPTY_SAMPLE_ENTITIES = {
+    "netsuite": {
+        "customers",
+        "invoices",
+        "purchase_orders",
+        "sales_orders",
+        "transaction_lines",
+        "vendors",
+    },
+    "sap_hana": {
+        "batches_lots",
+        "inspection_lots",
+        "inventory_movements",
+        "nonconformance_events",
+        "production_orders",
+        "site_operations_status",
+    },
+}
+
 
 class SeedRequest(BaseModel):
     seed: int = Field(default=42, ge=1)
@@ -95,6 +114,8 @@ def _csv_rows(source: str, entity: str, limit: int) -> list[dict[str, str]]:
     store = source_store()
     rows = store.read_table(source, entity_name, limit)
     if not rows and not store.table_exists(source, entity_name):
+        if entity_name in KNOWN_EMPTY_SAMPLE_ENTITIES.get(source, set()):
+            return []
         raise HTTPException(status_code=404, detail=f"Unknown source entity: {source}.{entity}")
     return rows
 
