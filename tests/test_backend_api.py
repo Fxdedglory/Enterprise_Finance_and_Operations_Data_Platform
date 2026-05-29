@@ -1,8 +1,24 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
+from app.backend.config import get_settings
 from app.backend.main import app
+
+
+@pytest.fixture
+def temp_simulator_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
+    data_root = tmp_path / "synthetic"
+    export_root = tmp_path / "exports"
+    monkeypatch.setenv("SIMULATOR_DATA_ROOT", str(data_root))
+    monkeypatch.setenv("SIMULATOR_EXPORT_ROOT", str(export_root))
+    get_settings.cache_clear()
+    yield data_root
+    get_settings.cache_clear()
 
 
 def test_health_endpoint_returns_ok() -> None:
@@ -81,3 +97,38 @@ def test_sample_entity_endpoint_returns_rows_when_seeded() -> None:
         payload = response.json()
         assert payload["entity"] == "invoices"
         assert payload["row_count"] <= 2
+
+
+def test_generation_status_endpoint_returns_control_shape() -> None:
+    client = TestClient(app)
+
+    response = client.get("/api/generation/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "status" in payload
+    assert "is_running" in payload
+
+
+def test_generation_logs_endpoint_returns_list() -> None:
+    client = TestClient(app)
+
+    response = client.get("/api/generation/logs?limit=5")
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+
+
+def test_generation_seed_and_validation_api_record_runs(temp_simulator_settings: Path) -> None:
+    client = TestClient(app)
+
+    seed_response = client.post("/api/generation/seed", json={"seed": 42, "scale": 1})
+    validation_response = client.post("/api/generation/validation", json={})
+    runs_response = client.get("/api/generation/runs?limit=1")
+
+    assert seed_response.status_code == 200
+    assert seed_response.json()["status"] == "succeeded"
+    assert validation_response.status_code == 200
+    assert validation_response.json()["status"] == "passed"
+    assert runs_response.status_code == 200
+    assert runs_response.json()[0]["generation_type"] == "seed"

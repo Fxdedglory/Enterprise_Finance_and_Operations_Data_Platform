@@ -41,10 +41,22 @@ Daily incremental generation:
 python scripts/generate_incremental_events.py --business-date 2026-05-28
 ```
 
+Continuous local generation:
+
+```powershell
+python scripts/run_continuous_generation.py --interval-seconds 60 --seed 42 --scale 1 --cycles 5 --seed-on-start
+```
+
+Request a continuous runner stop:
+
+```powershell
+python scripts/run_continuous_generation.py --request-stop
+```
+
 Export source batch:
 
 ```powershell
-python scripts/export_source_batches.py --batch-date 2026-05-28
+python scripts/export_source_batches.py
 ```
 
 Validate generated source data:
@@ -72,11 +84,24 @@ Operational API checks:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/dashboard/summary
+Invoke-RestMethod http://127.0.0.1:8000/api/generation/status
+Invoke-RestMethod http://127.0.0.1:8000/api/generation/logs
 Invoke-RestMethod http://127.0.0.1:8000/api/validation/results
 Invoke-RestMethod http://127.0.0.1:8000/api/exports/files
 Invoke-RestMethod http://127.0.0.1:8000/api/samples/netsuite/invoices
 Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/inventory_movements
 ```
+
+Local API controls:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/validation -Body '{}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/continuous/stop -Body '{}' -ContentType 'application/json'
+```
+
+`/api/generation/continuous/start` is guarded by design. Start continuous generation from a terminal so the long-running process has an explicit operator-owned lifecycle.
 
 ## Frontend Commands
 
@@ -95,8 +120,11 @@ view row counts
 view simulator status
 run seed generation
 run incremental generation
+run validation
 export batches
 view logs
+view latest run result
+view latest validation result
 view freshness
 view schema drift
 view data quality issues
@@ -111,6 +139,7 @@ SIMULATOR_ENV=local
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
+SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
@@ -120,6 +149,30 @@ AZURE_STORAGE_CONNECTION_STRING=
 ```
 
 Old downstream platform variables are intentionally absent.
+
+## Export Manifests
+
+Full export batches and incremental batches write `manifest.json` under the batch folder. Each table entry includes:
+
+```text
+extraction_batch_id
+source_system
+source_table
+file_path
+row_count
+generated_at
+checksum_sha256
+```
+
+These manifests are source-system extraction metadata for future handoff only. They are not Snowflake, dbt, Power BI, or SharePoint implementation artifacts.
+
+## Safety Notes
+
+- Generated seed data is staged, validated, and then published into the active CSV source folders.
+- CSV and JSON writes use temp files followed by atomic replace to avoid partial files.
+- Continuous generation writes cycle logs to `data/synthetic/simulator_control/generation_cycles.jsonl`.
+- The stop-file path is exposed by `/api/generation/status`; the stop API and `--request-stop` command create that file.
+- Generated data and exports remain ignored by Git.
 
 ## Local Validation Checklist
 

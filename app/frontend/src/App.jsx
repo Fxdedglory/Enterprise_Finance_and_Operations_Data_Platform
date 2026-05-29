@@ -2,10 +2,10 @@ import {
   Activity,
   AlertTriangle,
   Boxes,
-  Building2,
   CheckCircle2,
   CircleDollarSign,
   ClipboardCheck,
+  ClipboardList,
   Database,
   Factory,
   FileOutput,
@@ -14,9 +14,6 @@ import {
   PackageSearch,
   Play,
   RefreshCw,
-  ShieldCheck,
-  ShoppingCart,
-  Truck,
   UsersRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -50,6 +47,16 @@ const emptySummary = {
     vendors: { vendor_count: 0, high_risk_count: 0 },
     customers: { customer_count: 0 },
   },
+};
+
+const emptyGeneratorStatus = {
+  status: "idle",
+  is_running: false,
+  mode: "manual",
+  current_run_id: "",
+  last_run: null,
+  last_validation: { status: "unknown", issue_count: 0, checked_at: "", issues: [] },
+  message: "No generation cycle is currently running.",
 };
 
 const sampleConfig = {
@@ -118,6 +125,8 @@ function App() {
   const [runs, setRuns] = useState([]);
   const [freshness, setFreshness] = useState([]);
   const [validation, setValidation] = useState({ status: "unknown", issue_count: 0, issues: [] });
+  const [generatorStatus, setGeneratorStatus] = useState(emptyGeneratorStatus);
+  const [generationLogs, setGenerationLogs] = useState([]);
   const [exports, setExports] = useState([]);
   const [exportFiles, setExportFiles] = useState([]);
   const [samples, setSamples] = useState({});
@@ -126,10 +135,20 @@ function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [summaryPayload, runsPayload, freshnessPayload, validationPayload, exportsPayload, filesPayload] =
-        await Promise.all([
+      const [
+        summaryPayload,
+        runsPayload,
+        statusPayload,
+        logsPayload,
+        freshnessPayload,
+        validationPayload,
+        exportsPayload,
+        filesPayload,
+      ] = await Promise.all([
           getJson("/api/dashboard/summary"),
           getJson("/api/generation/runs?limit=5"),
+          getJson("/api/generation/status"),
+          getJson("/api/generation/logs?limit=8"),
           getJson("/api/monitoring/source-freshness"),
           getJson("/api/validation/results"),
           getJson("/api/exports/batches"),
@@ -148,6 +167,8 @@ function App() {
 
       setSummary(summaryPayload);
       setRuns(runsPayload);
+      setGeneratorStatus(statusPayload);
+      setGenerationLogs(logsPayload);
       setFreshness(freshnessPayload);
       setValidation(validationPayload);
       setExports(exportsPayload);
@@ -156,6 +177,7 @@ function App() {
       setMessage("Status refreshed");
     } catch {
       setSummary(emptySummary);
+      setGeneratorStatus(emptyGeneratorStatus);
       setMessage("API offline");
     }
   }, []);
@@ -247,6 +269,15 @@ function App() {
             </button>
             <button
               disabled={busy}
+              onClick={() => postAction("/api/generation/validation", {}, "Validation complete")}
+              title="Run validation"
+              type="button"
+            >
+              <ClipboardList size={16} />
+              <span>Validate</span>
+            </button>
+            <button
+              disabled={busy}
               onClick={() => postAction("/api/exports/batches", {}, "Export batch created")}
               title="Export source batch"
               type="button"
@@ -261,7 +292,11 @@ function App() {
           <Dashboard
             exports={exports}
             freshness={freshness}
+            generatorStatus={generatorStatus}
+            generationLogs={generationLogs}
             message={message}
+            onAction={postAction}
+            busy={busy}
             runs={runs}
             summary={summary}
             totalRows={totalRows}
@@ -282,18 +317,40 @@ function App() {
         {active === "Exports" && <ExportsPage batches={exports} files={exportFiles} />}
 
         {active === "Simulator Health" && (
-          <HealthPage freshness={freshness} summary={summary} validation={validation} />
+          <HealthPage
+            freshness={freshness}
+            generationLogs={generationLogs}
+            generatorStatus={generatorStatus}
+            summary={summary}
+            validation={validation}
+          />
         )}
       </section>
     </main>
   );
 }
 
-function Dashboard({ exports, freshness, message, runs, summary, totalRows, validation, validationTone }) {
+function Dashboard({
+  busy,
+  exports,
+  freshness,
+  generationLogs,
+  generatorStatus,
+  message,
+  onAction,
+  runs,
+  summary,
+  totalRows,
+  validation,
+  validationTone,
+}) {
+  const latestRun = generatorStatus.last_run ?? runs[0] ?? null;
+  const latestValidation = generatorStatus.last_validation ?? validation;
   return (
     <>
       <section className="status-strip" aria-label="Simulator status">
         <Metric label="Simulator" value={summary.status ?? "empty"} tone="green" />
+        <Metric label="Generator" value={generatorStatus.status ?? "idle"} tone={generatorStatus.is_running ? "amber" : "teal"} />
         <Metric label="Generated rows" value={formatNumber(totalRows)} tone="teal" />
         <Metric label="Generation runs" value={formatNumber(runs.length)} tone="amber" />
         <Metric label="Validation" value={validation.status ?? "unknown"} tone={validationTone} />
@@ -309,6 +366,51 @@ function Dashboard({ exports, freshness, message, runs, summary, totalRows, vali
             <Snapshot label="Quality cost" value={formatCurrency(summary.domains.quality.estimated_quality_cost)} />
             <Snapshot label="Completion rate" value={`${Math.round(summary.domains.manufacturing.completion_rate * 100)}%`} />
             <Snapshot label="High-risk vendors" value={formatNumber(summary.domains.vendors.high_risk_count)} />
+          </div>
+        </Panel>
+
+        <Panel title="Simulator Controls" meta={generatorStatus.mode ?? "manual"}>
+          <div className="control-grid">
+            <button
+              className="control-button"
+              disabled={busy}
+              onClick={() => onAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete")}
+              type="button"
+            >
+              <Play size={16} />
+              <span>Run Seed</span>
+            </button>
+            <button
+              className="control-button"
+              disabled={busy}
+              onClick={() =>
+                onAction(
+                  "/api/generation/incremental",
+                  { business_date: "2026-05-28", seed: 42 },
+                  "Incremental batch generated",
+                )
+              }
+              type="button"
+            >
+              <RefreshCw size={16} />
+              <span>Run Incremental</span>
+            </button>
+            <button
+              className="control-button"
+              disabled={busy}
+              onClick={() => onAction("/api/generation/validation", {}, "Validation complete")}
+              type="button"
+            >
+              <ClipboardList size={16} />
+              <span>Run Validation</span>
+            </button>
+          </div>
+          <div className="status-detail">
+            <span>{generatorStatus.message}</span>
+            <strong>{latestRun ? `${latestRun.generation_run_id} - ${latestRun.status}` : "No latest run"}</strong>
+            <span>
+              Latest validation: {latestValidation.status ?? "unknown"} ({latestValidation.issue_count ?? 0} issues)
+            </span>
           </div>
         </Panel>
 
@@ -344,6 +446,19 @@ function Dashboard({ exports, freshness, message, runs, summary, totalRows, vali
             )}
           />
         </Panel>
+
+        <Panel title="Generation Log" meta={`${generationLogs.length} events`}>
+          <SimpleList
+            empty="No generation log events"
+            rows={generationLogs.slice(0, 6)}
+            render={(row) => (
+              <>
+                <span>{row.event ?? row.status ?? "event"}</span>
+                <strong>{row.status ?? row.logged_at ?? "logged"}</strong>
+              </>
+            )}
+          />
+        </Panel>
       </section>
     </>
   );
@@ -373,7 +488,7 @@ function ExportsPage({ batches, files }) {
     <section className="content-grid">
       <Panel title="Export Batches" meta={`${batches.length} batches`} wide>
         <DataTable
-          columns={["batch_id", "generated_at", "total_row_count"]}
+          columns={["batch_id", "extraction_batch_id", "generated_at", "total_row_count"]}
           rows={batches}
         />
       </Panel>
@@ -387,10 +502,11 @@ function ExportsPage({ batches, files }) {
   );
 }
 
-function HealthPage({ freshness, summary, validation }) {
+function HealthPage({ freshness, generationLogs, generatorStatus, summary, validation }) {
   const healthRows = [
     { check: "API status", status: "ok", detail: "FastAPI health endpoint available" },
     { check: "Data root", status: summary.status, detail: `${formatNumber(sumCounts(summary.row_counts))} generated rows` },
+    { check: "Generator", status: generatorStatus.status, detail: generatorStatus.message },
     { check: "Validation", status: validation.status, detail: `${validation.issue_count ?? 0} open issues` },
     { check: "Freshness", status: freshness.length > 0 ? "tracked" : "empty", detail: `${freshness.length} source tables` },
   ];
@@ -401,6 +517,9 @@ function HealthPage({ freshness, summary, validation }) {
       </Panel>
       <Panel title="Validation Issues" meta={validation.status ?? "unknown"} wide>
         <DataTable columns={["validation_issue_id", "severity", "description"]} rows={validation.issues ?? []} />
+      </Panel>
+      <Panel title="Generation Logs" meta={`${generationLogs.length} latest events`} wide>
+        <DataTable columns={["logged_at", "event", "status", "message"]} rows={generationLogs} />
       </Panel>
     </section>
   );

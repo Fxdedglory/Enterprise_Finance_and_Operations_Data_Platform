@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -13,7 +12,7 @@ if __package__ in {None, ""}:
 
 from scripts.generate_netsuite_finance_data import generate_netsuite  # noqa: E402
 from scripts.generate_sap_operations_data import generate_sap  # noqa: E402
-from scripts.simulator_common import SITES, utc_now, write_csv  # noqa: E402
+from scripts.simulator_common import SITES, utc_now, write_csv, write_json  # noqa: E402
 
 
 def generate_seed_data(output_root: Path, seed: int = 42, scale: int = 1) -> dict[str, dict[str, int]]:
@@ -34,7 +33,6 @@ def generate_seed_data(output_root: Path, seed: int = 42, scale: int = 1) -> dic
         "finished_at": utc_now(),
         "row_count": str(sum(sum(system.values()) for system in counts.values())),
     }
-    write_csv(control_dir / "generation_runs.csv", [run])
     write_csv(control_dir / "sites.csv", SITES)
 
     manifest = {
@@ -44,10 +42,7 @@ def generate_seed_data(output_root: Path, seed: int = 42, scale: int = 1) -> dic
         "scale": scale,
         "source_systems": counts,
     }
-    (control_dir / "seed_manifest.json").write_text(
-        json.dumps(manifest, indent=2),
-        encoding="utf-8",
-    )
+    write_json(control_dir / "seed_manifest.json", manifest)
     return counts
 
 

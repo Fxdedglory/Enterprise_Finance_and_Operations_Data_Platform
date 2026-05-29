@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
@@ -12,8 +13,15 @@ from pydantic import BaseModel, Field
 from app.backend.config import Settings, get_settings
 from app.backend.storage import SourceStore, create_source_store
 from scripts.export_source_batches import export_source_batches
-from scripts.generate_incremental_events import generate_incremental_events
-from scripts.generate_seed_data import generate_seed_data
+from scripts.generation_service import (
+    get_generation_status,
+    read_generation_logs,
+    read_generation_runs,
+    request_continuous_stop,
+    run_incremental_cycle,
+    run_seed_cycle,
+    run_validation_cycle,
+)
 from scripts.simulator_common import read_csv, safe_entity_name, utc_now
 from scripts.validate_erp_data import validate_erp_data
 
@@ -26,7 +34,7 @@ class SeedRequest(BaseModel):
 
 
 class IncrementalRequest(BaseModel):
-    business_date: str = Field(default="2026-05-28")
+    business_date: str = Field(default_factory=lambda: date.today().isoformat())
     seed: int = Field(default=42, ge=1)
 
 
@@ -95,7 +103,7 @@ def _validation_payload() -> dict[str, Any]:
 
 
 def _latest_generation_run() -> dict[str, str] | None:
-    runs = generation_runs(limit=1)
+    runs = read_generation_runs(settings().data_root, limit=1)
     return runs[0] if runs else None
 
 
@@ -174,6 +182,7 @@ def health() -> dict[str, str]:
 @app.get("/api/simulator/status")
 def simulator_status() -> dict[str, Any]:
     counts = {"netsuite": _source_counts("netsuite"), "sap_hana": _source_counts("sap_hana")}
+    generator = get_generation_status(settings().data_root)
     return {
         "status": "ready" if any(counts.values()) else "empty",
         "data_root": str(settings().data_root),
@@ -182,6 +191,8 @@ def simulator_status() -> dict[str, Any]:
         "database_configured": settings().is_database_configured,
         "row_counts": counts,
         "exports": len(_export_manifests()),
+        "generator_status": generator["status"],
+        "generator_running": generator["is_running"],
         "checked_at": utc_now(),
     }
 
@@ -194,6 +205,7 @@ def simulator_config() -> dict[str, Any]:
         "data_root": str(current_settings.data_root),
         "export_root": str(current_settings.export_root),
         "default_seed": current_settings.default_seed,
+        "continuous_interval_seconds": current_settings.continuous_interval_seconds,
         "storage_backend": current_settings.storage_backend,
         "database_configured": current_settings.is_database_configured,
         "azure_storage_configured": current_settings.is_azure_storage_configured,
@@ -228,6 +240,7 @@ def dashboard_summary() -> dict[str, Any]:
         "row_counts": counts,
         "top_tables": _top_tables(counts),
         "generation_run": _latest_generation_run(),
+        "generator_status": get_generation_status(settings().data_root),
         "validation": {
             "status": validation["status"],
             "issue_count": validation["issue_count"],
@@ -241,37 +254,60 @@ def dashboard_summary() -> dict[str, Any]:
 
 @app.get("/api/generation/runs")
 def generation_runs(limit: int = Query(default=20, ge=1, le=200)) -> list[dict[str, str]]:
-    path = settings().data_root / "simulator_control" / "generation_runs.csv"
-    if not path.exists():
-        return []
-    return read_csv(path)[:limit]
+    return read_generation_runs(settings().data_root, limit=limit)
+
+
+@app.get("/api/generation/status")
+def generation_status() -> dict[str, Any]:
+    return get_generation_status(settings().data_root)
+
+
+@app.get("/api/generation/logs")
+def generation_logs(limit: int = Query(default=50, ge=1, le=200)) -> list[dict[str, Any]]:
+    return read_generation_logs(settings().data_root, limit=limit)
 
 
 @app.post("/api/generation/seed")
-def run_seed_generation(request: SeedRequest) -> dict[str, Any]:
-    counts = generate_seed_data(settings().data_root, seed=request.seed, scale=request.scale)
-    return {"status": "succeeded", "row_counts": counts}
+def run_seed_generation(request: SeedRequest) -> dict[str, str]:
+    return run_seed_cycle(
+        settings().data_root,
+        seed=request.seed,
+        scale=request.scale,
+        export_root=settings().export_root,
+    )
 
 
 @app.post("/api/generation/incremental")
 def run_incremental_generation(request: IncrementalRequest) -> dict[str, str]:
-    batch_root = generate_incremental_events(
+    return run_incremental_cycle(
         settings().data_root,
         business_date=request.business_date,
         seed=request.seed,
         export_root=settings().export_root,
     )
-    return {"status": "succeeded", "batch_path": str(batch_root)}
+
+
+@app.post("/api/generation/validation")
+def run_validation() -> dict[str, Any]:
+    return run_validation_cycle(settings().data_root)
 
 
 @app.post("/api/generation/continuous/start")
-def start_continuous_generation() -> dict[str, str]:
-    return {"status": "not_started", "mode": "continuous_fake_activity"}
+def start_continuous_generation() -> dict[str, Any]:
+    return {
+        "status": "guarded",
+        "mode": "continuous",
+        "message": "Start the local continuous runner from a terminal so it has an operator-owned process lifecycle.",
+        "command": (
+            "python scripts/run_continuous_generation.py "
+            f"--interval-seconds {settings().continuous_interval_seconds}"
+        ),
+    }
 
 
 @app.post("/api/generation/continuous/stop")
-def stop_continuous_generation() -> dict[str, str]:
-    return {"status": "stopped", "mode": "continuous_fake_activity"}
+def stop_continuous_generation() -> dict[str, Any]:
+    return request_continuous_stop(settings().data_root)
 
 
 @app.get("/api/row-counts")

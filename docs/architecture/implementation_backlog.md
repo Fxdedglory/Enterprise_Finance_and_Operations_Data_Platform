@@ -190,6 +190,31 @@ No Kubernetes references
 Azure resource reuse strategy documented
 ```
 
+## Iteration 9: Continuous Simulator Controls
+
+Commit name: `continuous simulator controls`
+
+Tasks:
+
+```text
+[x] Add shared generation service for CLI and API controls
+[x] Add local continuous generation runner
+[x] Track generator status, run history, validation result, and cycle logs
+[x] Add API endpoints for status, logs, seed, incremental, and validation triggers
+[x] Keep continuous start guarded and operator-owned from a terminal
+[x] Add export manifest checksums and extraction batch IDs
+[x] Add admin UI controls and latest run/validation views
+[x] Add service/API tests
+```
+
+Done:
+
+```text
+Continuous local runs are supported without Docker, uv, Kubernetes, or external schedulers
+Generated bulk data and exports remain ignored
+Writes use staging/temp-file safety patterns
+```
+
 ## Ongoing GitHub Workflow
 
 Before each push:

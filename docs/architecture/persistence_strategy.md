@@ -21,6 +21,8 @@ This pattern is intentional for local development:
 - Generated data is easy to inspect.
 - Generated bulk data stays ignored by Git.
 - Export batches remain source-shaped for future downstream extraction.
+- CSV and JSON writes use temp files followed by atomic replace.
+- Seed cycles can stage and validate data before publishing to the active source folders.
 
 ## Runtime Configuration
 
@@ -32,6 +34,7 @@ Current storage variables:
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
+SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_DATABASE_URL=
 ```
 

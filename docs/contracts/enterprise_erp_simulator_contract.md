@@ -1,6 +1,6 @@
 # Enterprise ERP Simulator Contract
 
-Status: first-pass planning contract. No production implementation exists yet.
+Status: implementation scaffold current as of the continuous simulator pass.
 
 ## Purpose
 
@@ -72,9 +72,12 @@ GET  /api/simulator/status
 GET  /api/simulator/config
 GET  /api/simulator/health
 GET  /api/dashboard/summary
+GET  /api/generation/status
 GET  /api/generation/runs
+GET  /api/generation/logs
 POST /api/generation/seed
 POST /api/generation/incremental
+POST /api/generation/validation
 POST /api/generation/continuous/start
 POST /api/generation/continuous/stop
 GET  /api/row-counts
@@ -123,9 +126,12 @@ View row counts
 View simulator status
 Run seed generation
 Run incremental generation
+Run validation
 Start and stop continuous fake activity when feasible
 Export batches
 View generation logs
+View latest run result
+View latest validation result
 View source freshness
 View schema drift events
 View data quality issues
@@ -191,7 +197,7 @@ site_id
 
 ## Storage Contract
 
-Development storage can begin with SQLite if useful for speed, but the design should remain portable to Azure SQL or Azure Database for PostgreSQL.
+Development storage is currently file-backed CSV/JSON for portability and deterministic local demos. The API is behind a storage abstraction so the design can later move to Azure SQL or Azure Database for PostgreSQL.
 
 Exports should be written under:
 
@@ -208,6 +214,8 @@ row counts
 watermarks
 schema version
 generation run ID
+extraction batch ID
+checksums
 ```
 
 ## Quality and Monitoring Contract

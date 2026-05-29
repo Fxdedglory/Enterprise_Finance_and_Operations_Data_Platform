@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import random
 import sys
@@ -13,10 +14,39 @@ if __package__ in {None, ""}:
 
 from scripts.simulator_common import (  # noqa: E402
     METADATA_FIELDS,
+    row_count,
     utc_now,
     with_metadata,
     write_csv,
+    write_json,
 )
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _manifest_entry(
+    *,
+    batch_id: str,
+    generated_at: str,
+    source_system: str,
+    source_table: str,
+    path: Path,
+) -> dict[str, object]:
+    return {
+        "extraction_batch_id": batch_id,
+        "source_system": source_system,
+        "source_table": source_table,
+        "file_path": path.as_posix(),
+        "row_count": row_count(path),
+        "generated_at": generated_at,
+        "checksum_sha256": _sha256(path),
+    }
 
 
 def generate_incremental_events(
@@ -24,9 +54,11 @@ def generate_incremental_events(
     business_date: str,
     seed: int = 42,
     export_root: Path | None = None,
+    batch_suffix: str | None = None,
 ) -> Path:
     rng = random.Random(seed + 2400)
-    batch_id = f"incremental-{business_date.replace('-', '')}"
+    suffix = f"-{batch_suffix.replace(':', '').replace(' ', '_')}" if batch_suffix else ""
+    batch_id = f"incremental-{business_date.replace('-', '')}{suffix}"
     batch_root = (export_root or output_root / "exports") / batch_id
     extracted_at = utc_now()
 
@@ -54,7 +86,8 @@ def generate_incremental_events(
         batch_id=batch_id,
         extracted_at=extracted_at,
     )
-    write_csv(batch_root / "netsuite" / "invoices.csv", invoices)
+    invoices_path = batch_root / "netsuite" / "invoices.csv"
+    write_csv(invoices_path, invoices)
 
     movement = {
         "inventory_movement_id": f"IM-LATE-{rng.randint(1000, 9999)}",
@@ -82,7 +115,8 @@ def generate_incremental_events(
         batch_id=batch_id,
         extracted_at=extracted_at,
     )
-    write_csv(batch_root / "sap_hana" / "inventory_movements.csv", movements)
+    movements_path = batch_root / "sap_hana" / "inventory_movements.csv"
+    write_csv(movements_path, movements)
 
     drift_headers = [
         "schema_drift_event_id",
@@ -108,7 +142,8 @@ def generate_incremental_events(
             "description": "Simulated late-arriving invoice flag added to source export.",
         }
     ]
-    write_csv(batch_root / "monitoring" / "schema_drift_events.csv", drift_rows, drift_headers)
+    drift_path = batch_root / "monitoring" / "schema_drift_events.csv"
+    write_csv(drift_path, drift_rows, drift_headers)
 
     quality_headers = [
         "data_quality_issue_id",
@@ -134,7 +169,8 @@ def generate_incremental_events(
             "description": "Simulated quality hold transfer for downstream monitoring.",
         }
     ]
-    write_csv(batch_root / "monitoring" / "data_quality_issues.csv", issue_rows, quality_headers)
+    issues_path = batch_root / "monitoring" / "data_quality_issues.csv"
+    write_csv(issues_path, issue_rows, quality_headers)
 
     freshness_headers = ["source_system", "source_table", "max_updated_at", "extracted_at", "status"]
     freshness_rows = [
@@ -153,11 +189,50 @@ def generate_incremental_events(
             "status": "fresh",
         },
     ]
-    write_csv(batch_root / "monitoring" / "source_freshness.csv", freshness_rows, freshness_headers)
+    freshness_path = batch_root / "monitoring" / "source_freshness.csv"
+    write_csv(freshness_path, freshness_rows, freshness_headers)
 
+    table_entries = [
+        _manifest_entry(
+            batch_id=batch_id,
+            generated_at=extracted_at,
+            source_system="NETSUITE_ERP",
+            source_table="invoices",
+            path=invoices_path,
+        ),
+        _manifest_entry(
+            batch_id=batch_id,
+            generated_at=extracted_at,
+            source_system="SAP_HANA_OPERATIONS",
+            source_table="inventory_movements",
+            path=movements_path,
+        ),
+        _manifest_entry(
+            batch_id=batch_id,
+            generated_at=extracted_at,
+            source_system="SIMULATOR_CONTROL",
+            source_table="schema_drift_events",
+            path=drift_path,
+        ),
+        _manifest_entry(
+            batch_id=batch_id,
+            generated_at=extracted_at,
+            source_system="SIMULATOR_CONTROL",
+            source_table="data_quality_issues",
+            path=issues_path,
+        ),
+        _manifest_entry(
+            batch_id=batch_id,
+            generated_at=extracted_at,
+            source_system="SIMULATOR_CONTROL",
+            source_table="source_freshness",
+            path=freshness_path,
+        ),
+    ]
     manifest = [
         {
             "batch_id": batch_id,
+            "extraction_batch_id": batch_id,
             "business_date": business_date,
             "generated_at": extracted_at,
             "source_system_count": "2",
@@ -166,6 +241,17 @@ def generate_incremental_events(
         }
     ]
     write_csv(batch_root / "manifest.csv", manifest)
+    write_json(
+        batch_root / "manifest.json",
+        {
+            "batch_id": batch_id,
+            "extraction_batch_id": batch_id,
+            "business_date": business_date,
+            "generated_at": extracted_at,
+            "tables": table_entries,
+            "total_row_count": sum(int(entry["row_count"]) for entry in table_entries),
+        },
+    )
     return batch_root
 
 

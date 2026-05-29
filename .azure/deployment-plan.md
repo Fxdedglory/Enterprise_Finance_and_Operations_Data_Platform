@@ -34,6 +34,7 @@ This pass does not create, update, or delete Azure resources. It only prepares c
 5. Completed: kept GitHub Actions simple and non-destructive.
 6. Completed: added endpoint tests for health, dashboard, validation, exports, config, and samples.
 7. Completed: verified generated data and build artifacts remain ignored.
+8. Completed: documented continuous local generation as an operator-owned process, not an Azure scheduler.
 
 ## Deployment Approval
 

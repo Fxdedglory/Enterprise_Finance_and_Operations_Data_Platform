@@ -143,9 +143,14 @@ Backend route groups:
 /api/simulator/health
 /api/simulator/config
 /api/dashboard/summary
+/api/generation/status
 /api/generation/runs
+/api/generation/logs
 /api/generation/seed
 /api/generation/incremental
+/api/generation/validation
+/api/generation/continuous/start
+/api/generation/continuous/stop
 /api/validation/results
 /api/netsuite/*
 /api/sap/*
@@ -177,6 +182,7 @@ SIMULATOR_ENV=local
 SIMULATOR_DATA_ROOT=data/synthetic
 SIMULATOR_EXPORT_ROOT=data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
+SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
@@ -207,6 +213,18 @@ Generate an incremental batch:
 python scripts/generate_incremental_events.py --business-date 2026-05-28
 ```
 
+Run the local continuous simulator loop:
+
+```powershell
+python scripts/run_continuous_generation.py --interval-seconds 60 --seed 42 --scale 1 --cycles 5 --seed-on-start
+```
+
+Request a local continuous runner stop:
+
+```powershell
+python scripts/run_continuous_generation.py --request-stop
+```
+
 Export a source batch:
 
 ```powershell
@@ -223,9 +241,18 @@ Useful local API checks:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/dashboard/summary
+Invoke-RestMethod http://127.0.0.1:8000/api/generation/status
 Invoke-RestMethod http://127.0.0.1:8000/api/validation/results
 Invoke-RestMethod http://127.0.0.1:8000/api/samples/netsuite/invoices
 Invoke-RestMethod http://127.0.0.1:8000/api/samples/sap/production_orders
+```
+
+Local API control examples:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/seed -Body '{"seed":42,"scale":1}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/incremental -Body '{"business_date":"2026-05-28","seed":42}' -ContentType 'application/json'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/generation/validation -Body '{}' -ContentType 'application/json'
 ```
 
 Run tests:
@@ -257,6 +284,8 @@ Exports
 Simulator Health
 ```
 
+The dashboard exposes operator controls for seed generation, incremental batch generation, validation, latest run status, latest validation status, source freshness, and export batches.
+
 Production frontend build:
 
 ```powershell
@@ -264,6 +293,28 @@ Set-Location app/frontend
 npm ci
 npm run build
 ```
+
+## Export Manifests
+
+Export batches and incremental batches write `manifest.json` metadata under `data/synthetic/exports/<batch_id>/`.
+
+Each manifest records:
+
+```text
+batch_id
+extraction_batch_id
+generated_at
+source_table
+row_count
+checksum_sha256
+total_row_count
+```
+
+Generated exports are ignored by Git. Only placeholder `.gitkeep` files should be tracked under generated-data folders.
+
+## Generation Safety
+
+CSV and JSON writes use same-directory temp files followed by atomic replace. Seed cycles run into a staging folder first, validate the staged dataset, and then publish source CSVs into the active data root. Continuous mode is a local Python process with a stop-file mechanism; the API reports status and can request stop, but starting long-running processes is intentionally operator-owned from a terminal.
 
 ## Documentation
 
@@ -307,6 +358,8 @@ scripts/
   generate_netsuite_finance_data.py
   generate_sap_operations_data.py
   generate_incremental_events.py
+  generation_service.py
+  run_continuous_generation.py
   export_source_batches.py
   validate_erp_data.py
 sql/
@@ -353,4 +406,5 @@ Database-backed PostgreSQL/Azure SQL storage is scaffolded but not implemented.
 Azure Storage export writing is planned but not implemented.
 Application Insights settings are documented but SDK instrumentation is not wired yet.
 The backend does not yet serve the frontend dist directory directly.
+Continuous generation is local-process based; hosted scheduling is intentionally not implemented yet.
 ```

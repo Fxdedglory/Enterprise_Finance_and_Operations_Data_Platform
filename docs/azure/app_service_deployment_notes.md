@@ -59,6 +59,7 @@ SIMULATOR_ENV=azure
 SIMULATOR_DATA_ROOT=/home/site/wwwroot/data/synthetic
 SIMULATOR_EXPORT_ROOT=/home/site/wwwroot/data/synthetic/exports
 SIMULATOR_DEFAULT_SEED=42
+SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_CORS_ORIGINS=https://<frontend-hostname>
 APPINSIGHTS_CONNECTION_STRING=<set in Azure, do not commit>
@@ -98,6 +99,7 @@ GET /api/health
 GET /api/simulator/status
 GET /api/simulator/health
 GET /api/dashboard/summary
+GET /api/generation/status
 GET /api/validation/results
 ```
 
@@ -132,6 +134,7 @@ It does not log in to Azure, provision resources, or deploy.
 - Azure Storage export writing is planned but not implemented.
 - Application Insights variables are documented but SDK instrumentation is not yet wired.
 - Frontend static serving from the backend is not yet implemented.
+- Continuous generation is a local operator process today. Hosted scheduling should wait for durable database/storage persistence.
 
 ## Resource Reuse Checklist
 

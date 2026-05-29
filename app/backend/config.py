@@ -18,6 +18,7 @@ class Settings:
     data_root: Path
     export_root: Path
     default_seed: int
+    continuous_interval_seconds: int
     cors_origins: list[str]
     storage_backend: str
     database_url: str
@@ -46,6 +47,7 @@ def get_settings() -> Settings:
         data_root=data_root,
         export_root=export_root,
         default_seed=int(os.getenv("SIMULATOR_DEFAULT_SEED", "42")),
+        continuous_interval_seconds=int(os.getenv("SIMULATOR_CONTINUOUS_INTERVAL_SECONDS", "60")),
         cors_origins=_split_csv(
             os.getenv(
                 "SIMULATOR_CORS_ORIGINS",
