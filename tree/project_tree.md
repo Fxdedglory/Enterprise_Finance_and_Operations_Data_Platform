@@ -27,12 +27,14 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- docs/
 |   |-- architecture/
 |   |-- azure/
+|   |   |-- alternate_hosting_options.md
 |   |   |-- app_service_deployment_notes.md
 |   |   |-- app_service_deployment_package.md
 |   |   |-- app_settings_reference.md
 |   |   |-- azure_cli_no_provision_checklist.md
 |   |   |-- deployment_result.md
 |   |   |-- final_azure_deployment_execution_plan.md
+|   |   |-- quota_unblock_plan.md
 |   |   `-- azure_hosting_plan.md
 |   |-- contracts/
 |   |-- mappings/

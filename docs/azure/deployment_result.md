@@ -146,6 +146,13 @@ No Application Insights resource was created because the app was not deployed.
 4. Reuse the existing `teem-erp-sim-*` names if still available.
 5. Create PostgreSQL only after App Service hosting can be created or reused.
 
+Detailed unblock and alternate-hosting docs:
+
+```text
+docs/azure/quota_unblock_plan.md
+docs/azure/alternate_hosting_options.md
+```
+
 ## Cleanup Verification
 
 The deployment attempt left no simulator resource group behind in either checked subscription:

@@ -426,6 +426,8 @@ docs/azure/app_settings_reference.md
 docs/azure/azure_cli_no_provision_checklist.md
 docs/azure/final_azure_deployment_execution_plan.md
 docs/azure/deployment_result.md
+docs/azure/quota_unblock_plan.md
+docs/azure/alternate_hosting_options.md
 ```
 
 ## Repository Structure
@@ -495,6 +497,9 @@ Frontend serving: SIMULATOR_SERVE_FRONTEND=true and SIMULATOR_FRONTEND_DIST=app/
 Persistence: use csv locally; use postgresql with SIMULATOR_DATABASE_URL for Azure Database for PostgreSQL
 Exports: local filesystem now; Azure Storage is planned, not implemented
 Final execution checklist: docs/azure/final_azure_deployment_execution_plan.md
+Current deployment result: blocked by App Service Total VMs quota 0; see docs/azure/deployment_result.md
+Quota unblock plan: docs/azure/quota_unblock_plan.md
+Alternate hosting options: docs/azure/alternate_hosting_options.md
 ```
 
 The GitHub Actions workflow is intentionally non-destructive. It installs dependencies, generates ignored local seed data, validates data, runs tests/lint, and builds the frontend. It does not log in to Azure or provision resources.
