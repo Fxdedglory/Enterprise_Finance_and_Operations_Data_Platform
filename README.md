@@ -425,6 +425,7 @@ docs/azure/app_service_deployment_package.md
 docs/azure/app_settings_reference.md
 docs/azure/azure_cli_no_provision_checklist.md
 docs/azure/final_azure_deployment_execution_plan.md
+docs/azure/deployment_result.md
 ```
 
 ## Repository Structure

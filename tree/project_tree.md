@@ -31,6 +31,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |   |   |-- app_service_deployment_package.md
 |   |   |-- app_settings_reference.md
 |   |   |-- azure_cli_no_provision_checklist.md
+|   |   |-- deployment_result.md
 |   |   |-- final_azure_deployment_execution_plan.md
 |   |   `-- azure_hosting_plan.md
 |   |-- contracts/

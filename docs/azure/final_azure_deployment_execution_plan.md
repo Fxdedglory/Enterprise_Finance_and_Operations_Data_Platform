@@ -533,6 +533,7 @@ Before any future execution, confirm:
 ```text
 [ ] Subscription ID is approved.
 [ ] Region is approved.
+[ ] App Service total VM quota is at least 1 for the chosen subscription and region.
 [ ] Resource names are approved and checked for duplicates.
 [ ] App Service tier is approved.
 [ ] PostgreSQL tier/storage/backup posture is approved.

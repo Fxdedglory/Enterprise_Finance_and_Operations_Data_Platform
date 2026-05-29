@@ -39,6 +39,7 @@ This pass does not create, update, or delete Azure resources. It only prepares c
 11. Completed: documented Azure CLI no-duplicate-resource checks without executing provisioning.
 12. Completed: added production readiness smoke tests and startup helper.
 13. Completed: added final Azure deployment execution checklist at `docs/azure/final_azure_deployment_execution_plan.md`.
+14. Current: first Azure execution attempt is blocked by App Service total VM quota 0; see `docs/azure/deployment_result.md`.
 
 ## Deployment Approval
 
