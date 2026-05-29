@@ -1,6 +1,6 @@
 # Azure Deployment Plan
 
-Status: Readiness complete - no provisioning performed
+Status: Deployment packaging complete - no provisioning performed
 
 ## Scope
 
@@ -9,15 +9,14 @@ Prepare the ERP simulator for a future Azure App Service deployment without prov
 ## Current Application
 
 - Backend: FastAPI app under `app/backend`.
-- Frontend: React/Vite admin UI under `app/frontend`.
+- Frontend: React/Vite admin UI under `app/frontend`; production build can be served by FastAPI from `app/frontend/dist`.
 - Current persistence: file-based CSV/JSON under `data/synthetic`, ignored by Git.
 - Generated exports: `data/synthetic/exports`, ignored by Git.
 
 ## Target Azure Shape
 
-- Azure App Service for the backend/API.
-- App Service or Static Web Apps for the built frontend.
-- Azure Database for PostgreSQL or Azure SQL for future persistence.
+- Single Azure App Service for backend/API and built frontend assets.
+- Azure Database for PostgreSQL for durable simulator source persistence.
 - Azure Storage Account for future export artifacts.
 - Application Insights for monitoring.
 
@@ -36,6 +35,9 @@ This pass does not create, update, or delete Azure resources. It only prepares c
 7. Completed: verified generated data and build artifacts remain ignored.
 8. Completed: documented continuous local generation as an operator-owned process, not an Azure scheduler.
 9. Completed: added optional PostgreSQL source persistence path without provisioning Azure resources.
+10. Completed: packaged a single-App-Service deployment path with static frontend serving.
+11. Completed: documented Azure CLI no-duplicate-resource checks without executing provisioning.
+12. Completed: added production readiness smoke tests and startup helper.
 
 ## Deployment Approval
 

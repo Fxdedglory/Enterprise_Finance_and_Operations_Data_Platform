@@ -12,6 +12,10 @@ def _split_csv(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
 
 
+def _bool_env(value: str) -> bool:
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Settings:
     simulator_env: str
@@ -22,6 +26,8 @@ class Settings:
     cors_origins: list[str]
     storage_backend: str
     database_url: str
+    serve_frontend: bool
+    frontend_dist: Path
     appinsights_connection_string: str
     azure_storage_connection_string: str
 
@@ -56,6 +62,8 @@ def get_settings() -> Settings:
         ),
         storage_backend=os.getenv("SIMULATOR_STORAGE_BACKEND", "csv").lower(),
         database_url=os.getenv("SIMULATOR_DATABASE_URL", ""),
+        serve_frontend=_bool_env(os.getenv("SIMULATOR_SERVE_FRONTEND", "true")),
+        frontend_dist=Path(os.getenv("SIMULATOR_FRONTEND_DIST", "app/frontend/dist")),
         appinsights_connection_string=os.getenv("APPINSIGHTS_CONNECTION_STRING", ""),
         azure_storage_connection_string=os.getenv("AZURE_STORAGE_CONNECTION_STRING", ""),
     )

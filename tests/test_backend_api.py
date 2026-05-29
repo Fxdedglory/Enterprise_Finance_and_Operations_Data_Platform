@@ -77,6 +77,8 @@ def test_config_endpoint_does_not_expose_secret_values() -> None:
     payload = response.json()
     assert "storage_backend" in payload
     assert "database_connectivity" in payload
+    assert "serve_frontend" in payload
+    assert "frontend_build_available" in payload
     assert "SIMULATOR_DATABASE_URL" not in payload
     assert "AZURE_STORAGE_CONNECTION_STRING" not in payload
 
@@ -154,3 +156,30 @@ def test_simulator_status_reports_database_mode_configuration_gap(
     payload = response.json()
     assert payload["storage_backend"] == "postgresql"
     assert payload["database_connectivity"]["status"] == "failed"
+
+
+def test_backend_serves_built_frontend_when_dist_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    frontend_dist = tmp_path / "dist"
+    assets_dir = frontend_dist / "assets"
+    assets_dir.mkdir(parents=True)
+    (frontend_dist / "index.html").write_text("<html><body>ERP Admin UI</body></html>", encoding="utf-8")
+    (assets_dir / "app.js").write_text("console.log('erp');", encoding="utf-8")
+    monkeypatch.setenv("SIMULATOR_FRONTEND_DIST", str(frontend_dist))
+    monkeypatch.setenv("SIMULATOR_SERVE_FRONTEND", "true")
+    get_settings.cache_clear()
+    client = TestClient(app)
+
+    root_response = client.get("/")
+    asset_response = client.get("/assets/app.js")
+    fallback_response = client.get("/manufacturing/orders")
+
+    get_settings.cache_clear()
+    assert root_response.status_code == 200
+    assert "ERP Admin UI" in root_response.text
+    assert asset_response.status_code == 200
+    assert "console.log" in asset_response.text
+    assert fallback_response.status_code == 200
+    assert "ERP Admin UI" in fallback_response.text

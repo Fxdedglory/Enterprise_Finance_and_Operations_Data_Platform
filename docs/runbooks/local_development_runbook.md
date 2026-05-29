@@ -92,6 +92,14 @@ Development server:
 uvicorn app.backend.main:app --reload
 ```
 
+Production-style local server:
+
+```powershell
+$env:SIMULATOR_SERVE_FRONTEND="true"
+$env:SIMULATOR_FRONTEND_DIST="app/frontend/dist"
+python scripts/start_app_service.py
+```
+
 Expected health check:
 
 ```powershell
@@ -161,6 +169,8 @@ SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+SIMULATOR_SERVE_FRONTEND=true
+SIMULATOR_FRONTEND_DIST=app/frontend/dist
 VITE_API_BASE_URL=http://127.0.0.1:8000
 APPINSIGHTS_CONNECTION_STRING=
 AZURE_STORAGE_CONNECTION_STRING=

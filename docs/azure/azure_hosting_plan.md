@@ -94,6 +94,13 @@ App Service for web app/API
 
 Split to Static Web Apps only if the frontend becomes substantial and needs separate deployment.
 
+Current implementation:
+
+```text
+FastAPI serves app/frontend/dist when SIMULATOR_SERVE_FRONTEND=true
+Use VITE_API_BASE_URL empty for same-origin production builds
+```
+
 ## Backend/API Hosting Choice
 
 Use Azure App Service for the Python API.
@@ -120,6 +127,8 @@ SIMULATOR_DEFAULT_SEED
 SIMULATOR_STORAGE_BACKEND
 SIMULATOR_DATABASE_URL
 SIMULATOR_CORS_ORIGINS
+SIMULATOR_SERVE_FRONTEND
+SIMULATOR_FRONTEND_DIST
 AZURE_STORAGE_CONNECTION_STRING
 APPINSIGHTS_CONNECTION_STRING
 ```
@@ -181,7 +190,9 @@ Use lifecycle policies for old export batches if needed.
 [ ] Confirm local tests pass
 [ ] Confirm no secrets are staged
 [ ] Confirm `VITE_API_BASE_URL` points at the intended API host for frontend builds
+[ ] Confirm `VITE_API_BASE_URL` is empty for single-App-Service same-origin builds
 [ ] Confirm `SIMULATOR_CORS_ORIGINS` contains exact frontend hostnames
+[ ] Confirm `SIMULATOR_SERVE_FRONTEND=true` for single-App-Service hosting
 [ ] Confirm database migration path exists
 [ ] Confirm PostgreSQL DDL initialization script has run once
 [ ] Confirm seed data load script targets the intended simulator database

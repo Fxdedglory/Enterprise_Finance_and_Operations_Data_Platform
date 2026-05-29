@@ -186,6 +186,8 @@ SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 SIMULATOR_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+SIMULATOR_SERVE_FRONTEND=true
+SIMULATOR_FRONTEND_DIST=app/frontend/dist
 VITE_API_BASE_URL=http://127.0.0.1:8000
 APPINSIGHTS_CONNECTION_STRING=
 AZURE_STORAGE_CONNECTION_STRING=
@@ -253,6 +255,12 @@ Run backend/API:
 
 ```powershell
 uvicorn app.backend.main:app --reload
+```
+
+Run backend in production-style App Service mode:
+
+```powershell
+python scripts/start_app_service.py
 ```
 
 Useful local API checks:
@@ -351,6 +359,9 @@ docs/runbooks/local_development_runbook.md
 docs/runbooks/downstream_handoff_to_data_platform.md
 docs/azure/azure_hosting_plan.md
 docs/azure/app_service_deployment_notes.md
+docs/azure/app_service_deployment_package.md
+docs/azure/app_settings_reference.md
+docs/azure/azure_cli_no_provision_checklist.md
 ```
 
 ## Repository Structure
@@ -378,6 +389,7 @@ scripts/
   generate_incremental_events.py
   generation_service.py
   run_continuous_generation.py
+  start_app_service.py
   init_source_database.py
   load_seed_data_to_database.py
   export_database_batches.py
@@ -410,11 +422,12 @@ No Docker and no Kubernetes.
 Azure deployment preparation:
 
 ```text
-Backend startup: python -m uvicorn app.backend.main:app --host 0.0.0.0 --port ${PORT:-8000}
-Frontend build: npm ci && npm run build from app/frontend
+Backend startup: python scripts/start_app_service.py
+Frontend build: VITE_API_BASE_URL= npm ci && npm run build from app/frontend
 CORS: set SIMULATOR_CORS_ORIGINS to exact hosted frontend origins
-API base: set VITE_API_BASE_URL to the backend App Service URL for split hosting
-Persistence: use csv locally; PostgreSQL/Azure SQL is planned, not implemented
+API base: leave VITE_API_BASE_URL empty for same-origin App Service hosting; set it to the backend URL for split hosting
+Frontend serving: SIMULATOR_SERVE_FRONTEND=true and SIMULATOR_FRONTEND_DIST=app/frontend/dist
+Persistence: use csv locally; use postgresql with SIMULATOR_DATABASE_URL for Azure Database for PostgreSQL
 Exports: local filesystem now; Azure Storage is planned, not implemented
 ```
 
@@ -427,7 +440,6 @@ File-backed CSV/JSON data is local-demo persistence, not durable hosted persiste
 Database-backed PostgreSQL/Azure SQL storage is scaffolded but not implemented.
 Azure Storage export writing is planned but not implemented.
 Application Insights settings are documented but SDK instrumentation is not wired yet.
-The backend does not yet serve the frontend dist directory directly.
 Continuous generation is local-process based; hosted scheduling is intentionally not implemented yet.
 PostgreSQL source persistence is implemented as an optional path; local smoke tests do not require a running database.
 ```

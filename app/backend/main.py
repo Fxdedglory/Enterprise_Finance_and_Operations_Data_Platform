@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.backend.config import Settings, get_settings
@@ -86,6 +88,22 @@ def _source_counts(source: str) -> dict[str, int]:
         return source_store().row_counts(source)
     except Exception:
         return {}
+
+
+def _safe_frontend_file(root: Path, relative_path: str) -> Path:
+    resolved_root = root.resolve()
+    candidate = (resolved_root / relative_path).resolve()
+    if not candidate.is_relative_to(resolved_root):
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    return candidate
+
+
+def _frontend_index_path() -> Path | None:
+    current_settings = settings()
+    if not current_settings.serve_frontend:
+        return None
+    index_path = current_settings.frontend_dist / "index.html"
+    return index_path if index_path.exists() else None
 
 
 def _read_source_table(source: str, table: str) -> list[dict[str, str]]:
@@ -231,6 +249,9 @@ def simulator_config() -> dict[str, Any]:
         "storage_backend": current_settings.storage_backend,
         "database_configured": current_settings.is_database_configured,
         "database_connectivity": _storage_health(),
+        "serve_frontend": current_settings.serve_frontend,
+        "frontend_dist": str(current_settings.frontend_dist),
+        "frontend_build_available": (current_settings.frontend_dist / "index.html").exists(),
         "azure_storage_configured": current_settings.is_azure_storage_configured,
         "appinsights_configured": current_settings.is_appinsights_configured,
         "cors_origin_count": len(current_settings.cors_origins),
@@ -468,3 +489,37 @@ def sample_entity(
         raise HTTPException(status_code=404, detail=f"Unknown source: {source}")
     rows = _csv_rows(source_key, entity, limit)
     return {"source": source_key, "entity": safe_entity_name(entity), "row_count": len(rows), "rows": rows}
+
+
+@app.get("/assets/{asset_path:path}", include_in_schema=False)
+def frontend_asset(asset_path: str) -> FileResponse:
+    current_settings = settings()
+    if not current_settings.serve_frontend:
+        raise HTTPException(status_code=404, detail="Frontend serving is disabled")
+    assets_root = current_settings.frontend_dist / "assets"
+    file_path = _safe_frontend_file(assets_root, asset_path)
+    if not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    return FileResponse(file_path)
+
+
+@app.get("/", include_in_schema=False, response_model=None)
+def frontend_root() -> Any:
+    index_path = _frontend_index_path()
+    if index_path:
+        return FileResponse(index_path)
+    return {
+        "service": APP_TITLE,
+        "status": "frontend_build_not_found",
+        "api_health": "/api/health",
+    }
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def frontend_spa_fallback(full_path: str) -> FileResponse:
+    if full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API route not found")
+    index_path = _frontend_index_path()
+    if not index_path:
+        raise HTTPException(status_code=404, detail="Frontend build not found")
+    return FileResponse(index_path)

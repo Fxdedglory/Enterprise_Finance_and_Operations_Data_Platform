@@ -26,6 +26,11 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |-- docs/
 |   |-- architecture/
 |   |-- azure/
+|   |   |-- app_service_deployment_notes.md
+|   |   |-- app_service_deployment_package.md
+|   |   |-- app_settings_reference.md
+|   |   |-- azure_cli_no_provision_checklist.md
+|   |   `-- azure_hosting_plan.md
 |   |-- contracts/
 |   |-- mappings/
 |   `-- runbooks/
@@ -41,6 +46,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |   |-- init_source_database.py
 |   |-- load_seed_data_to_database.py
 |   |-- run_continuous_generation.py
+|   |-- start_app_service.py
 |   |-- simulator_common.py
 |   `-- validate_erp_data.py
 |-- sql/
@@ -51,6 +57,7 @@ Enterprise_Finance_and_Operations_Data_Platform/
 |       `-- sap_hana_like_source_ddl.sql
 |-- tests/
 |   |-- test_backend_api.py
+|   |-- test_azure_packaging.py
 |   |-- test_generation_service.py
 |   |-- test_seed_generation.py
 |   |-- test_storage_abstraction.py

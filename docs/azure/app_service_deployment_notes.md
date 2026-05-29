@@ -8,7 +8,7 @@ Start simple:
 
 ```text
 Backend/API: Azure App Service, Python 3.12
-Frontend: built Vite assets served separately or by a future backend static route
+Frontend: built Vite assets served by the FastAPI backend from `app/frontend/dist`
 Persistence: CSV for local demos, Azure Database for PostgreSQL for durable source state
 Exports: local CSV for demos, Azure Storage planned
 Monitoring: Application Insights planned
@@ -21,8 +21,10 @@ Do not use Docker, Kubernetes, AKS, Helm, or container deployment configs.
 For Azure App Service Python runtime:
 
 ```bash
-python -m uvicorn app.backend.main:app --host 0.0.0.0 --port ${PORT:-8000}
+python scripts/start_app_service.py
 ```
+
+The helper uses the App Service `PORT` environment variable and starts Uvicorn with proxy headers enabled.
 
 If using a production process manager later:
 
@@ -63,6 +65,8 @@ SIMULATOR_CONTINUOUS_INTERVAL_SECONDS=60
 SIMULATOR_STORAGE_BACKEND=postgresql
 SIMULATOR_DATABASE_URL=<Azure Database for PostgreSQL connection string, set in App Settings>
 SIMULATOR_CORS_ORIGINS=https://<frontend-hostname>
+SIMULATOR_SERVE_FRONTEND=true
+SIMULATOR_FRONTEND_DIST=app/frontend/dist
 APPINSIGHTS_CONNECTION_STRING=<set in Azure, do not commit>
 AZURE_STORAGE_CONNECTION_STRING=<optional, set in Azure, do not commit>
 ```
@@ -74,11 +78,13 @@ SIMULATOR_STORAGE_BACKEND=csv
 SIMULATOR_DATABASE_URL=
 ```
 
-Frontend build setting:
+Frontend build setting for split hosting:
 
 ```text
 VITE_API_BASE_URL=https://<api-app-service-name>.azurewebsites.net
 ```
+
+For the recommended single-App-Service pattern, build with `VITE_API_BASE_URL` empty.
 
 ## CORS Notes
 
@@ -90,6 +96,24 @@ http://127.0.0.1:5173
 ```
 
 For Azure, set `SIMULATOR_CORS_ORIGINS` to exact frontend hostnames. Avoid wildcard origins once hosted.
+
+## Frontend Serving
+
+The FastAPI app serves the built frontend when these settings are enabled:
+
+```text
+SIMULATOR_SERVE_FRONTEND=true
+SIMULATOR_FRONTEND_DIST=app/frontend/dist
+```
+
+Build before deployment packaging:
+
+```powershell
+Set-Location app/frontend
+$env:VITE_API_BASE_URL=""
+npm ci
+npm run build
+```
 
 ## Health Checks
 
@@ -148,7 +172,6 @@ It does not log in to Azure, provision resources, or deploy.
 - PostgreSQL source persistence is implemented as an optional path.
 - Azure Storage export writing is planned but not implemented.
 - Application Insights variables are documented but SDK instrumentation is not yet wired.
-- Frontend static serving from the backend is not yet implemented.
 - Continuous generation is a local operator process today. Hosted scheduling should wait for durable database/storage persistence.
 
 ## Resource Reuse Checklist

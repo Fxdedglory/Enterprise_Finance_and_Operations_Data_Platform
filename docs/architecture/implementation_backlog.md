@@ -240,6 +240,30 @@ No Azure resources are provisioned
 No generated bulk data is committed
 ```
 
+## Iteration 11: Azure Deployment Packaging
+
+Commit name: `package azure app service deployment`
+
+Tasks:
+
+```text
+[x] Add App Service startup helper
+[x] Serve built frontend assets from FastAPI for single-App-Service hosting
+[x] Add same-origin frontend/API production build guidance
+[x] Add Azure app settings reference
+[x] Add no-provision Azure CLI checklist
+[x] Document PostgreSQL production data flow
+[x] Add production packaging smoke tests
+```
+
+Done:
+
+```text
+App deploy path is documented without provisioning Azure resources
+No Docker, uv, Kubernetes, or downstream platform assets are introduced
+CSV default tests still pass
+```
+
 ## Ongoing GitHub Workflow
 
 Before each push:
