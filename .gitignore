@@ -22,6 +22,9 @@ data/generated/**
 !data/generated/.gitkeep
 data/backups/**
 !data/backups/.gitkeep
+datalake/
+data/datalake/
+data/lake/
 app/frontend/node_modules/
 app/frontend/dist/
 app/frontend/.vite/
