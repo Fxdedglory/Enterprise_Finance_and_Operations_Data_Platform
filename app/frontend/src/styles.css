@@ -80,6 +80,40 @@ nav {
   gap: 4px;
 }
 
+.portfolio-nav {
+  display: grid;
+  gap: 4px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.portfolio-label {
+  color: #9fb0b6;
+  font-size: 11px;
+  font-weight: 760;
+  padding: 0 10px 4px;
+  text-transform: uppercase;
+}
+
+.portfolio-link {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  color: #dce5e8;
+  font-size: 13px;
+  font-weight: 680;
+  padding: 0 10px;
+  text-decoration: none;
+}
+
+.portfolio-link:hover,
+.portfolio-link:focus,
+.portfolio-link.active {
+  background: #263235;
+  color: #ffffff;
+}
+
 .nav-item {
   width: 100%;
   min-height: 38px;

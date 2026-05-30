@@ -19,16 +19,54 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
+function detectAppBasePath() {
+  if (typeof window === "undefined") return "";
+  return window.location.pathname === "/ERP" || window.location.pathname.startsWith("/ERP/")
+    ? "/ERP"
+    : "";
+}
+
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
+const API_BASE = configuredApiBase === undefined ? detectAppBasePath() : configuredApiBase.replace(/\/$/, "");
+
+const sectionRoutes = {
+  "Simulator Dashboard": "/dashboard",
+  Customers: "/customers",
+  Vendors: "/vendors",
+  Items: "/items",
+  Inventory: "/inventory",
+  "Production Orders": "/production-orders",
+  Finance: "/finance",
+  Procurement: "/procurement",
+  Quality: "/quality",
+  Exports: "/exports",
+  "Simulator Health": "/health",
+};
+
+const routeToSection = Object.entries(sectionRoutes).reduce((acc, [section, route]) => {
+  acc[route] = section;
+  return acc;
+}, {});
+
+const portfolioLinks = [
+  { label: "Home", href: "https://teemails.com" },
+  { label: "ERP", href: "/ERP" },
+  { label: "HR", href: "/HR" },
+  { label: "Clinical", href: "/Clinical" },
+  { label: "Monitor", href: "/Monitor" },
+  { label: "Analytics", href: "/analytics" },
+];
 
 const navItems = [
   ["Simulator Dashboard", Gauge],
-  ["Finance", CircleDollarSign],
-  ["Inventory", Boxes],
-  ["Manufacturing", Factory],
-  ["Quality", ClipboardCheck],
-  ["Vendors", PackageSearch],
   ["Customers", UsersRound],
+  ["Vendors", PackageSearch],
+  ["Items", Boxes],
+  ["Inventory", Boxes],
+  ["Production Orders", Factory],
+  ["Finance", CircleDollarSign],
+  ["Procurement", PackageSearch],
+  ["Quality", ClipboardCheck],
   ["Exports", FileOutput],
   ["Simulator Health", HeartPulse],
 ];
@@ -64,29 +102,37 @@ const emptyGeneratorStatus = {
 };
 
 const sampleConfig = {
-  Finance: [
-    ["Invoices", "netsuite", "invoices", ["invoice_id", "customer_id", "invoice_status", "subtotal_amount", "total_amount"]],
-    ["GL Lines", "netsuite", "transaction_lines", ["transaction_id", "account_id", "debit_amount", "credit_amount", "memo"]],
-  ],
-  Inventory: [
-    ["Inventory Movements", "sap", "inventory_movements", ["inventory_movement_id", "movement_type", "plant_id", "material_id", "quantity", "valuation_amount"]],
-    ["Batches", "sap", "batches_lots", ["batch_id", "material_id", "plant_id", "batch_status", "release_status"]],
-  ],
-  Manufacturing: [
-    ["Production Orders", "sap", "production_orders", ["production_order_id", "plant_id", "material_id", "order_status", "planned_quantity", "actual_good_quantity"]],
-    ["Site Status", "sap", "site_operations_status", ["plant_id", "production_capacity_percent", "open_production_orders", "open_quality_events", "status_summary"]],
-  ],
-  Quality: [
-    ["Nonconformance Events", "sap", "nonconformance_events", ["event_number", "plant_id", "event_type", "severity", "event_status", "estimated_quality_cost"]],
-    ["Inspection Lots", "sap", "inspection_lots", ["inspection_lot_id", "material_id", "batch_id", "inspection_status", "usage_decision"]],
+  Customers: [
+    ["Customers", "netsuite", "customers", ["customer_id", "customer_name", "customer_type", "market_segment", "credit_limit"]],
+    ["Sales Orders", "netsuite", "sales_orders", ["sales_order_id", "customer_id", "sales_order_status", "backorder_flag", "total_amount"]],
   ],
   Vendors: [
     ["Vendors", "netsuite", "vendors", ["vendor_id", "vendor_name", "vendor_category", "risk_tier", "qualified_supplier_status"]],
     ["Purchase Orders", "netsuite", "purchase_orders", ["purchase_order_id", "vendor_id", "po_status", "total_amount", "receipt_plant_id"]],
   ],
-  Customers: [
-    ["Customers", "netsuite", "customers", ["customer_id", "customer_name", "customer_type", "market_segment", "credit_limit"]],
-    ["Sales Orders", "netsuite", "sales_orders", ["sales_order_id", "customer_id", "sales_order_status", "backorder_flag", "total_amount"]],
+  Items: [
+    ["Material Master", "sap", "material_master", ["material_id", "material_number", "material_description", "material_type", "product_family"]],
+    ["Material Costs", "sap", "material_cost_records", ["material_cost_record_id", "material_id", "plant_id", "standard_cost", "actual_cost"]],
+  ],
+  Inventory: [
+    ["Inventory Movements", "sap", "inventory_movements", ["inventory_movement_id", "movement_type", "plant_id", "material_id", "quantity", "valuation_amount"]],
+    ["Batches", "sap", "batches_lots", ["batch_id", "material_id", "plant_id", "batch_status", "release_status"]],
+  ],
+  "Production Orders": [
+    ["Production Orders", "sap", "production_orders", ["production_order_id", "plant_id", "material_id", "order_status", "planned_quantity", "actual_good_quantity"]],
+    ["Site Status", "sap", "site_operations_status", ["plant_id", "production_capacity_percent", "open_production_orders", "open_quality_events", "status_summary"]],
+  ],
+  Finance: [
+    ["Invoices", "netsuite", "invoices", ["invoice_id", "customer_id", "invoice_status", "subtotal_amount", "total_amount"]],
+    ["GL Lines", "netsuite", "transaction_lines", ["transaction_id", "account_id", "debit_amount", "credit_amount", "memo"]],
+  ],
+  Procurement: [
+    ["Purchase Orders", "netsuite", "purchase_orders", ["purchase_order_id", "vendor_id", "po_status", "total_amount", "receipt_plant_id"]],
+    ["Vendor Bills", "netsuite", "vendor_bills", ["vendor_bill_id", "vendor_id", "purchase_order_id", "bill_status", "amount_remaining"]],
+  ],
+  Quality: [
+    ["Nonconformance Events", "sap", "nonconformance_events", ["event_number", "plant_id", "event_type", "severity", "event_status", "estimated_quality_cost"]],
+    ["Inspection Lots", "sap", "inspection_lots", ["inspection_lot_id", "material_id", "batch_id", "inspection_status", "usage_decision"]],
   ],
 };
 
@@ -132,8 +178,49 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function appBasePath() {
+  if (typeof window === "undefined") return "";
+  return window.location.pathname === "/ERP" || window.location.pathname.startsWith("/ERP/")
+    ? "/ERP"
+    : "";
+}
+
+function routePathFromLocation() {
+  if (typeof window === "undefined") return "/dashboard";
+  const basePath = appBasePath();
+  const { pathname } = window.location;
+  if (basePath && (pathname === basePath || pathname.startsWith(`${basePath}/`))) {
+    return pathname.slice(basePath.length) || "/";
+  }
+  return pathname || "/";
+}
+
+function sectionFromLocation() {
+  const routePath = routePathFromLocation();
+  if (routePath === "/") return "Simulator Dashboard";
+  return routeToSection[routePath] ?? "Simulator Dashboard";
+}
+
+function urlForSection(section) {
+  return `${appBasePath()}${sectionRoutes[section] ?? sectionRoutes["Simulator Dashboard"]}`;
+}
+
+function domainSummaryKey(section) {
+  const keys = {
+    Customers: "customers",
+    Vendors: "vendors",
+    Items: "inventory",
+    Inventory: "inventory",
+    "Production Orders": "manufacturing",
+    Finance: "finance",
+    Procurement: "vendors",
+    Quality: "quality",
+  };
+  return keys[section] ?? section.toLowerCase();
+}
+
 function App() {
-  const [active, setActive] = useState("Simulator Dashboard");
+  const [active, setActive] = useState(() => sectionFromLocation());
   const [summary, setSummary] = useState(emptySummary);
   const [runs, setRuns] = useState([]);
   const [freshness, setFreshness] = useState([]);
@@ -147,6 +234,18 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const syncRoute = () => setActive(sectionFromLocation());
+    window.addEventListener("popstate", syncRoute);
+    return () => window.removeEventListener("popstate", syncRoute);
+  }, []);
+
+  useEffect(() => {
+    if (routePathFromLocation() === "/") {
+      window.history.replaceState({}, "", urlForSection("Simulator Dashboard"));
+    }
+  }, []);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -259,6 +358,14 @@ function App() {
     requiresConfirmation: true,
   };
 
+  function navigateToSection(section) {
+    const targetUrl = urlForSection(section);
+    if (window.location.pathname !== targetUrl) {
+      window.history.pushState({}, "", targetUrl);
+    }
+    setActive(section);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="Simulator sections">
@@ -269,12 +376,24 @@ function App() {
             <span>NetSuite + SAP HANA</span>
           </div>
         </div>
+        <div className="portfolio-nav" aria-label="Portfolio navigation">
+          <span className="portfolio-label">Portfolio</span>
+          {portfolioLinks.map((link) => (
+            <a
+              className={link.label === "ERP" ? "portfolio-link active" : "portfolio-link"}
+              href={link.href}
+              key={link.label}
+            >
+              {link.label}
+            </a>
+          ))}
+        </div>
         <nav>
           {navItems.map(([label, Icon]) => (
             <button
               className={active === label ? "nav-item active" : "nav-item"}
               key={label}
-              onClick={() => setActive(label)}
+              onClick={() => navigateToSection(label)}
               title={label}
               type="button"
             >
@@ -384,7 +503,7 @@ function App() {
             active={active}
             config={sampleConfig[active]}
             samples={samples}
-            summary={summary.domains?.[active.toLowerCase()] ?? {}}
+            summary={summary.domains?.[domainSummaryKey(active)] ?? {}}
           />
         )}
 
