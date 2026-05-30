@@ -55,9 +55,51 @@ The command writes:
 
 The exporter does not delete or mutate source CSV files.
 
+## ADLS Gen2 Upload
+
+Azure App Service uses managed identity for uploads. Storage account keys are intentionally unsupported by the upload script.
+
+Required app settings:
+
+```text
+DATA_LAKE_ACCOUNT_NAME=stteemailslakewcus
+DATA_LAKE_CONTAINER=datalake
+DATA_LAKE_AUTH_MODE=managed_identity
+DATA_LAKE_BASE_PATH=bronze
+```
+
+Dry-run locally:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\upload_parquet_lake_to_adls.py `
+  --lake-root $lakeRoot `
+  --source-system erp `
+  --batch-id erp_demo_parquet `
+  --account-name stteemailslakewcus `
+  --dry-run
+```
+
+Upload from Azure App Service after a local lake batch exists on the app filesystem:
+
+```powershell
+python scripts/upload_parquet_lake_to_adls.py \
+  --lake-root /home/site/wwwroot/data/datalake \
+  --source-system erp \
+  --batch-id <batch_id>
+```
+
+The script uploads the existing lake layout unchanged:
+
+- `bronze/...`
+- `manifests/...`
+- `_schemas/...`
+
+`--delete-local-after-upload` is available but defaults to false.
+
 ## Troubleshooting
 
 - `pyarrow is required`: install dependencies from `requirements.txt`.
 - `No manifest files found`: confirm `--lake-root`, `--source-system`, and `--batch-id`.
 - `Export batch not found`: use `--input-mode source` or provide a real batch path.
 - Row count mismatch: delete the local smoke-test lake output and rerun the export.
+- Upload permission failure: confirm the App Service managed identity has `Storage Blob Data Contributor` on the `datalake` container scope.
