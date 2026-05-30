@@ -7,10 +7,14 @@ import os
 import sys
 from pathlib import Path
 
-import uvicorn
-
 if __package__ in {None, ""}:
-    sys.path.append(str(Path(__file__).resolve().parents[1]))
+    project_root = Path(__file__).resolve().parents[1]
+    sys.path.append(str(project_root))
+    packaged_site_packages = project_root / "python_packages" / "lib" / "site-packages"
+    if packaged_site_packages.exists():
+        sys.path.insert(0, str(packaged_site_packages))
+
+import uvicorn
 
 
 def main() -> None:
