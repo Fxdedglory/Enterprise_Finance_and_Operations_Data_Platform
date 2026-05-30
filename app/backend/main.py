@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from datetime import date
 from pathlib import Path
@@ -10,9 +11,10 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
@@ -69,6 +71,10 @@ class IncrementalRequest(BaseModel):
 class ExportRequest(BaseModel):
     batch_id: str | None = None
     confirm: bool = False
+
+
+class AdlsSmokeUploadRequest(BaseModel):
+    confirm: str = Field(default="")
 
 
 def settings() -> Settings:
@@ -789,6 +795,36 @@ def data_quality_issues() -> list[dict[str, str]]:
 @app.get("/api/validation/results")
 def validation_results() -> dict[str, Any]:
     return _validation_payload()
+
+
+@app.post("/api/operations/adls-smoke-upload", response_model=None)
+def adls_smoke_upload(payload: AdlsSmokeUploadRequest) -> Any:
+    if payload.confirm != CONFIRMATION_PHRASE:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "status": "confirmation_required",
+                "message": f'Send {{"confirm":"{CONFIRMATION_PHRASE}"}} to upload the tiny ADLS smoke batch.',
+            },
+        )
+    try:
+        return run_adls_smoke_upload(source_system="erp")
+    except Exception as exc:
+        return JSONResponse(
+            status_code=500,
+            content={
+                "source_system": "erp",
+                "status": "failed",
+                "file_count": 0,
+                "row_count": 0,
+                "uploaded_paths": [],
+                "batch_id": None,
+                "auth_mode": os.getenv("DATA_LAKE_AUTH_MODE", "managed_identity"),
+                "account_name": os.getenv("DATA_LAKE_ACCOUNT_NAME", ""),
+                "container": os.getenv("DATA_LAKE_CONTAINER", "datalake"),
+                "error": str(exc),
+            },
+        )
 
 
 @app.get("/api/samples/{source}/{entity}")
