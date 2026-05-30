@@ -7,6 +7,8 @@ __pycache__/
 .mypy_cache/
 logs/**
 !logs/.gitkeep
+backups/**
+!backups/.gitkeep
 build/
 data/synthetic/**
 !data/synthetic/
@@ -14,8 +16,17 @@ data/synthetic/**
 !data/synthetic/sap_hana/
 !data/synthetic/exports/
 !data/synthetic/**/.gitkeep
+data/exports/**
+!data/exports/.gitkeep
+data/generated/**
+!data/generated/.gitkeep
+data/backups/**
+!data/backups/.gitkeep
 app/frontend/node_modules/
 app/frontend/dist/
 app/frontend/.vite/
 *.parquet
+*.sqlite
+*.sqlite3
+*.db
 *.local
