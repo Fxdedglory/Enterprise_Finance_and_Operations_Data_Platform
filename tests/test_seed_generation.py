@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from scripts.generate_incremental_events import generate_incremental_events
 from scripts.generate_seed_data import generate_seed_data
 from scripts.simulator_common import METADATA_FIELDS, SITES, read_csv
 
@@ -19,6 +20,8 @@ def test_seed_generation_creates_netsuite_and_sap_tables(tmp_path: Path) -> None
 
     assert set(METADATA_FIELDS).issubset(invoice_rows[0])
     assert set(METADATA_FIELDS).issubset(movement_rows[0])
+    assert invoice_rows[0]["source_created_at"].startswith("2026-")
+    assert invoice_rows[0]["extraction_batch_id"]
 
 
 def test_seed_generation_uses_conformed_site_ids(tmp_path: Path) -> None:
@@ -51,3 +54,23 @@ def test_seed_generation_is_deterministic_for_business_keys(tmp_path: Path) -> N
     assert [row["sales_order_id"] for row in first_orders] == [
         row["sales_order_id"] for row in second_orders
     ]
+
+
+def test_profile_generation_and_incremental_watermark(tmp_path: Path) -> None:
+    generate_seed_data(
+        tmp_path,
+        seed=42,
+        profile="demo",
+        start_date="2026-01-01",
+        end_date="2026-05-29",
+    )
+
+    invoices = read_csv(tmp_path / "netsuite" / "invoices.csv")
+    assert {row["source_record_id"] for row in invoices}
+    assert max(row["source_updated_at"][:10] for row in invoices) <= "2026-05-29"
+
+    batch_root = generate_incremental_events(tmp_path, seed=43, scale=2)
+    manifest = batch_root / "manifest.json"
+    assert manifest.exists()
+    incremental_invoices = read_csv(batch_root / "netsuite" / "invoices.csv")
+    assert len(incremental_invoices) == 2

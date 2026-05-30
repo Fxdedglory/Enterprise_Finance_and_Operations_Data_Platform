@@ -7,6 +7,7 @@ import hashlib
 import os
 import random
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 if __package__ in {None, ""}:
@@ -14,6 +15,7 @@ if __package__ in {None, ""}:
 
 from scripts.simulator_common import (  # noqa: E402
     METADATA_FIELDS,
+    read_csv,
     row_count,
     utc_now,
     with_metadata,
@@ -49,37 +51,58 @@ def _manifest_entry(
     }
 
 
+def _read_optional_csv(path: Path) -> list[dict[str, str]]:
+    return read_csv(path) if path.exists() else []
+
+
 def generate_incremental_events(
     output_root: Path,
-    business_date: str,
+    business_date: str | None = None,
     seed: int = 42,
     export_root: Path | None = None,
     batch_suffix: str | None = None,
+    scale: int = 1,
 ) -> Path:
     rng = random.Random(seed + 2400)
+    business_date = business_date or next_incremental_business_date(output_root)
+    scale = max(1, min(scale, 250))
     suffix = f"-{batch_suffix.replace(':', '').replace(' ', '_')}" if batch_suffix else ""
     batch_id = f"incremental-{business_date.replace('-', '')}{suffix}"
     batch_root = (export_root or output_root / "exports") / batch_id
     extracted_at = utc_now()
+    customers = _read_optional_csv(output_root / "netsuite" / "customers.csv")
+    sales_orders = _read_optional_csv(output_root / "netsuite" / "sales_orders.csv")
+    plants = _read_optional_csv(output_root / "sap_hana" / "plants.csv")
+    storage_locations = _read_optional_csv(output_root / "sap_hana" / "storage_locations.csv")
+    materials = _read_optional_csv(output_root / "sap_hana" / "material_master.csv")
+    batches = _read_optional_csv(output_root / "sap_hana" / "batches_lots.csv")
 
-    invoice_update = {
-        "invoice_id": f"INV-LATE-{rng.randint(1000, 9999)}",
-        "transaction_id": f"NS-TXN-LATE-{rng.randint(1000, 9999)}",
-        "sales_order_id": "SO-100000",
-        "customer_id": "CUST-1001",
-        "invoice_number": "INV-LATE-ADJ",
-        "invoice_date": business_date,
-        "due_date": business_date,
-        "invoice_status": "Open",
-        "currency": "USD",
-        "subtotal_amount": "12500.00",
-        "tax_amount": "375.00",
-        "total_amount": "12875.00",
-        "amount_remaining": "12875.00",
-        "late_arriving_flag": "true",
-    }
+    invoice_updates = []
+    for idx in range(scale):
+        customer = rng.choice(customers) if customers else {"customer_id": "CUST-1001"}
+        sales_order = rng.choice(sales_orders) if sales_orders else {"sales_order_id": "SO-100000"}
+        subtotal = round(rng.uniform(7500, 32500), 2)
+        tax = round(subtotal * 0.03, 2)
+        invoice_updates.append(
+            {
+                "invoice_id": f"INV-LATE-{business_date.replace('-', '')}-{idx + 1:04d}",
+                "transaction_id": f"NS-TXN-LATE-{business_date.replace('-', '')}-{idx + 1:04d}",
+                "sales_order_id": sales_order["sales_order_id"],
+                "customer_id": customer["customer_id"],
+                "invoice_number": f"INV-LATE-ADJ-{idx + 1:04d}",
+                "invoice_date": business_date,
+                "due_date": business_date,
+                "invoice_status": "Open",
+                "currency": customer.get("currency", "USD") or "USD",
+                "subtotal_amount": f"{subtotal:.2f}",
+                "tax_amount": f"{tax:.2f}",
+                "total_amount": f"{subtotal + tax:.2f}",
+                "amount_remaining": f"{subtotal + tax:.2f}",
+                "late_arriving_flag": "true",
+            }
+        )
     invoices = with_metadata(
-        [invoice_update],
+        invoice_updates,
         source_system="NETSUITE_ERP",
         source_table="invoices",
         primary_key_field="invoice_id",
@@ -89,26 +112,37 @@ def generate_incremental_events(
     invoices_path = batch_root / "netsuite" / "invoices.csv"
     write_csv(invoices_path, invoices)
 
-    movement = {
-        "inventory_movement_id": f"IM-LATE-{rng.randint(1000, 9999)}",
-        "movement_document_number": "MV-LATE-ADJ",
-        "movement_line_number": "1",
-        "movement_type": "343",
-        "movement_date": business_date,
-        "plant_id": "PLT-001",
-        "storage_location_id": "PLT-001-BLK",
-        "material_id": "MAT-ALLO-001",
-        "batch_id": "BATCH-000001",
-        "quantity": "3",
-        "uom_code": "EA",
-        "debit_credit_indicator": "Credit",
-        "valuation_amount": "2150.00",
-        "currency": "USD",
-        "reference_document_type": "Quality Hold",
-        "reference_document_id": "NC-INCREMENTAL",
-    }
+    movement_updates = []
+    for idx in range(scale):
+        plant = rng.choice(plants) if plants else {"plant_id": "PLT-001"}
+        plant_locations = [row for row in storage_locations if row.get("plant_id") == plant["plant_id"]]
+        storage = rng.choice(plant_locations or storage_locations) if storage_locations else {"storage_location_id": "PLT-001-BLK"}
+        material = rng.choice(materials) if materials else {"material_id": "MAT-ALLO-001"}
+        batch_candidates = [row for row in batches if row.get("material_id") == material["material_id"]]
+        batch = rng.choice(batch_candidates or batches) if batches else {"batch_id": "BATCH-000001"}
+        qty = rng.randint(1, 8)
+        movement_updates.append(
+            {
+                "inventory_movement_id": f"IM-LATE-{business_date.replace('-', '')}-{idx + 1:04d}",
+                "movement_document_number": f"MV-LATE-ADJ-{idx + 1:04d}",
+                "movement_line_number": "1",
+                "movement_type": "343",
+                "movement_date": business_date,
+                "plant_id": plant["plant_id"],
+                "storage_location_id": storage["storage_location_id"],
+                "material_id": material["material_id"],
+                "batch_id": batch["batch_id"],
+                "quantity": str(qty),
+                "uom_code": "EA",
+                "debit_credit_indicator": "Credit",
+                "valuation_amount": f"{qty * rng.uniform(650, 1450):.2f}",
+                "currency": plant.get("currency", "USD") or "USD",
+                "reference_document_type": "Quality Hold",
+                "reference_document_id": f"NC-INCREMENTAL-{idx + 1:04d}",
+            }
+        )
     movements = with_metadata(
-        [movement],
+        movement_updates,
         source_system="SAP_HANA_OPERATIONS",
         source_table="inventory_movements",
         primary_key_field="inventory_movement_id",
@@ -161,7 +195,7 @@ def generate_incremental_events(
             "data_quality_issue_id": f"DQ-{business_date.replace('-', '')}-001",
             "source_system": "SAP_HANA_OPERATIONS",
             "source_table": "inventory_movements",
-            "source_primary_key": movement["inventory_movement_id"],
+            "source_primary_key": movement_updates[0]["inventory_movement_id"],
             "issue_type": "quality_hold_inventory_move",
             "severity": "medium",
             "detected_at": extracted_at,
@@ -238,6 +272,8 @@ def generate_incremental_events(
             "source_system_count": "2",
             "row_count": str(len(invoices) + len(movements)),
             "metadata_fields": ",".join(METADATA_FIELDS),
+            "incremental_scale": str(scale),
+            "watermark_source": "latest source_updated_at/generated_at plus one day",
         }
     ]
     write_csv(batch_root / "manifest.csv", manifest)
@@ -248,6 +284,8 @@ def generate_incremental_events(
             "extraction_batch_id": batch_id,
             "business_date": business_date,
             "generated_at": extracted_at,
+            "incremental_scale": scale,
+            "watermark_strategy": "uses supplied business_date or next day after latest generated/source_updated watermark",
             "tables": table_entries,
             "total_row_count": sum(int(entry["row_count"]) for entry in table_entries),
         },
@@ -255,12 +293,30 @@ def generate_incremental_events(
     return batch_root
 
 
+def next_incremental_business_date(output_root: Path) -> str:
+    watermarks: list[date] = []
+    for path in output_root.glob("*/*.csv"):
+        if "exports" in path.parts or path.parent.name == "simulator_control":
+            continue
+        for row in read_csv(path):
+            value = row.get("source_updated_at") or row.get("updated_at") or row.get("generated_at")
+            if not value:
+                continue
+            try:
+                watermarks.append(date.fromisoformat(value[:10]))
+            except ValueError:
+                continue
+    latest = max(watermarks, default=date.today())
+    return (latest + timedelta(days=1)).isoformat()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
     parser.add_argument("--export-root", type=Path, default=None)
-    parser.add_argument("--business-date", required=True)
+    parser.add_argument("--business-date", default=None)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--scale", type=int, default=1)
     args = parser.parse_args()
 
     export_root = args.export_root or Path(
@@ -271,6 +327,7 @@ def main() -> None:
         args.business_date,
         seed=args.seed,
         export_root=export_root,
+        scale=args.scale,
     )
     print(f"incremental batch: {batch_root}")
 

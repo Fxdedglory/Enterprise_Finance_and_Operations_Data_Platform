@@ -16,11 +16,16 @@ METADATA_FIELDS = [
     "source_system",
     "source_table",
     "source_primary_key",
+    "source_record_id",
     "created_at",
     "updated_at",
+    "source_created_at",
+    "source_updated_at",
     "is_deleted",
     "deleted_at",
     "ingestion_batch_id",
+    "extraction_batch_id",
+    "generated_at",
     "extracted_at",
     "schema_version",
     "record_hash",
@@ -133,7 +138,12 @@ def add_metadata(
     enriched["source_system"] = source_system
     enriched["source_table"] = source_table
     enriched["source_primary_key"] = str(row[primary_key_field])
+    enriched.setdefault("source_record_id", str(row[primary_key_field]))
+    enriched.setdefault("source_created_at", enriched["created_at"])
+    enriched.setdefault("source_updated_at", enriched["updated_at"])
     enriched["ingestion_batch_id"] = batch_id
+    enriched.setdefault("extraction_batch_id", batch_id)
+    enriched.setdefault("generated_at", extracted_at)
     enriched["extracted_at"] = extracted_at
     enriched["schema_version"] = schema_version
     enriched["record_hash"] = stable_hash(core_row)

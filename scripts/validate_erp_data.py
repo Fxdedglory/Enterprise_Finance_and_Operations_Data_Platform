@@ -115,7 +115,12 @@ def _load_table(output_root: Path, source: str, table: str) -> list[dict[str, st
     return read_csv(output_root / source / f"{table}.csv")
 
 
-def validate_erp_data(output_root: Path) -> list[str]:
+def validate_erp_data(
+    output_root: Path,
+    *,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> list[str]:
     issues: list[str] = []
     loaded: dict[tuple[str, str], list[dict[str, str]]] = {}
 
@@ -133,6 +138,26 @@ def validate_erp_data(output_root: Path) -> list[str]:
             missing_metadata = [field for field in METADATA_FIELDS if field not in rows[0]]
             if missing_metadata:
                 issues.append(f"{source}.{table} missing metadata fields: {missing_metadata}")
+            seen_source_records: set[str] = set()
+            duplicate_source_records: set[str] = set()
+            for row in rows:
+                source_record_id = row.get("source_record_id") or row.get("source_primary_key")
+                if not source_record_id:
+                    issues.append(f"{source}.{table} row missing source_record_id/source_primary_key")
+                    continue
+                if source_record_id in seen_source_records:
+                    duplicate_source_records.add(source_record_id)
+                seen_source_records.add(source_record_id)
+                for field in ["source_created_at", "source_updated_at"]:
+                    if field in row and row[field]:
+                        if start_date and row[field][:10] < start_date:
+                            issues.append(f"{source}.{table}.{field} before configured range: {source_record_id}")
+                        if end_date and row[field][:10] > end_date:
+                            issues.append(f"{source}.{table}.{field} after configured range: {source_record_id}")
+            if duplicate_source_records:
+                issues.append(
+                    f"{source}.{table} duplicate source_record_id values: {sorted(duplicate_source_records)[:5]}"
+                )
 
     for source, child_table, child_field, parent_table, parent_field in RELATIONSHIPS:
         child_rows = loaded.get((source, child_table), [])
@@ -308,9 +333,11 @@ def validate_erp_data(output_root: Path) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, default=Path(os.getenv("SIMULATOR_DATA_ROOT", "data/synthetic")))
+    parser.add_argument("--start-date", default=None)
+    parser.add_argument("--end-date", default=None)
     args = parser.parse_args()
 
-    issues = validate_erp_data(args.output_root)
+    issues = validate_erp_data(args.output_root, start_date=args.start_date, end_date=args.end_date)
     if issues:
         print("ERP simulator validation failed:")
         for issue in issues:
