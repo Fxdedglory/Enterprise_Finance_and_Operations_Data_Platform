@@ -419,52 +419,8 @@ function App() {
               <span>{summary.environment ?? "local"}</span>
               <strong>v{summary.version ?? "0.1.0"}</strong>
             </div>
-            <div className="actions">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  postAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete", seedAction)
-                }
-                title="Run seed generation"
-                type="button"
-              >
-                <Play size={16} />
-                <span>Seed</span>
-              </button>
-              <button
-                disabled={busy}
-                onClick={() =>
-                  postAction(
-                    "/api/generation/incremental",
-                    { business_date: todayIso(), seed: 42 },
-                    "Incremental batch generated",
-                    incrementalAction,
-                  )
-                }
-                title="Generate incremental batch"
-                type="button"
-              >
-                <RefreshCw size={16} />
-                <span>Incremental</span>
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => postAction("/api/generation/validation", {}, "Validation complete")}
-                title="Run validation"
-                type="button"
-              >
-                <ClipboardList size={16} />
-                <span>Validate</span>
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => postAction("/api/exports/batches", {}, "Export batch created", exportAction)}
-                title="Export source batch"
-                type="button"
-              >
-                <FileOutput size={16} />
-                <span>Export</span>
-              </button>
+            <div className="public-dashboard-note">
+              Public dashboard: source-system KPIs and operational views. Write actions are collapsed under Admin controls.
             </div>
           </div>
         </header>
@@ -566,66 +522,72 @@ function Dashboard({
           </div>
         </Panel>
 
-        <Panel title="Simulator Controls" meta={generatorStatus.mode ?? "manual"}>
-          <div className="warning-note">
-            Seed and incremental actions write generated source files. Confirmation is required before the API accepts them.
+        <details className="panel admin-controls-panel">
+          <summary>
+            <span>Admin / Simulator Controls</span>
+            <small>{generatorStatus.mode ?? "manual"}</small>
+          </summary>
+          <div className="admin-controls-body">
+            <div className="warning-note">
+              Seed and incremental actions write generated source files. Confirmation is required before the API accepts them.
+            </div>
+            <div className="control-grid">
+              <button
+                className="control-button"
+                disabled={busy}
+                onClick={() => onAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete", seedAction)}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Seed</span>
+              </button>
+              <button
+                className="control-button"
+                disabled={busy}
+                onClick={() =>
+                  onAction(
+                    "/api/generation/incremental",
+                    { business_date: todayIso(), seed: 42 },
+                    "Incremental batch generated",
+                    incrementalAction,
+                  )
+                }
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Run Incremental</span>
+              </button>
+              <button
+                className="control-button"
+                disabled={busy}
+                onClick={() => onAction("/api/generation/validation", {}, "Validation complete")}
+                type="button"
+              >
+                <ClipboardList size={16} />
+                <span>Run Validation</span>
+              </button>
+              <button
+                className="control-button"
+                disabled={busy}
+                onClick={() => onAction("/api/exports/batches", {}, "Export batch created", exportAction)}
+                type="button"
+              >
+                <FileOutput size={16} />
+                <span>Create Export</span>
+              </button>
+            </div>
+            <div className="status-detail">
+              <span>{loading ? "Refreshing simulator state..." : generatorStatus.message}</span>
+              <strong>{latestRun ? `${latestRun.generation_run_id} - ${latestRun.status}` : "No latest run"}</strong>
+              <span>
+                Latest validation: {latestValidation.status ?? "unknown"} ({latestValidation.issue_count ?? 0} issues)
+              </span>
+              <span>
+                Latest export: {summary.exports?.latest_batch_id || "none"} ({formatNumber(summary.exports?.latest_total_row_count)} rows)
+              </span>
+            </div>
           </div>
-          <div className="control-grid">
-            <button
-              className="control-button"
-              disabled={busy}
-              onClick={() => onAction("/api/generation/seed", { seed: 42, scale: 1 }, "Seed generation complete", seedAction)}
-              type="button"
-            >
-              <Play size={16} />
-              <span>Run Seed</span>
-            </button>
-            <button
-              className="control-button"
-              disabled={busy}
-              onClick={() =>
-                onAction(
-                  "/api/generation/incremental",
-                  { business_date: todayIso(), seed: 42 },
-                  "Incremental batch generated",
-                  incrementalAction,
-                )
-              }
-              type="button"
-            >
-              <RefreshCw size={16} />
-              <span>Run Incremental</span>
-            </button>
-            <button
-              className="control-button"
-              disabled={busy}
-              onClick={() => onAction("/api/generation/validation", {}, "Validation complete")}
-              type="button"
-            >
-              <ClipboardList size={16} />
-              <span>Run Validation</span>
-            </button>
-            <button
-              className="control-button"
-              disabled={busy}
-              onClick={() => onAction("/api/exports/batches", {}, "Export batch created", exportAction)}
-              type="button"
-            >
-              <FileOutput size={16} />
-              <span>Create Export</span>
-            </button>
-          </div>
-          <div className="status-detail">
-            <span>{loading ? "Refreshing simulator state..." : generatorStatus.message}</span>
-            <strong>{latestRun ? `${latestRun.generation_run_id} - ${latestRun.status}` : "No latest run"}</strong>
-            <span>
-              Latest validation: {latestValidation.status ?? "unknown"} ({latestValidation.issue_count ?? 0} issues)
-            </span>
-            <span>
-              Latest export: {summary.exports?.latest_batch_id || "none"} ({formatNumber(summary.exports?.latest_total_row_count)} rows)
-            </span>
-          </div>
-        </Panel>
+        </details>
 
         <Panel title="Recent Runs" meta="generation">
           <SimpleList

@@ -218,6 +218,14 @@ h2 {
   color: #172026;
 }
 
+.public-dashboard-note {
+  max-width: 360px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: right;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -379,6 +387,38 @@ h2 {
 .panel-heading span {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.admin-controls-panel {
+  align-self: start;
+}
+
+.admin-controls-panel summary {
+  min-height: 52px;
+  padding: 15px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  color: #172026;
+  cursor: pointer;
+  font-weight: 720;
+  list-style-position: inside;
+}
+
+.admin-controls-panel summary small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-controls-panel:not([open]) summary {
+  border-bottom: 0;
+}
+
+.admin-controls-body {
+  display: grid;
 }
 
 table {
@@ -629,6 +669,11 @@ td {
   .topbar-tools {
     width: 100%;
     justify-items: start;
+  }
+
+  .public-dashboard-note {
+    max-width: none;
+    text-align: left;
   }
 
   .actions {
