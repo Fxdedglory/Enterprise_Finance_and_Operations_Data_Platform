@@ -219,6 +219,14 @@ function domainSummaryKey(section) {
   return keys[section] ?? section.toLowerCase();
 }
 
+function deferHydration(callback) {
+  if (typeof window === "undefined") {
+    callback();
+    return;
+  }
+  window.setTimeout(callback, 0);
+}
+
 function App() {
   const [active, setActive] = useState(() => sectionFromLocation());
   const [summary, setSummary] = useState(emptySummary);
@@ -247,50 +255,55 @@ function App() {
     }
   }, []);
 
+  const loadDashboardDetails = useCallback(async () => {
+    const [runsResult, logsResult, validationResult, exportsResult, filesResult] = await Promise.allSettled([
+      getJson("/api/generation/runs?limit=5"),
+      getJson("/api/generation/logs?limit=8"),
+      getJson("/api/validation/results"),
+      getJson("/api/exports/batches"),
+      getJson("/api/exports/files"),
+    ]);
+
+    if (runsResult.status === "fulfilled") setRuns(runsResult.value);
+    if (logsResult.status === "fulfilled") setGenerationLogs(logsResult.value);
+    if (validationResult.status === "fulfilled") setValidation(validationResult.value);
+    if (exportsResult.status === "fulfilled") setExports(exportsResult.value);
+    if (filesResult.status === "fulfilled") setExportFiles(filesResult.value);
+  }, []);
+
+  const loadSamplesForSection = useCallback(async (section) => {
+    const sectionSamples = sampleConfig[section];
+    if (!sectionSamples) return;
+    const samplePayload = await Promise.all(
+      sectionSamples.map(([label, source, entity]) =>
+        getJson(`/api/samples/${source}/${entity}?limit=8`).then((payload) => ({
+          label,
+          rows: payload.rows,
+        })),
+      ),
+    );
+    setSamples((current) => ({ ...current, ...normalizeRows(samplePayload) }));
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [
-        summaryPayload,
-        runsPayload,
-        statusPayload,
-        logsPayload,
-        freshnessPayload,
-        validationPayload,
-        exportsPayload,
-        filesPayload,
-      ] = await Promise.all([
+      const [summaryPayload, statusPayload, freshnessPayload] = await Promise.all([
           getJson("/api/dashboard/summary"),
-          getJson("/api/generation/runs?limit=5"),
           getJson("/api/generation/status"),
-          getJson("/api/generation/logs?limit=8"),
           getJson("/api/monitoring/source-freshness"),
-          getJson("/api/validation/results"),
-          getJson("/api/exports/batches"),
-          getJson("/api/exports/files"),
         ]);
 
-      const sampleRequests = Object.values(sampleConfig)
-        .flat()
-        .map(([label, source, entity]) =>
-          getJson(`/api/samples/${source}/${entity}?limit=8`).then((payload) => ({
-            label,
-            rows: payload.rows,
-          })),
-        );
-      const samplePayload = await Promise.all(sampleRequests);
-
       setSummary(summaryPayload);
-      setRuns(runsPayload);
       setGeneratorStatus(statusPayload);
-      setGenerationLogs(logsPayload);
       setFreshness(normalizeFreshness(freshnessPayload));
-      setValidation(validationPayload);
-      setExports(exportsPayload);
-      setExportFiles(filesPayload);
-      setSamples(normalizeRows(samplePayload));
-      setMessage("Status refreshed");
+      setMessage("Core status refreshed");
+      deferHydration(() => {
+        loadDashboardDetails().catch((detailError) => {
+          setMessage(detailError instanceof Error ? detailError.message : "Detail data unavailable");
+        });
+      });
     } catch (refreshError) {
       setSummary(emptySummary);
       setRuns([]);
@@ -306,7 +319,7 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadDashboardDetails]);
 
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
@@ -330,6 +343,7 @@ function App() {
       }
       setMessage(successMessage);
       await refreshAll();
+      await loadSamplesForSection(active);
     } catch (actionError) {
       const nextMessage = actionError instanceof Error ? actionError.message : "Action unavailable";
       setMessage(nextMessage);
@@ -342,6 +356,12 @@ function App() {
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
+
+  useEffect(() => {
+    loadSamplesForSection(active).catch((sampleError) => {
+      setMessage(sampleError instanceof Error ? sampleError.message : "Section rows unavailable");
+    });
+  }, [active, loadSamplesForSection]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";

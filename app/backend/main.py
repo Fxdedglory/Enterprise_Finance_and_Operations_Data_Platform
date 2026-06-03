@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import logging
 import os
 import time
+import uuid
 from datetime import date
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -35,6 +39,16 @@ APP_TITLE = "Enterprise ERP Simulator API"
 APP_NAME = "erp-simulator"
 STALE_THRESHOLD_MINUTES = 24 * 60
 APP_STARTED_MONOTONIC = time.monotonic()
+DASHBOARD_SUMMARY_CACHE_TTL_SECONDS = int(os.getenv("ERP_DASHBOARD_SUMMARY_CACHE_TTL_SECONDS", "60"))
+PERFORMANCE_LOGGER = logging.getLogger("erp.performance")
+
+_dashboard_summary_cache_lock = RLock()
+_dashboard_summary_cache: dict[str, Any] = {
+    "payload": None,
+    "cached_at": None,
+    "cached_at_monotonic": 0.0,
+    "compute_ms": None,
+}
 
 KNOWN_EMPTY_SAMPLE_ENTITIES = {
     "netsuite": {
@@ -196,6 +210,18 @@ def _validation_payload() -> dict[str, Any]:
 def _latest_generation_run() -> dict[str, str] | None:
     runs = read_generation_runs(settings().data_root, limit=1)
     return runs[0] if runs else None
+
+
+def _invalidate_dashboard_summary_cache() -> None:
+    with _dashboard_summary_cache_lock:
+        _dashboard_summary_cache.update(
+            {
+                "payload": None,
+                "cached_at": None,
+                "cached_at_monotonic": 0.0,
+                "compute_ms": None,
+            }
+        )
 
 
 def _top_tables(counts: dict[str, dict[str, int]], limit: int = 8) -> list[dict[str, Any]]:
@@ -413,6 +439,37 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def add_timing_headers(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        PERFORMANCE_LOGGER.exception(
+            "request_timing_failed method=%s path=%s duration_ms=%.2f request_id=%s",
+            request.method,
+            request.url.path,
+            duration_ms,
+            request_id,
+        )
+        raise
+    duration_ms = round((time.perf_counter() - started) * 1000, 2)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
+    response.headers["Server-Timing"] = f"app;dur={duration_ms:.2f}"
+    PERFORMANCE_LOGGER.info(
+        "request_timing method=%s path=%s status=%s duration_ms=%.2f request_id=%s",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+        request_id,
+    )
+    return response
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     current_settings = settings()
@@ -519,8 +576,7 @@ def simulator_health() -> dict[str, Any]:
     }
 
 
-@app.get("/api/dashboard/summary")
-def dashboard_summary() -> dict[str, Any]:
+def _build_dashboard_summary() -> dict[str, Any]:
     counts = {"netsuite": _source_counts("netsuite"), "sap_hana": _source_counts("sap_hana")}
     validation = _validation_payload()
     latest_export = _latest_export_manifest()
@@ -545,6 +601,46 @@ def dashboard_summary() -> dict[str, Any]:
         "domains": _domain_snapshot(),
         "checked_at": utc_now(),
     }
+
+
+@app.get("/api/dashboard/summary")
+def dashboard_summary() -> dict[str, Any]:
+    cache_ttl = max(DASHBOARD_SUMMARY_CACHE_TTL_SECONDS, 0)
+    now = time.monotonic()
+    with _dashboard_summary_cache_lock:
+        cached_payload = _dashboard_summary_cache["payload"]
+        cached_at_monotonic = float(_dashboard_summary_cache["cached_at_monotonic"] or 0.0)
+        if cached_payload is not None and cache_ttl > 0 and now - cached_at_monotonic <= cache_ttl:
+            payload = copy.deepcopy(cached_payload)
+            payload["performance"] = {
+                "cache_status": "hit",
+                "cache_ttl_seconds": cache_ttl,
+                "cache_age_seconds": round(now - cached_at_monotonic, 3),
+                "summary_compute_ms": _dashboard_summary_cache["compute_ms"],
+            }
+            return payload
+
+    started = time.perf_counter()
+    payload = _build_dashboard_summary()
+    compute_ms = round((time.perf_counter() - started) * 1000, 2)
+    cached_at = utc_now()
+    with _dashboard_summary_cache_lock:
+        _dashboard_summary_cache.update(
+            {
+                "payload": copy.deepcopy(payload),
+                "cached_at": cached_at,
+                "cached_at_monotonic": now,
+                "compute_ms": compute_ms,
+            }
+        )
+    payload["performance"] = {
+        "cache_status": "miss",
+        "cache_ttl_seconds": cache_ttl,
+        "cache_age_seconds": 0,
+        "summary_compute_ms": compute_ms,
+    }
+    PERFORMANCE_LOGGER.info("dashboard_summary_timing cache_status=miss duration_ms=%.2f", compute_ms)
+    return payload
 
 
 @app.get("/api/generation/runs")
@@ -583,6 +679,7 @@ def run_seed_generation(request: SeedRequest) -> dict[str, str]:
             scale=request.scale,
             truncate=True,
         )
+    _invalidate_dashboard_summary_cache()
     return run
 
 
@@ -593,17 +690,21 @@ def run_incremental_generation(request: IncrementalRequest) -> dict[str, str]:
         action="incremental_generation",
         message="Incremental generation writes a new source activity batch. Resubmit with confirm=true.",
     )
-    return run_incremental_cycle(
+    run = run_incremental_cycle(
         settings().data_root,
         business_date=request.business_date,
         seed=request.seed,
         export_root=settings().export_root,
     )
+    _invalidate_dashboard_summary_cache()
+    return run
 
 
 @app.post("/api/generation/validation")
 def run_validation() -> dict[str, Any]:
-    return run_validation_cycle(settings().data_root)
+    result = run_validation_cycle(settings().data_root)
+    _invalidate_dashboard_summary_cache()
+    return result
 
 
 @app.post("/api/generation/continuous/start")
@@ -688,6 +789,7 @@ def create_export_batch(request: ExportRequest) -> dict[str, str]:
             batch_id=request.batch_id,
             export_root=settings().export_root,
         )
+    _invalidate_dashboard_summary_cache()
     return {"status": "succeeded", "batch_path": str(batch_root)}
 
 
