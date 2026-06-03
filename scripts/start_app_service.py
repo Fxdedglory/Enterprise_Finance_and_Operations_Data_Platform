@@ -4,15 +4,25 @@ from __future__ import annotations
 
 import argparse
 import os
+import site
 import sys
 from pathlib import Path
 
 if __package__ in {None, ""}:
     project_root = Path(__file__).resolve().parents[1]
     sys.path.append(str(project_root))
-    packaged_site_packages = project_root / "python_packages" / "lib" / "site-packages"
-    if packaged_site_packages.exists():
-        sys.path.insert(0, str(packaged_site_packages))
+
+    python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    packaged_site_packages = [
+        project_root / "python_packages" / "lib" / "site-packages",
+        project_root / ".python_packages" / "lib" / "site-packages",
+        project_root / "antenv" / "lib" / python_version / "site-packages",
+        project_root / "antenv" / "lib64" / python_version / "site-packages",
+    ]
+    for dependency_path in packaged_site_packages:
+        if dependency_path.exists():
+            site.addsitedir(str(dependency_path))
+            sys.path.insert(0, str(dependency_path))
 
 import uvicorn
 

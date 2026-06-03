@@ -130,6 +130,16 @@ Run local preflight before packaging:
 python scripts/preflight_check.py
 ```
 
+Create the Azure deployment package with POSIX archive paths from Windows:
+
+```powershell
+python scripts/package_app_service_zip.py --output build/erp-app-service.zip
+```
+
+The helper packages tracked source files plus the ignored `app/frontend/dist`
+build output, excludes local secrets and generated database files, and writes
+archive entries with forward slashes for Linux App Service extraction.
+
 ## Notes
 
 - App settings are injected into App Service as environment variables.
