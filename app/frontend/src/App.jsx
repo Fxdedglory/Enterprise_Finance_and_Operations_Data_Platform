@@ -27,7 +27,14 @@ function detectAppBasePath() {
 }
 
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
-const API_BASE = configuredApiBase === undefined ? detectAppBasePath() : configuredApiBase.replace(/\/$/, "");
+const API_BASE = configuredApiBase ? configuredApiBase.replace(/\/$/, "") : detectAppBasePath();
+
+function routedApiPath(path) {
+  if (API_BASE && path.startsWith(`${API_BASE}/api/`)) {
+    return path.slice(API_BASE.length);
+  }
+  return path;
+}
 
 const sectionRoutes = {
   "Simulator Dashboard": "/dashboard",
@@ -137,7 +144,7 @@ const sampleConfig = {
 };
 
 async function getJson(path) {
-  const response = await fetch(`${API_BASE}${path}`);
+  const response = await fetch(`${API_BASE}${routedApiPath(path)}`);
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -330,7 +337,7 @@ function App() {
     setError("");
     try {
       const payload = options.requiresConfirmation ? { ...(body ?? {}), confirm: true } : (body ?? {});
-      const response = await fetch(`${API_BASE}${path}`, {
+      const response = await fetch(`${API_BASE}${routedApiPath(path)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
