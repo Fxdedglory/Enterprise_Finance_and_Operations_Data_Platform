@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import asyncio
 import json
 import logging
 import os
@@ -21,7 +20,6 @@ from pydantic import BaseModel, Field
 
 from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
-from app.backend.monitor_publisher import MonitorPublisher
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -51,7 +49,6 @@ _dashboard_summary_cache: dict[str, Any] = {
     "cached_at_monotonic": 0.0,
     "compute_ms": None,
 }
-SCHEDULED_GENERATION_TASK: asyncio.Task | None = None
 
 KNOWN_EMPTY_SAMPLE_ENTITIES = {
     "netsuite": {
@@ -96,43 +93,6 @@ class AdlsSmokeUploadRequest(BaseModel):
 
 def settings() -> Settings:
     return get_settings()
-
-
-async def _scheduled_generation_loop() -> None:
-    current = settings()
-    interval = max(current.scheduled_generation_interval_seconds, current.min_continuous_interval_seconds, 300)
-    if current.scheduled_generation_run_on_startup:
-        await asyncio.to_thread(_run_scheduled_generation_cycle)
-    while True:
-        await asyncio.sleep(interval)
-        await asyncio.to_thread(_run_scheduled_generation_cycle)
-
-
-def _run_scheduled_generation_cycle() -> None:
-    publisher = MonitorPublisher()
-    run: dict[str, Any] = {
-        "generation_run_id": f"erp-scheduled-{uuid.uuid4().hex[:12]}",
-        "generation_type": "scheduled_incremental",
-        "started_at": utc_now(),
-    }
-    manifest: dict[str, Any] | None = None
-    try:
-        run = run_incremental_cycle(
-            settings().data_root,
-            seed=settings().default_seed,
-            export_root=settings().export_root,
-            validate=True,
-            mode="scheduled",
-        )
-        batch_id = f"erp_scheduled_{str(run.get('finished_at') or utc_now()).replace('-', '').replace(':', '').replace('+00:00', 'Z')}"
-        manifest_path = export_source_batches(settings().data_root, batch_id=batch_id, export_root=settings().export_root)
-        manifest = json.loads((manifest_path / "manifest.json").read_text(encoding="utf-8"))
-        _invalidate_dashboard_summary_cache()
-        publisher.publish_cycle(run=run, manifest=manifest, status="completed")
-    except Exception as exc:
-        _invalidate_dashboard_summary_cache()
-        publisher.publish_cycle(run=run, manifest=manifest, status="failed", error=str(exc))
-        PERFORMANCE_LOGGER.exception("scheduled_generation_failed source=erp")
 
 
 def source_store() -> SourceStore:
@@ -469,24 +429,6 @@ def _domain_snapshot() -> dict[str, Any]:
 
 
 app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
-
-
-@app.on_event("startup")
-async def startup() -> None:
-    current = settings()
-    global SCHEDULED_GENERATION_TASK
-    if current.scheduled_generation_enabled and SCHEDULED_GENERATION_TASK is None:
-        SCHEDULED_GENERATION_TASK = asyncio.create_task(_scheduled_generation_loop())
-
-
-@app.on_event("shutdown")
-async def shutdown() -> None:
-    if SCHEDULED_GENERATION_TASK is not None:
-        SCHEDULED_GENERATION_TASK.cancel()
-        try:
-            await SCHEDULED_GENERATION_TASK
-        except asyncio.CancelledError:
-            pass
 
 
 app.add_middleware(

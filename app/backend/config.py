@@ -28,9 +28,6 @@ class Settings:
     min_continuous_interval_seconds: int
     max_continuous_cycles: int
     allow_infinite_continuous: bool
-    scheduled_generation_enabled: bool
-    scheduled_generation_interval_seconds: int
-    scheduled_generation_run_on_startup: bool
     cors_origins: list[str]
     storage_backend: str
     database_url: str
@@ -67,9 +64,6 @@ def get_settings() -> Settings:
         min_continuous_interval_seconds=int(os.getenv("SIMULATOR_MIN_CONTINUOUS_INTERVAL_SECONDS", "5")),
         max_continuous_cycles=int(os.getenv("SIMULATOR_MAX_CONTINUOUS_CYCLES", "96")),
         allow_infinite_continuous=_bool_env(os.getenv("SIMULATOR_ALLOW_INFINITE_CONTINUOUS", "false")),
-        scheduled_generation_enabled=_bool_env(os.getenv("SIMULATOR_SCHEDULED_GENERATION_ENABLED", "false")),
-        scheduled_generation_interval_seconds=int(os.getenv("SIMULATOR_SCHEDULED_GENERATION_INTERVAL_SECONDS", "3600")),
-        scheduled_generation_run_on_startup=_bool_env(os.getenv("SIMULATOR_SCHEDULED_GENERATION_RUN_ON_STARTUP", "false")),
         cors_origins=_split_csv(
             os.getenv(
                 "SIMULATOR_CORS_ORIGINS",
