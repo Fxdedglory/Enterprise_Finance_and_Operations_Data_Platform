@@ -1,46 +1,52 @@
-# Azure Deployment Plan
+# ERP External Scheduler Deployment Plan
 
-Status: Deployment packaging complete - no provisioning performed
+Status: Complete
+
+## Objective
+
+Deploy the first ERP operational job outside App Service startup using Azure
+Container Apps Jobs.
 
 ## Scope
 
-Prepare the ERP simulator for a future Azure App Service deployment without provisioning Azure resources and without adding Docker, uv, Kubernetes, Snowflake, dbt, Power BI, or SharePoint implementation.
+- ERP only.
+- Reuse existing ERP generation, validation, export, and Monitor publishing
+  logic where available.
+- Create a dedicated job entrypoint.
+- Build and deploy a dev Container Apps Job.
+- Execute one manual run and verify ERP and Monitor evidence.
 
-## Current Application
+## Constraints
 
-- Backend: FastAPI app under `app/backend`.
-- Frontend: React/Vite admin UI under `app/frontend`; production build can be served by FastAPI from `app/frontend/dist`.
-- Current persistence: file-based CSV/JSON under `data/synthetic`, ignored by Git.
-- Generated exports: `data/synthetic/exports`, ignored by Git.
+- Do not modify Power BI, Snowflake models, dbt models, SharePoint, Clinical, or
+  HR scheduler behavior.
+- Do not expose secrets.
+- Do not run scheduled generation from App Service startup.
 
-## Target Azure Shape
+## Target Azure Context
 
-- Single Azure App Service for backend/API and built frontend assets.
-- Azure Database for PostgreSQL for durable simulator source persistence.
-- Azure Storage Account for future export artifacts.
-- Application Insights for monitoring.
+- Subscription: `27369a6a-a680-44e3-b04f-244b3e920d6c`
+- Resource group: `rg-teemails-portfolio-dev-wcus`
+- Region: West Central US
 
-## No-Provisioning Guardrail
+## Deployment Mode
 
-This pass does not create, update, or delete Azure resources. It only prepares configuration, docs, tests, and code seams needed for a future deployment.
+- Azure CLI for Container Apps Job provisioning and manual execution.
+- Container image source will be determined from existing Azure/container
+  registry availability during implementation.
 
-## Planned Readiness Work
+## Verification
 
-1. Completed: centralized backend settings and documented environment variables.
-2. Completed: added storage abstraction scaffolding for current CSV/JSON storage and future database-backed persistence.
-3. Completed: ensured CORS and frontend API base URL are environment driven.
-4. Completed: documented local and Azure startup/build commands.
-5. Completed: kept GitHub Actions simple and non-destructive.
-6. Completed: added endpoint tests for health, dashboard, validation, exports, config, and samples.
-7. Completed: verified generated data and build artifacts remain ignored.
-8. Completed: documented continuous local generation as an operator-owned process, not an Azure scheduler.
-9. Completed: added optional PostgreSQL source persistence path without provisioning Azure resources.
-10. Completed: packaged a single-App-Service deployment path with static frontend serving.
-11. Completed: documented Azure CLI no-duplicate-resource checks without executing provisioning.
-12. Completed: added production readiness smoke tests and startup helper.
-13. Completed: added final Azure deployment execution checklist at `docs/azure/final_azure_deployment_execution_plan.md`.
-14. Current: first Azure execution attempt is blocked by App Service total VM quota 0; see `docs/azure/deployment_result.md`.
+- Container Apps Job manual execution succeeds.
+- ERP dashboard and API health remain healthy.
+- Monitor live runs shows an ERP `scheduled_generation_export` execution.
+- Monitor telemetry reports `scheduled_generation_runs > 0`.
 
-## Deployment Approval
+## Result
 
-Future resource provisioning requires an explicit deployment ACK and Azure context confirmation before any `az`, `azd`, Terraform, Bicep, or portal-driven resource creation.
+- ACR: `acrteemailserpdevwcus`
+- Container Apps environment: `cae-teemails-ops-dev-wcus`
+- Job: `job-teemails-erp-gen-dev`
+- User-assigned identity: `id-teemails-erp-job-dev-wcus`
+- Successful execution: `job-teemails-erp-gen-dev-fppoj3e`
+- Image: `acrteemailserpdevwcus.azurecr.io/erp-scheduled-job:v2-4b-20260604-02`
