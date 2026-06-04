@@ -29,11 +29,19 @@ function detectAppBasePath() {
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
 const API_BASE = configuredApiBase ? configuredApiBase.replace(/\/$/, "") : detectAppBasePath();
 
-function routedApiPath(path) {
-  if (API_BASE && path.startsWith(`${API_BASE}/api/`)) {
-    return path.slice(API_BASE.length);
+function apiUrl(path) {
+  const cleanPath = `/${String(path || "").replace(/^\/+/, "")}`;
+  if (/^https?:\/\//i.test(API_BASE)) {
+    return `${API_BASE}${cleanPath}`;
   }
-  return path;
+  const basePath = API_BASE || detectAppBasePath();
+  const normalizedBase = basePath.replace(/\/+$/, "");
+  if (!normalizedBase) return cleanPath;
+  if (cleanPath === normalizedBase || cleanPath.startsWith(`${normalizedBase}/api/`)) {
+    return cleanPath;
+  }
+  const withoutDuplicateBase = cleanPath.replace(new RegExp(`^${normalizedBase}/+`, "i"), "/");
+  return `${normalizedBase}${withoutDuplicateBase}`;
 }
 
 const sectionRoutes = {
@@ -144,7 +152,7 @@ const sampleConfig = {
 };
 
 async function getJson(path) {
-  const response = await fetch(`${API_BASE}${routedApiPath(path)}`);
+  const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -337,7 +345,7 @@ function App() {
     setError("");
     try {
       const payload = options.requiresConfirmation ? { ...(body ?? {}), confirm: true } : (body ?? {});
-      const response = await fetch(`${API_BASE}${routedApiPath(path)}`, {
+      const response = await fetch(apiUrl(path), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

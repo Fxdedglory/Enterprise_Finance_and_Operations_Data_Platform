@@ -74,3 +74,26 @@ def test_profile_generation_and_incremental_watermark(tmp_path: Path) -> None:
     assert manifest.exists()
     incremental_invoices = read_csv(batch_root / "netsuite" / "invoices.csv")
     assert len(incremental_invoices) == 2
+
+
+def test_historical_business_dates_span_requested_window(tmp_path: Path) -> None:
+    generate_seed_data(
+        tmp_path,
+        seed=42,
+        profile="demo",
+        start_date="2024-06-01",
+        end_date="2026-05-31",
+    )
+
+    transactions = read_csv(tmp_path / "netsuite" / "transactions.csv")
+    inventory_movements = read_csv(tmp_path / "sap_hana" / "inventory_movements.csv")
+    accounting_periods = read_csv(tmp_path / "netsuite" / "accounting_periods.csv")
+
+    assert min(row["transaction_date"] for row in transactions) == "2024-06-01"
+    assert max(row["transaction_date"] for row in transactions) == "2026-05-31"
+    assert min(row["movement_date"] for row in inventory_movements) == "2024-06-01"
+    assert max(row["movement_date"] for row in inventory_movements) == "2026-05-31"
+    assert len({row["transaction_date"][:7] for row in transactions}) >= 24
+    assert len({row["movement_date"][:7] for row in inventory_movements}) >= 24
+    assert len(accounting_periods) == 24
+    assert (tmp_path / "simulator_control" / "historical_semantics_manifest.json").exists()

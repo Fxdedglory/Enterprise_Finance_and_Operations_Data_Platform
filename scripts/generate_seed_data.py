@@ -14,6 +14,7 @@ if __package__ in {None, ""}:
 from scripts.data_scale_profiles import profile_as_dict, resolve_profile  # noqa: E402
 from scripts.generate_netsuite_finance_data import generate_netsuite  # noqa: E402
 from scripts.generate_sap_operations_data import generate_sap  # noqa: E402
+from scripts.historical_date_semantics import apply_historical_date_semantics  # noqa: E402
 from scripts.simulator_common import SITES, read_csv, utc_now, write_csv, write_json  # noqa: E402
 
 
@@ -73,6 +74,12 @@ def generate_seed_data(
     control_dir = output_root / "simulator_control"
     generation_run_id = f"historical-{resolved.name}-{seed}-{resolved.scale}"
     _apply_historical_metadata(output_root, resolved.start_date, resolved.end_date, seed, generation_run_id)
+    semantics_manifest = apply_historical_date_semantics(
+        output_root,
+        resolved.start_date,
+        resolved.end_date,
+        generation_run_id,
+    )
     run = {
         "generation_run_id": generation_run_id,
         "generation_type": "historical_baseline",
@@ -95,6 +102,10 @@ def generate_seed_data(
         "scale": resolved.scale,
         "profile": profile_as_dict(resolved),
         "source_systems": counts,
+        "historical_semantics": {
+            "manifest_path": str(output_root / "simulator_control" / "historical_semantics_manifest.json"),
+            "table_count": len(semantics_manifest["tables"]),
+        },
     }
     write_json(control_dir / "seed_manifest.json", manifest)
     write_json(control_dir / "historical_profile.json", manifest)
