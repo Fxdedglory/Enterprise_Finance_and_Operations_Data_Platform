@@ -6,9 +6,9 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management and Procurement Purchase Requisitions. Purchase Orders, receiving, AP invoices, payments, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders. Receiving, AP invoices, payments, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management and Purchase Requisitions backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, and Purchase Orders backend routes.
 
 ## Request Models
 
@@ -38,6 +38,11 @@ Current request models:
 | `PurchaseRequisitionCreateRequest` | `requisition_number`, `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/commit` |
 | `PurchaseRequisitionUpdateRequest` | `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit` |
 | `PurchaseRequisitionActionRequest` | `actor`, `reason` | `POST /api/erp/procurement/requisitions/{requisition_id}/{action_key}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/{action_key}/commit` |
+| `PurchaseOrderLineRequest` | `source_requisition_line_id`, `item_description`, `category`, `quantity_ordered`, `quantity_received`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in purchase order create and update requests |
+| `PurchaseOrderCreateRequest` | `po_number`, `source_requisition_id`, `vendor_id`, `buyer`, `department`, `cost_center`, `order_date`, `expected_delivery_date`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `notes`, `lines`, `actor` | `POST /api/erp/procurement/purchase-orders/preview`, `POST /api/erp/procurement/purchase-orders/commit` |
+| `PurchaseOrderUpdateRequest` | `vendor_id`, `buyer`, `department`, `cost_center`, `order_date`, `expected_delivery_date`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `notes`, `lines`, `actor` | `POST /api/erp/procurement/purchase-orders/{po_id}/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/commit` |
+| `PurchaseOrderFromRequisitionRequest` | `po_number`, `source_requisition_id`, `vendor_id`, `buyer`, `order_date`, `expected_delivery_date`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `notes`, `actor` | `POST /api/erp/procurement/purchase-orders/from-requisition/preview`, `POST /api/erp/procurement/purchase-orders/from-requisition/commit` |
+| `PurchaseOrderActionRequest` | `actor`, `reason` | `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/commit` |
 
 ## Existing Routes
 
@@ -248,7 +253,34 @@ reject
 cancel
 ```
 
-Status support is limited to Draft, Pending Approval, Approved, Rejected, Converted to PO, and Canceled. Draft requisitions may be edited. Pending Approval requisitions may be approved or rejected. Draft and Rejected requisitions may be canceled. Approved to Converted to PO is reserved for the future Purchase Order workflow and is not exposed as a user action in ERP-04-02.
+Status support is limited to Draft, Pending Approval, Approved, Rejected, Converted to PO, and Canceled. Draft requisitions may be edited. Pending Approval requisitions may be approved or rejected. Draft and Rejected requisitions may be canceled. Approved requisitions can be converted by the Purchase Orders workflow, which updates the source requisition status to Converted to PO during the confirmed conversion commit.
+
+### ERP Procurement Purchase Orders
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/procurement/purchase-orders` | List committed operational purchase order headers with line counts and receiving/matching eligibility | None |
+| GET | `/api/erp/procurement/purchase-orders/{po_id}` | Read one purchase order header with lines | None |
+| POST | `/api/erp/procurement/purchase-orders/preview` | Validate and preview direct purchase order creation | None |
+| POST | `/api/erp/procurement/purchase-orders/commit` | Commit purchase order header and lines to operational CSVs and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/procurement/purchase-orders/from-requisition/preview` | Validate and preview Approved requisition conversion to Draft purchase order | None |
+| POST | `/api/erp/procurement/purchase-orders/from-requisition/commit` | Commit requisition conversion, create PO header/lines, update source requisition to Converted to PO, and append PO audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/procurement/purchase-orders/{po_id}/preview` | Validate and preview Draft purchase order update | None |
+| POST | `/api/erp/procurement/purchase-orders/{po_id}/commit` | Commit Draft purchase order update and replace its lines | `X-Confirm-Generation: true` |
+| POST | `/api/erp/procurement/purchase-orders/{po_id}/{action_key}/preview` | Validate and preview submit, approve, reject, issue, or cancel action | None |
+| POST | `/api/erp/procurement/purchase-orders/{po_id}/{action_key}/commit` | Commit submit, approve, reject, issue, or cancel action and append audit | `X-Confirm-Generation: true` |
+
+Supported action keys:
+
+```text
+submit
+approve
+reject
+issue
+cancel
+```
+
+Status support is limited to Draft, Pending Approval, Approved, Rejected, Issued, Partially Received, Received, Closed, and Canceled. Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft, Rejected, and Approved POs may be canceled. Issued POs are eligible for future Receiving and AP Invoice Matching helpers but cannot be edited in ERP-04-03. Partially Received, Received, Closed, and Canceled are immutable in the current workflow.
 
 ## ERP-02-01 Frontend Route Inventory
 
@@ -273,7 +305,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management instead of a placeholder. The `/procurement` route now renders Purchase Requisitions instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management instead of a placeholder. The `/procurement` route now renders Purchase Requisitions and Purchase Orders instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -297,7 +329,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, and Procurement Purchase Requisitions commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -328,7 +360,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, and Purchase Requisitions:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, Purchase Requisitions, and Purchase Orders:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -336,7 +368,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
-| POST | `/api/erp/procurement/purchase-orders/preview` | Validate and preview future Purchase Order creation or conversion from Approved requisition |
 | POST | `/api/erp/procurement/receipts/preview` | Validate and preview future receiving workflow |
 | POST | `/api/erp/ap/invoices/preview` | Validate and preview future AP invoice entry |
 | POST | `/api/erp/ap/payment-runs/preview` | Validate and preview future AP payment run |
@@ -454,6 +485,27 @@ Implemented tests in `tests/test_erp_purchase_requisitions.py`:
 - Reject and cancel commits persist reason fields.
 - Invalid status transition is rejected.
 - PO-conversion eligibility helper returns true only for Approved requisitions.
+
+Implemented tests in `tests/test_erp_purchase_orders.py`:
+
+- Purchase Order create preview does not mutate data.
+- Purchase Order create commit requires `X-Confirm-Generation: true`.
+- Purchase Order create commit writes header and line CSV records.
+- Purchase Order create commit appends an audit event.
+- Duplicate PO number is rejected.
+- Inactive, On Hold, or Blocked vendor is rejected.
+- Invalid expected delivery date is rejected.
+- Line quantity less than or equal to zero is rejected.
+- Line amount, subtotal, tax, shipping, and total amount calculate correctly.
+- Invalid GL account code is rejected when supplied.
+- Non-posting account is rejected when supplied.
+- Approved requisition can convert to PO.
+- Non-Approved requisition cannot convert to PO.
+- Conversion preview does not mutate PO or requisition CSV files.
+- Conversion commit creates PO records and updates requisition status to Converted to PO.
+- Submit, approve, reject, issue, and cancel commits update status and append audit events.
+- Invalid status transition is rejected.
+- Receiving and invoice matching eligibility helpers expose future workflow gates.
 
 Still needed for future domain routes:
 

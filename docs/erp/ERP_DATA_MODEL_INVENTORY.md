@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management file, and the ERP-04 Procurement Purchase Requisitions files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management file, and the ERP-04 Procurement Purchase Requisitions and Purchase Orders files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -465,7 +465,97 @@ Converted to PO
 Canceled
 ```
 
-Draft requisitions may be edited. Pending Approval requisitions may be approved or rejected. Draft and Rejected requisitions may be canceled. Approved requisitions expose future PO-conversion eligibility but cannot be converted by the current workflow. Converted to PO and Canceled requisitions are immutable. Preferred vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts.
+Draft requisitions may be edited. Pending Approval requisitions may be approved or rejected. Draft and Rejected requisitions may be canceled. Approved requisitions can be converted by the Purchase Orders workflow. Conversion commits update the source requisition to Converted to PO. Converted to PO and Canceled requisitions are immutable. Preferred vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts.
+
+## ERP-04-03 Purchase Orders Operational Files
+
+`data/erp/purchase_orders.csv` is the operational Procurement purchase order header file. It is maintained by `app/backend/erp_purchase_orders.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+po_id
+po_number
+source_requisition_id
+vendor_id
+buyer
+department
+cost_center
+order_date
+expected_delivery_date
+payment_terms
+currency
+status
+approval_status
+subtotal_amount
+tax_amount
+shipping_amount
+total_amount
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+issued_at
+issued_by
+canceled_at
+canceled_by
+cancel_reason
+closed_at
+closed_by
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/purchase_order_lines.csv` is the operational Procurement purchase order line file.
+
+Line fields:
+
+```text
+po_line_id
+po_id
+source_requisition_line_id
+line_number
+item_description
+category
+quantity_ordered
+quantity_received
+unit_price
+line_amount
+gl_account_code
+department
+project
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported purchase order statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Rejected
+Issued
+Partially Received
+Received
+Closed
+Canceled
+```
+
+Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft and Rejected POs may be canceled. Issued POs are eligible for future Receiving and AP Invoice Matching helpers, but are not editable in ERP-04-03. Partially Received, Received, Closed, and Canceled POs are immutable. Conversion from an Approved requisition creates a Draft PO and stores source requisition/line IDs where available. PO vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. `quantity_received` initializes to zero until the Receiving workflow is implemented.
 
 ## Target Operational ERP Files
 
@@ -487,8 +577,8 @@ Most roadmap domain files are not present yet.
 | `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |
 | `data/erp/requisitions.csv` | Present | None found |
 | `data/erp/requisition_lines.csv` | Present | None found |
-| `data/erp/purchase_orders.csv` | Missing | `data/synthetic/netsuite/purchase_orders.csv` |
-| `data/erp/purchase_order_lines.csv` | Missing | `data/synthetic/netsuite/purchase_order_lines.csv` |
+| `data/erp/purchase_orders.csv` | Present | `data/synthetic/netsuite/purchase_orders.csv` |
+| `data/erp/purchase_order_lines.csv` | Present | `data/synthetic/netsuite/purchase_order_lines.csv` |
 | `data/erp/receipts.csv` | Missing | `data/synthetic/sap_hana/goods_receipts.csv` |
 | `data/erp/items.csv` | Missing | `data/synthetic/netsuite/items.csv`, `data/synthetic/sap_hana/material_master.csv` |
 | `data/erp/warehouses.csv` | Missing | `data/synthetic/sap_hana/storage_locations.csv` |

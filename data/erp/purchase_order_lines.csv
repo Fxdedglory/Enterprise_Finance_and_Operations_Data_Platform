@@ -1,0 +1,1 @@
+po_line_id,po_id,source_requisition_line_id,line_number,item_description,category,quantity_ordered,quantity_received,unit_price,line_amount,gl_account_code,department,project,memo,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

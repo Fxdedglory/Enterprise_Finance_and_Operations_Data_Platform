@@ -34,12 +34,13 @@ Already present:
 - ERP-03-04 General Ledger Trial Balance report with posted-journal-only aggregation and read-only report API/UI.
 - ERP-04-01 Accounts Payable Vendor Management workflow with modal preview, confirmed commit, CSV persistence, Active-only transaction eligibility helper, and audit append.
 - ERP-04-02 Procurement Purchase Requisitions workflow with header/line CSV persistence, approval threshold scaffold, modal preview, confirmed commit, audit append, and PO-conversion eligibility helper.
+- ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - AP invoice approval and payment run workflows.
-- Purchase Orders, receiving, AP invoice matching, and payment runs.
+- Receiving, AP invoice matching, and payment runs.
 - AR, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -110,8 +111,8 @@ Implemented:
 
 Still pending:
 
-- Modal workflow screens beyond implemented General Ledger and AP Vendor Management workflows.
-- Domain API routes beyond implemented General Ledger and AP Vendor Management workflows.
+- Modal workflow screens beyond implemented General Ledger, AP Vendor Management, and Procurement workflows.
+- Domain API routes beyond implemented General Ledger, AP Vendor Management, and Procurement workflows.
 - Audit log API read/filter endpoint.
 - ERP role matrix implementation.
 
@@ -219,7 +220,7 @@ Explicitly not implemented in ERP-03:
 
 ## Sprint ERP-04: Accounts Payable Foundations
 
-Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders, receiving, AP invoice approval, and payment runs remain intentionally unimplemented.
+Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving, AP invoice approval, invoice matching, and payment runs remain intentionally unimplemented.
 
 ERP-04-01 implemented:
 
@@ -250,7 +251,7 @@ Explicitly not implemented in ERP-04-01:
 
 - AP invoices.
 - Payment runs.
-- Procurement workflows.
+- Procurement workflows beyond requisitions and purchase orders.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
 ERP-04-02 implemented:
@@ -282,17 +283,59 @@ ERP-04-02 validation:
 - GL account code is optional but must reference an Active posting account when supplied.
 - Only Draft requisitions may be edited.
 - Supported transitions are Draft to Pending Approval, Pending Approval to Approved or Rejected, Draft to Canceled, and Rejected to Canceled.
-- Approved to Converted to PO is reserved for the future Purchase Order workflow.
+- Approved to Converted to PO is performed by the Purchase Orders conversion workflow rather than a requisition status action.
 - Rejected resubmission is deferred to a future explicit workflow.
 - Converted to PO and Canceled requisitions are immutable.
 - Preview paths do not mutate requisition header or line CSV data.
 
 Explicitly not implemented in ERP-04-02:
 
-- Purchase Orders.
 - Receiving.
 - AP invoice matching.
 - Payment runs.
+- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+
+ERP-04-03 implemented:
+
+- `data/erp/purchase_orders.csv`.
+- `data/erp/purchase_order_lines.csv`.
+- `app/backend/erp_purchase_orders.py` service.
+- `GET /api/erp/procurement/purchase-orders` and detail `GET /api/erp/procurement/purchase-orders/{po_id}`.
+- Preview and commit endpoints for direct create, Approved requisition conversion, Draft update, submit, approve, reject, issue, and cancel.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Procurement page with Purchase Orders table, direct create modal, create-from-requisition flow, edit/action modal, line-entry grid, live subtotal/tax/shipping/total, validation errors, preview state, and confirmed commit.
+- Conversion commit creates PO records and updates the source requisition to Converted to PO.
+- Future Receiving helper: `PurchaseOrdersService.is_purchase_order_receiving_eligible`.
+- Future AP Invoice Matching helper: `PurchaseOrdersService.is_purchase_order_invoice_matching_eligible`.
+
+ERP-04-03 validation:
+
+- PO number is required and unique.
+- Vendor is required and must be Active through AP Vendor Management eligibility.
+- Buyer, order date, expected delivery date, payment terms, and currency are required.
+- Department or cost center is required.
+- Expected delivery date cannot be before order date.
+- At least one line is required.
+- Quantity ordered must be greater than zero.
+- Quantity received initializes to zero.
+- Unit price, tax, and shipping must be greater than or equal to zero.
+- Line amount equals quantity ordered multiplied by unit price; blank line amount is computed.
+- Subtotal equals the sum of line amounts.
+- Total equals subtotal plus tax and shipping.
+- Source requisition, when supplied, must be Approved and PO-conversion eligible.
+- GL account code is optional but must reference an Active posting account when supplied.
+- Only Draft POs may be edited.
+- Supported transitions are Draft to Pending Approval, Pending Approval to Approved or Rejected, Approved to Issued, Draft to Canceled, Rejected to Canceled, and Approved to Canceled.
+- Issued receiving updates, Partially Received/Received transitions, manual close, revisions, and AP invoice matching are reserved for future workflows.
+- Partially Received, Received, Closed, and Canceled POs are immutable.
+- Preview paths do not mutate PO or requisition CSV data.
+
+Explicitly not implemented in ERP-04-03:
+
+- Receiving commits and quantity received updates.
+- AP invoice matching and payment runs.
+- PO revision and manual close workflows.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
 ## Later Domain Sprints
@@ -301,7 +344,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 
 1. GL detail reporting.
 2. Posted journal reversal workflow.
-3. Purchase Orders and receiving.
+3. Receiving.
 4. AP invoice matching and payment run.
 5. Item master, warehouses, inventory transactions, cycle counts.
 6. Customer management, AR invoices, cash receipts, AR aging.

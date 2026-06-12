@@ -38,6 +38,13 @@ from app.backend.erp_journal_entries import (
     JournalEntryCreateRequest,
     JournalEntryUpdateRequest,
 )
+from app.backend.erp_purchase_orders import (
+    PurchaseOrderActionRequest,
+    PurchaseOrderCreateRequest,
+    PurchaseOrderFromRequisitionRequest,
+    PurchaseOrdersService,
+    PurchaseOrderUpdateRequest,
+)
 from app.backend.erp_purchase_requisitions import (
     PurchaseRequisitionActionRequest,
     PurchaseRequisitionCreateRequest,
@@ -471,6 +478,11 @@ vendor_management_service = VendorManagementService()
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
     vendor_management_service=vendor_management_service,
+)
+purchase_orders_service = PurchaseOrdersService(
+    accounts_service=chart_accounts_service,
+    vendor_management_service=vendor_management_service,
+    purchase_requisitions_service=purchase_requisitions_service,
 )
 
 
@@ -1326,6 +1338,96 @@ def commit_purchase_requisition_action(
 ) -> dict[str, Any]:
     return purchase_requisitions_service.commit_action(
         requisition_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/procurement/purchase-orders")
+def list_purchase_orders() -> dict[str, Any]:
+    purchase_orders = purchase_orders_service.list_purchase_orders()
+    return {"purchase_orders": purchase_orders, "count": len(purchase_orders)}
+
+
+@app.get("/api/erp/procurement/purchase-orders/{po_id}")
+def get_purchase_order(po_id: str) -> dict[str, Any]:
+    return purchase_orders_service.get_purchase_order(po_id)
+
+
+@app.post("/api/erp/procurement/purchase-orders/preview")
+def preview_create_purchase_order(request: PurchaseOrderCreateRequest) -> dict[str, Any]:
+    return purchase_orders_service.preview_create(request)
+
+
+@app.post("/api/erp/procurement/purchase-orders/commit")
+def commit_create_purchase_order(
+    request: PurchaseOrderCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_orders_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/purchase-orders/from-requisition/preview")
+def preview_create_purchase_order_from_requisition(
+    request: PurchaseOrderFromRequisitionRequest,
+) -> dict[str, Any]:
+    return purchase_orders_service.preview_create_from_requisition(request)
+
+
+@app.post("/api/erp/procurement/purchase-orders/from-requisition/commit")
+def commit_create_purchase_order_from_requisition(
+    request: PurchaseOrderFromRequisitionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_orders_service.commit_create_from_requisition(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/purchase-orders/{po_id}/preview")
+def preview_update_purchase_order(
+    po_id: str,
+    request: PurchaseOrderUpdateRequest,
+) -> dict[str, Any]:
+    return purchase_orders_service.preview_update(po_id, request)
+
+
+@app.post("/api/erp/procurement/purchase-orders/{po_id}/commit")
+def commit_update_purchase_order(
+    po_id: str,
+    request: PurchaseOrderUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_orders_service.commit_update(
+        po_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/purchase-orders/{po_id}/{action_key}/preview")
+def preview_purchase_order_action(
+    po_id: str,
+    action_key: str,
+    request: PurchaseOrderActionRequest,
+) -> dict[str, Any]:
+    return purchase_orders_service.preview_action(po_id, action_key, request)
+
+
+@app.post("/api/erp/procurement/purchase-orders/{po_id}/{action_key}/commit")
+def commit_purchase_order_action(
+    po_id: str,
+    action_key: str,
+    request: PurchaseOrderActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_orders_service.commit_action(
+        po_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

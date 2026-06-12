@@ -219,6 +219,51 @@ class PurchaseRequisitionsService:
         )
         return bool(requisition and self._is_po_conversion_eligible_record(requisition))
 
+    def mark_requisition_converted_to_po(
+        self,
+        requisition_id_or_number: str,
+        *,
+        actor: str,
+        timestamp: str | None = None,
+        operation_id: str = "",
+    ) -> dict[str, Any]:
+        requisitions = self._read_requisitions_without_mutation()
+        current = self._find_by_id_or_number(requisitions, requisition_id_or_number)
+        if not current:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Purchase requisition not found: {requisition_id_or_number}",
+            )
+        if not self._is_po_conversion_eligible_record(current):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "valid": False,
+                    "error_count": 1,
+                    "errors": [
+                        validation_error(
+                            field="source_requisition_id",
+                            code="source_requisition_not_eligible",
+                            message="Source requisition must be Approved before PO conversion.",
+                            value=requisition_id_or_number,
+                        )
+                    ],
+                },
+            )
+        normalized_timestamp = normalize_timestamp(timestamp)
+        updated = self._stamp_requisition(
+            {
+                **current,
+                "status": "Converted to PO",
+                "approval_status": "Converted to PO",
+            },
+            timestamp=normalized_timestamp,
+            actor=actor or DEFAULT_ACTOR,
+            operation_id=operation_id,
+        )
+        self._replace_requisition(requisitions, current["requisition_id"], updated)
+        return updated
+
     def preview_create(self, request: PurchaseRequisitionCreateRequest) -> dict[str, Any]:
         requisitions = self._read_requisitions_without_mutation()
         record, lines = self._new_requisition(request)
@@ -679,7 +724,7 @@ class PurchaseRequisitionsService:
         if target_status not in ALLOWED_STATUS_TRANSITIONS.get(current_status, set()):
             message = f"Cannot transition requisition from {current_status} to {target_status}."
             if current_status == "Approved" and target_status == "Converted to PO":
-                message = "Approved requisitions convert to PO only through the future Purchase Order workflow."
+                message = "Approved requisitions convert to PO only through the Purchase Orders conversion commit."
             errors.append(
                 validation_error(
                     field="status",
@@ -1107,6 +1152,22 @@ class PurchaseRequisitionsService:
         normalized = requisition_number.strip().lower()
         return next(
             (requisition for requisition in requisitions if requisition["requisition_number"].lower() == normalized),
+            None,
+        )
+
+    def _find_by_id_or_number(
+        self,
+        requisitions: list[dict[str, Any]],
+        requisition_id_or_number: str,
+    ) -> dict[str, Any] | None:
+        normalized = requisition_id_or_number.strip().lower()
+        return next(
+            (
+                requisition
+                for requisition in requisitions
+                if requisition["requisition_id"].lower() == normalized
+                or requisition["requisition_number"].lower() == normalized
+            ),
             None,
         )
 

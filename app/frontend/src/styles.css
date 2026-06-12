@@ -804,7 +804,9 @@ td {
 }
 
 .status-badge.approved,
-.status-badge.posted {
+.status-badge.posted,
+.status-badge.issued,
+.status-badge.received {
   color: #0b5573;
   background: #e4f3f9;
 }
@@ -823,6 +825,11 @@ td {
 .status-badge.converted {
   color: #0b5573;
   background: #e4f3f9;
+}
+
+.status-badge.partially {
+  color: #7a4a07;
+  background: #fff1d7;
 }
 
 .modal-backdrop {
@@ -1116,7 +1123,10 @@ td {
 .journal-line-grid select,
 .requisition-line-grid input,
 .requisition-line-grid select,
-.requisition-line-grid output {
+.requisition-line-grid output,
+.purchase-order-line-grid input,
+.purchase-order-line-grid select,
+.purchase-order-line-grid output {
   min-height: 36px;
   width: 100%;
   border: 1px solid var(--line);
@@ -1135,6 +1145,13 @@ td {
   align-items: center;
 }
 
+.purchase-order-line-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.25fr) minmax(130px, 0.82fr) minmax(84px, 0.5fr) minmax(96px, 0.58fr) minmax(108px, 0.62fr) minmax(150px, 0.95fr) minmax(120px, 0.75fr) minmax(150px, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+}
+
 .requisition-line-grid.header {
   padding: 0 4px;
   color: var(--text-muted);
@@ -1143,7 +1160,16 @@ td {
   text-transform: uppercase;
 }
 
-.requisition-line-grid output {
+.purchase-order-line-grid.header {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.requisition-line-grid output,
+.purchase-order-line-grid output {
   display: inline-flex;
   align-items: center;
   background: #f8fafb;
@@ -1289,12 +1315,15 @@ td {
   .journal-line-grid,
   .journal-line-grid.header,
   .requisition-line-grid,
-  .requisition-line-grid.header {
+  .requisition-line-grid.header,
+  .purchase-order-line-grid,
+  .purchase-order-line-grid.header {
     grid-template-columns: 1fr;
   }
 
   .journal-line-grid.header,
-  .requisition-line-grid.header {
+  .requisition-line-grid.header,
+  .purchase-order-line-grid.header {
     display: none;
   }
 
