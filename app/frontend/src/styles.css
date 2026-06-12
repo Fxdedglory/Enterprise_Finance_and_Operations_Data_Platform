@@ -783,7 +783,17 @@ td {
   background: #fff1d7;
 }
 
+.status-badge.on {
+  color: #7a4a07;
+  background: #fff1d7;
+}
+
 .status-badge.retired {
+  color: #8a1f18;
+  background: #fdebea;
+}
+
+.status-badge.inactive {
   color: #8a1f18;
   background: #fdebea;
 }

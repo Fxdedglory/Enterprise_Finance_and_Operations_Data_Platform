@@ -205,8 +205,8 @@ const erpDashboardModules = [
   },
   {
     label: "AP",
-    description: "Vendor invoices, approvals, liabilities, and payment run controls.",
-    status: "Workflow pending",
+    description: "Vendor controls plus future invoice, liability, and payment run workflows.",
+    status: "Vendor workflow live",
     route: "Accounts Payable",
     icon: FileOutput,
   },
@@ -264,11 +264,11 @@ const erpPageConfig = {
     ],
   },
   "Accounts Payable": {
-    description: "Manage vendor obligations with invoice validation, approval, posting, and payment controls.",
+    description: "Manage vendors through modal preview, confirmed commit, eligibility controls, and workflow audit events.",
     statusCards: [
-      ["Vendor Controls", "Pending", "Vendor create/edit/hold/block workflows are not active yet."],
-      ["Invoice Approval", "Pending", "Duplicate checks, match status, and posting are planned for later sprints."],
-      ["Payment Runs", "Pending", "Batch preview, approval, and cash-impact commit controls are pending."],
+      ["Vendor Management", "Active", "Create, edit, hold, block, and inactive controls use ERP preview and audit controls."],
+      ["Invoice Approval", "Pending", "Duplicate checks, match status, and posting await the AP invoice workflow."],
+      ["Payment Runs", "Pending", "Batch preview, approval, and cash-impact commit controls remain future scope."],
     ],
   },
   "Accounts Receivable": {
@@ -282,9 +282,9 @@ const erpPageConfig = {
   Procurement: {
     description: "Coordinate requisitions, purchase orders, receiving, and invoice matching through governed workflows.",
     statusCards: [
+      ["Vendor Dependency", "Available", "AP Vendor Management now provides Active-only vendor eligibility for future PO workflows."],
       ["Requisitions", "Pending", "Request, submit, approve, reject, and convert controls are planned."],
       ["Purchase Orders", "Pending", "Issue, revision, receipt, and close controls are not active yet."],
-      ["Receiving", "Pending", "Quantity tolerance and inventory-update workflows will be added later."],
     ],
   },
   Inventory: {
@@ -326,6 +326,10 @@ const normalBalances = ["Debit", "Credit"];
 const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
 const fiscalPeriodStatuses = ["Future", "Open", "Soft Closed", "Closed"];
 const journalEntryStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Posted", "Voided"];
+const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
+const vendorTypes = ["Supplier", "Service Provider", "Contractor", "Tax Authority", "Other"];
+const vendorPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
+const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
@@ -386,6 +390,29 @@ function defaultJournalEntryForm(journal = {}) {
     actor: journal.updated_by || journal.created_by || "erp.user@example.com",
     reason: "",
     lines: sourceLines.map((line, index) => defaultJournalLine(line, index + 1)),
+  };
+}
+
+function defaultVendorForm(vendor = {}) {
+  return {
+    vendor_number: vendor.vendor_number ?? "",
+    vendor_name: vendor.vendor_name ?? "",
+    vendor_type: vendor.vendor_type ?? "Supplier",
+    tax_id: vendor.tax_id ?? "",
+    payment_terms: vendor.payment_terms ?? "Net 30",
+    default_currency: vendor.default_currency ?? "USD",
+    status: vendor.status ?? "Draft",
+    address_line1: vendor.address_line1 ?? "",
+    address_line2: vendor.address_line2 ?? "",
+    city: vendor.city ?? "",
+    state: vendor.state ?? "",
+    postal_code: vendor.postal_code ?? "",
+    country: vendor.country ?? "US",
+    contact_name: vendor.contact_name ?? "",
+    contact_email: vendor.contact_email ?? "",
+    contact_phone: vendor.contact_phone ?? "",
+    banking_reference: vendor.banking_reference ?? "",
+    actor: vendor.updated_by || vendor.created_by || "erp.user@example.com",
   };
 }
 
@@ -539,6 +566,50 @@ function journalEntryWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "status") {
     return `${basePath}/${modal.journal.journal_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function vendorRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+    };
+  }
+  const common = {
+    vendor_name: form.vendor_name,
+    vendor_type: form.vendor_type,
+    tax_id: form.tax_id,
+    payment_terms: form.payment_terms,
+    default_currency: form.default_currency,
+    address_line1: form.address_line1,
+    address_line2: form.address_line2,
+    city: form.city,
+    state: form.state,
+    postal_code: form.postal_code,
+    country: form.country,
+    contact_name: form.contact_name,
+    contact_email: form.contact_email,
+    contact_phone: form.contact_phone,
+    banking_reference: form.banking_reference,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    vendor_number: form.vendor_number,
+    status: form.status,
+    ...common,
+  };
+}
+
+function vendorWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ap/vendors";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.vendor.vendor_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.vendor.vendor_id}/status/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -711,6 +782,13 @@ function App() {
   const [journalEntryForm, setJournalEntryForm] = useState(() => defaultJournalEntryForm());
   const [journalEntryPreview, setJournalEntryPreview] = useState(null);
   const [journalEntryErrors, setJournalEntryErrors] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [vendorsLoading, setVendorsLoading] = useState(false);
+  const [vendorBusy, setVendorBusy] = useState(false);
+  const [vendorModal, setVendorModal] = useState(null);
+  const [vendorForm, setVendorForm] = useState(() => defaultVendorForm());
+  const [vendorPreview, setVendorPreview] = useState(null);
+  const [vendorErrors, setVendorErrors] = useState([]);
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -800,6 +878,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setJournalEntriesLoading(false);
+    }
+  }, []);
+
+  const loadVendors = useCallback(async () => {
+    setVendorsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ap/vendors");
+      setVendors(payload.vendors ?? []);
+      setVendorErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Vendor Management unavailable";
+      setVendorErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setVendorsLoading(false);
     }
   }, []);
 
@@ -1048,6 +1141,70 @@ function App() {
     }
   }
 
+  async function postVendorWorkflow(phase, { confirm = false } = {}) {
+    if (!vendorModal) return null;
+    const response = await fetch(apiUrl(vendorWorkflowPath(vendorModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(vendorRequestBody(vendorForm, vendorModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewVendorWorkflow() {
+    if (!vendorModal) return;
+    setVendorBusy(true);
+    setVendorPreview(null);
+    setVendorErrors([]);
+    try {
+      const payload = await postVendorWorkflow("preview");
+      setVendorPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setVendorErrors(errors);
+      setMessage(errors.length ? "Vendor validation needs attention" : "Vendor Management preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setVendorErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setVendorBusy(false);
+    }
+  }
+
+  async function commitVendorWorkflow() {
+    if (!vendorModal || !vendorPreview?.validation?.valid) return;
+    setVendorBusy(true);
+    setVendorErrors([]);
+    try {
+      await postVendorWorkflow("commit", { confirm: true });
+      setMessage("Vendor Management workflow committed");
+      setVendorModal(null);
+      setVendorPreview(null);
+      setVendorForm(defaultVendorForm());
+      await loadVendors();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setVendorErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setVendorBusy(false);
+    }
+  }
+
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
       setMessage("Action cancelled");
@@ -1097,6 +1254,14 @@ function App() {
       });
     }
   }, [active, loadChartAccounts, loadFiscalPeriods, loadJournalEntries]);
+
+  useEffect(() => {
+    if (active === "Accounts Payable") {
+      loadVendors().catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Vendor Management data unavailable");
+      });
+    }
+  }, [active, loadVendors]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -1298,6 +1463,45 @@ function App() {
     setJournalEntryErrors([]);
   }
 
+  function resetVendorModal() {
+    setVendorModal(null);
+    setVendorForm(defaultVendorForm());
+    setVendorPreview(null);
+    setVendorErrors([]);
+  }
+
+  function openVendorCreate() {
+    setVendorModal({ mode: "create", title: "Create Vendor" });
+    setVendorForm(defaultVendorForm());
+    setVendorPreview(null);
+    setVendorErrors([]);
+  }
+
+  function openVendorEdit(vendor) {
+    setVendorModal({ mode: "edit", title: "Edit Vendor", vendor });
+    setVendorForm(defaultVendorForm(vendor));
+    setVendorPreview(null);
+    setVendorErrors([]);
+  }
+
+  function openVendorStatus(vendor, targetStatus) {
+    setVendorModal({
+      mode: "status",
+      title: `${targetStatus} Vendor`,
+      vendor,
+      targetStatus,
+    });
+    setVendorForm(defaultVendorForm({ ...vendor, status: targetStatus }));
+    setVendorPreview(null);
+    setVendorErrors([]);
+  }
+
+  function updateVendorForm(field, value) {
+    setVendorForm((current) => ({ ...current, [field]: value }));
+    setVendorPreview(null);
+    setVendorErrors([]);
+  }
+
   function updateTrialBalanceFilter(field, value) {
     setTrialBalanceFilters((current) => ({ ...current, [field]: value }));
   }
@@ -1369,6 +1573,8 @@ function App() {
             <div className="public-dashboard-note">
               {active === "General Ledger"
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                : active === "Accounts Payable"
+                ? "Accounts Payable: vendors use modal preview, confirmed commit, CSV persistence, Active-only eligibility, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -1452,7 +1658,27 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && erpPageConfig[active] && (
+        {active === "Accounts Payable" && (
+          <AccountsPayablePage
+            busy={vendorBusy}
+            errors={vendorErrors}
+            form={vendorForm}
+            loading={vendorsLoading}
+            modal={vendorModal}
+            onCloseModal={resetVendorModal}
+            onCommit={commitVendorWorkflow}
+            onCreate={openVendorCreate}
+            onEdit={openVendorEdit}
+            onFormChange={updateVendorForm}
+            onPreview={previewVendorWorkflow}
+            onRefresh={loadVendors}
+            onStatusChange={openVendorStatus}
+            preview={vendorPreview}
+            vendors={vendors}
+          />
+        )}
+
+        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -1540,7 +1766,7 @@ function ErpDashboardPage({ onNavigate }) {
         </Panel>
         <Panel title="Transactional Empty State" meta="shell only">
           <div className="empty-state tall">
-            ERP module pages are ready to host modal-first workflows. No GL, AP, AR, Procurement, Inventory, Fixed Assets, or Reporting transactions are enabled yet.
+            ERP module pages are ready to host modal-first workflows. General Ledger and AP Vendor Management are active; AR, Procurement, Inventory, Fixed Assets, and subledger workflows remain staged for later sprints.
           </div>
         </Panel>
       </section>
@@ -1815,6 +2041,202 @@ function GeneralLedgerPage({
       )}
     </>
   );
+}
+
+function AccountsPayablePage({
+  busy,
+  errors,
+  form,
+  loading,
+  modal,
+  onCloseModal,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  onStatusChange,
+  preview,
+  vendors,
+}) {
+  const sortedVendors = [...vendors].sort((left, right) =>
+    String(left.vendor_number).localeCompare(String(right.vendor_number)),
+  );
+  const activeCount = vendors.filter((vendor) => vendor.status === "Active").length;
+  const onHoldCount = vendors.filter((vendor) => vendor.status === "On Hold").length;
+  const blockedCount = vendors.filter((vendor) => vendor.status === "Blocked").length;
+  const inactiveCount = vendors.filter((vendor) => vendor.status === "Inactive").length;
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Accounts Payable Vendor Management status">
+        <Metric label="Vendors" value={formatNumber(vendors.length)} tone="teal" />
+        <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
+        <Metric label="On hold" value={formatNumber(onHoldCount)} tone="amber" />
+        <Metric label="Blocked" value={formatNumber(blockedCount)} tone="red" />
+        <Metric label="Inactive" value={formatNumber(inactiveCount)} tone="violet" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Vendor Management" meta={loading ? "loading" : `${vendors.length} vendors`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Govern supplier master data with non-mutating previews, confirmed commits, Active-only transaction eligibility, and Accounts Payable audit events.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+                <Plus size={16} />
+                <span>Create Vendor</span>
+              </button>
+            </div>
+          </div>
+
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+
+          {sortedVendors.length ? (
+            <VendorsTable
+              busy={busy}
+              onEdit={onEdit}
+              onStatusChange={onStatusChange}
+              vendors={sortedVendors}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No Accounts Payable vendors exist yet. Create the first vendor before AP invoice and procurement workflows are activated.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Vendor Governance" meta="ERP-04 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Vendor create, edit, and status changes validate before writing CSV data."],
+              ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before persistence."],
+              ["Eligibility", "Active only", "Future AP invoice and PO workflows can transact only with Active vendors."],
+              ["Audit", "Appending", "Each vendor commit appends an Accounts Payable workflow operation event."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Inactive vendor reactivation remains a future explicit workflow.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      {modal && (
+        <VendorModal
+          busy={busy}
+          errors={errors}
+          form={form}
+          modal={modal}
+          onClose={onCloseModal}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onPreview={onPreview}
+          preview={preview}
+        />
+      )}
+    </>
+  );
+}
+
+function VendorsTable({ busy, onEdit, onStatusChange, vendors }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Vendor</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Terms</th>
+            <th>Currency</th>
+            <th>Contact</th>
+            <th>Eligible</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {vendors.map((vendor) => (
+            <tr key={vendor.vendor_id}>
+              <td>{vendor.vendor_number}</td>
+              <td>{vendor.vendor_name}</td>
+              <td>{vendor.vendor_type}</td>
+              <td>{vendor.payment_terms}</td>
+              <td>{vendor.default_currency}</td>
+              <td>{vendor.contact_name || vendor.contact_email || "Not set"}</td>
+              <td>{vendor.transaction_eligible ? "Eligible" : "Not eligible"}</td>
+              <td>
+                <StatusBadge status={vendor.status} />
+              </td>
+              <td>{vendor.updated_at || vendor.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy}
+                    onClick={() => onEdit(vendor)}
+                    title="Edit vendor"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {vendorStatusActionsFor(vendor).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(vendor, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function vendorStatusActionsFor(vendor) {
+  if (vendor.status === "Draft") {
+    return [
+      { status: "Active", label: "Activate vendor", icon: CheckCircle2 },
+      { status: "Inactive", label: "Set vendor inactive", icon: Archive },
+    ];
+  }
+  if (vendor.status === "Active") {
+    return [
+      { status: "On Hold", label: "Place vendor on hold", icon: Ban },
+      { status: "Blocked", label: "Block vendor", icon: Lock },
+      { status: "Inactive", label: "Set vendor inactive", icon: Archive },
+    ];
+  }
+  if (vendor.status === "On Hold") {
+    return [
+      { status: "Active", label: "Release vendor hold", icon: Unlock },
+      { status: "Blocked", label: "Block vendor", icon: Lock },
+      { status: "Inactive", label: "Set vendor inactive", icon: Archive },
+    ];
+  }
+  if (vendor.status === "Blocked") {
+    return [
+      { status: "On Hold", label: "Move vendor to on hold", icon: Ban },
+      { status: "Inactive", label: "Set vendor inactive", icon: Archive },
+    ];
+  }
+  return [];
 }
 
 function ChartAccountsTable({ accounts, busy, onEdit, onStatusChange }) {
@@ -2723,6 +3145,272 @@ function JournalEntryModal({
             <div>
               <span>Lines</span>
               <strong>{formatNumber(previewLines.length)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function VendorModal({
+  busy,
+  errors,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewVendor = preview?.preview?.vendor;
+  const bankingSummary = preview?.request_summary?.banking_reference_changed
+    ? "Change flagged"
+    : preview?.request_summary?.banking_reference_supplied
+    ? "Supplied"
+    : "No change";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Vendor Management</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.vendor.vendor_number} from {modal.vendor.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Status changes are previewed first and only persist after confirmed commit. Only Active vendors are eligible for future AP invoice and procurement transactions.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Vendor number</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("vendor_number", event.target.value)}
+                value={form.vendor_number}
+              />
+            </label>
+            <label className="form-field">
+              <span>Vendor name</span>
+              <input
+                onChange={(event) => onFormChange("vendor_name", event.target.value)}
+                value={form.vendor_name}
+              />
+            </label>
+            <label className="form-field">
+              <span>Vendor type</span>
+              <select
+                onChange={(event) => onFormChange("vendor_type", event.target.value)}
+                value={form.vendor_type}
+              >
+                {!vendorTypes.includes(form.vendor_type) && <option value={form.vendor_type}>{form.vendor_type}</option>}
+                {vendorTypes.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Payment terms</span>
+              <select
+                onChange={(event) => onFormChange("payment_terms", event.target.value)}
+                value={form.payment_terms}
+              >
+                {!vendorPaymentTerms.includes(form.payment_terms) && <option value={form.payment_terms}>{form.payment_terms}</option>}
+                {vendorPaymentTerms.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Default currency</span>
+              <select
+                onChange={(event) => onFormChange("default_currency", event.target.value)}
+                value={form.default_currency}
+              >
+                {!vendorCurrencies.includes(form.default_currency) && <option value={form.default_currency}>{form.default_currency}</option>}
+                {vendorCurrencies.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Tax ID</span>
+              <input
+                onChange={(event) => onFormChange("tax_id", event.target.value)}
+                value={form.tax_id}
+              />
+            </label>
+            {modal.mode === "create" && (
+              <label className="form-field">
+                <span>Status</span>
+                <select
+                  onChange={(event) => onFormChange("status", event.target.value)}
+                  value={form.status}
+                >
+                  {vendorStatuses.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="form-field">
+              <span>Country</span>
+              <input
+                onChange={(event) => onFormChange("country", event.target.value)}
+                value={form.country}
+              />
+            </label>
+            <label className="form-field span-2">
+              <span>Address line 1</span>
+              <input
+                onChange={(event) => onFormChange("address_line1", event.target.value)}
+                value={form.address_line1}
+              />
+            </label>
+            <label className="form-field span-2">
+              <span>Address line 2</span>
+              <input
+                onChange={(event) => onFormChange("address_line2", event.target.value)}
+                value={form.address_line2}
+              />
+            </label>
+            <label className="form-field">
+              <span>City</span>
+              <input
+                onChange={(event) => onFormChange("city", event.target.value)}
+                value={form.city}
+              />
+            </label>
+            <label className="form-field">
+              <span>State</span>
+              <input
+                onChange={(event) => onFormChange("state", event.target.value)}
+                value={form.state}
+              />
+            </label>
+            <label className="form-field">
+              <span>Postal code</span>
+              <input
+                onChange={(event) => onFormChange("postal_code", event.target.value)}
+                value={form.postal_code}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact name</span>
+              <input
+                onChange={(event) => onFormChange("contact_name", event.target.value)}
+                value={form.contact_name}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact email</span>
+              <input
+                onChange={(event) => onFormChange("contact_email", event.target.value)}
+                type="email"
+                value={form.contact_email}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact phone</span>
+              <input
+                onChange={(event) => onFormChange("contact_phone", event.target.value)}
+                value={form.contact_phone}
+              />
+            </label>
+            <label className="form-field">
+              <span>Banking reference</span>
+              <input
+                onChange={(event) => onFormChange("banking_reference", event.target.value)}
+                value={form.banking_reference}
+              />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewVendor && (
+          <div className="preview-summary">
+            <div>
+              <span>Vendor</span>
+              <strong>
+                {previewVendor.vendor_number} - {previewVendor.vendor_name}
+              </strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Eligibility</span>
+              <strong>{preview.preview.transaction_eligible_after_commit ? "Eligible" : "Not eligible"}</strong>
+            </div>
+            <div>
+              <span>Banking</span>
+              <strong>{bankingSummary}</strong>
             </div>
           </div>
         )}

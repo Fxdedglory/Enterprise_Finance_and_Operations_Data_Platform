@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 Chart of Accounts and Fiscal Periods operational files and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files and the ERP-04 AP Vendor Management file, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -346,6 +346,51 @@ Calculation contract:
 - Report reads do not mutate the operational CSV files.
 - Report reads do not append to `metadata/workflow_operations.json`.
 
+## ERP-04-01 Vendors Operational File
+
+`data/erp/vendors.csv` is the operational Accounts Payable vendor master file. It is maintained by `app/backend/erp_vendors.py` and written only by confirmed commit endpoints.
+
+Fields:
+
+```text
+vendor_id
+vendor_number
+vendor_name
+vendor_type
+tax_id
+payment_terms
+default_currency
+status
+address_line1
+address_line2
+city
+state
+postal_code
+country
+contact_name
+contact_email
+contact_phone
+banking_reference
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported vendor statuses:
+
+```text
+Draft
+Active
+On Hold
+Blocked
+Inactive
+```
+
+Only Active vendors are transaction eligible for future AP invoice, purchase order, and payment workflows. Draft, On Hold, Blocked, and Inactive vendors are not eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. `source_operation_id` links each committed vendor version to the corresponding event in `metadata/workflow_operations.json`.
+
 ## Target Operational ERP Files
 
 Most roadmap domain files are not present yet.
@@ -356,7 +401,7 @@ Most roadmap domain files are not present yet.
 | `data/erp/journal_entries.csv` | Present | `data/synthetic/netsuite/journal_entries.csv` |
 | `data/erp/journal_entry_lines.csv` | Present | `data/synthetic/netsuite/journal_entry_lines.csv` |
 | `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
-| `data/erp/vendors.csv` | Missing | `data/synthetic/netsuite/vendors.csv` |
+| `data/erp/vendors.csv` | Present | `data/synthetic/netsuite/vendors.csv` |
 | `data/erp/ap_invoices.csv` | Missing | `data/synthetic/netsuite/vendor_bills.csv` |
 | `data/erp/ap_invoice_lines.csv` | Missing | `data/synthetic/netsuite/vendor_bill_lines.csv` |
 | `data/erp/payment_runs.csv` | Missing | None found |

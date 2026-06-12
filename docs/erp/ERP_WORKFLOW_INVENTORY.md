@@ -4,7 +4,7 @@ Date: 2026-06-12
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, the first General Ledger transactional workflows, and the first General Ledger report. Chart of Accounts, Fiscal Periods, and Journal Entries use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, and the first Accounts Payable master-data workflow. Chart of Accounts, Fiscal Periods, Journal Entries, and AP Vendor Management use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -25,6 +25,9 @@ The repository supports simulator operations, the first General Ledger transacti
 | Journal Entries preview | General Ledger modal | `POST /api/erp/gl/journal-entries/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview` | No | None | Standard preview response and preview hash |
 | Journal Entries commit | General Ledger modal | `POST /api/erp/gl/journal-entries/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` | Writes/updates journal header and line CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Trial Balance report | Financial Reporting page | `GET /api/erp/reports/trial-balance` | No | None | Reads posted journal headers/lines, accounts, and fiscal periods without audit append |
+| Vendor Management list | Accounts Payable page | `GET /api/erp/ap/vendors` | No | None | Reads `data/erp/vendors.csv` |
+| Vendor Management preview | Accounts Payable modal | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/preview` | No | None | Standard preview response and preview hash |
+| Vendor Management commit | Accounts Payable modal | `POST /api/erp/ap/vendors/commit`, `POST /api/erp/ap/vendors/{vendor_id}/commit`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` | Writes/updates vendor CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -38,7 +41,7 @@ The repository supports simulator operations, the first General Ledger transacti
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries while AP, AR, Procurement, and Inventory workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, and ERP-04 uses it for AP Vendor Management. AR, Procurement, Inventory, Fixed Assets, and most AP subledger workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -69,7 +72,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -160,11 +163,36 @@ Explicitly still pending:
 - Broader financial reporting package and close dashboard.
 - Audit Log read/filter API.
 
+## ERP-04-01 Vendor Management Status
+
+ERP-04-01 added the first Accounts Payable transactional master-data workflow.
+
+Implemented behavior:
+
+- Accounts Payable page renders a Vendor Management table and empty state instead of a placeholder.
+- Create vendor modal supports form input, validation display, preview, and commit.
+- Edit vendor modal supports non-status vendor attribute changes.
+- Status actions support Draft, Active, On Hold, Blocked, and Inactive transition previews and commits.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Vendor Management audit event to `metadata/workflow_operations.json`.
+- Operational records persist to `data/erp/vendors.csv`.
+- `VendorManagementService.is_vendor_transaction_eligible` returns true only for Active vendors.
+- Banking reference changes are represented in audit request/result summaries.
+- Procurement placeholder copy acknowledges AP vendor eligibility as a future PO/requisition dependency.
+
+Explicitly still pending:
+
+- AP invoice entry and approval.
+- Payment runs.
+- Procurement requisition, PO, receiving, and invoice matching workflows.
+- Inactive vendor reactivation workflow.
+- Audit Log read/filter API.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries.
-- ERP domain preview and commit endpoints beyond GL-01, GL-02, and GL-03.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, and `journal_entry_lines.csv`.
+- Modal form workflows beyond General Ledger and AP Vendor Management.
+- ERP domain preview and commit endpoints beyond GL and AP Vendor Management.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, and `vendors.csv`.
 - Reporting APIs beyond Trial Balance.
 - No role-aware workflow gates.
 
@@ -175,7 +203,7 @@ Explicitly still pending:
 | GL-01 Chart of Accounts Management | `data/erp/chart_of_accounts.csv`, GL modal UI, preview/commit endpoints, audit append | Implemented |
 | GL-02 Journal Entry Workflow | `data/erp/journal_entries.csv`, `data/erp/journal_entry_lines.csv`, GL modal UI, preview/commit endpoints, approval/posting transitions, audit append | Implemented |
 | GL-03 Fiscal Period Open/Close | `data/erp/fiscal_periods.csv`, GL modal UI, preview/commit endpoints, audit append, posting eligibility helper | Implemented |
-| AP-01 Vendor Management | Generated `vendors.csv` exists | Not implemented as operational workflow |
+| AP-01 Vendor Management | `data/erp/vendors.csv`, AP modal UI, preview/commit endpoints, Active-only eligibility helper, audit append | Implemented |
 | AP-02 Invoice Entry and Approval | Generated `vendor_bills` source tables exist | Not implemented as operational workflow |
 | AP-03 Payment Run | No AP payment run table found | Missing |
 | AR-01 Customer Management | Generated `customers.csv` exists | Not implemented as operational workflow |

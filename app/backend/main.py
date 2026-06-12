@@ -39,6 +39,12 @@ from app.backend.erp_journal_entries import (
     JournalEntryUpdateRequest,
 )
 from app.backend.erp_trial_balance import TrialBalanceFilters, TrialBalanceService
+from app.backend.erp_vendors import (
+    VendorCreateRequest,
+    VendorManagementService,
+    VendorStatusRequest,
+    VendorUpdateRequest,
+)
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -455,6 +461,7 @@ journal_entries_service = JournalEntriesService(
     fiscal_periods_service=fiscal_periods_service,
 )
 trial_balance_service = TrialBalanceService()
+vendor_management_service = VendorManagementService()
 
 
 app.add_middleware(
@@ -1176,6 +1183,70 @@ def trial_balance_report(
             account_type=account_type.strip(),
             include_zero_activity=include_zero_activity,
         )
+    )
+
+
+@app.get("/api/erp/ap/vendors")
+def list_ap_vendors() -> dict[str, Any]:
+    vendors = vendor_management_service.list_vendors()
+    return {"vendors": vendors, "count": len(vendors)}
+
+
+@app.post("/api/erp/ap/vendors/preview")
+def preview_create_ap_vendor(request: VendorCreateRequest) -> dict[str, Any]:
+    return vendor_management_service.preview_create(request)
+
+
+@app.post("/api/erp/ap/vendors/commit")
+def commit_create_ap_vendor(
+    request: VendorCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return vendor_management_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/vendors/{vendor_id}/preview")
+def preview_update_ap_vendor(
+    vendor_id: str,
+    request: VendorUpdateRequest,
+) -> dict[str, Any]:
+    return vendor_management_service.preview_update(vendor_id, request)
+
+
+@app.post("/api/erp/ap/vendors/{vendor_id}/commit")
+def commit_update_ap_vendor(
+    vendor_id: str,
+    request: VendorUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return vendor_management_service.commit_update(
+        vendor_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/vendors/{vendor_id}/status/preview")
+def preview_ap_vendor_status_change(
+    vendor_id: str,
+    request: VendorStatusRequest,
+) -> dict[str, Any]:
+    return vendor_management_service.preview_status_change(vendor_id, request)
+
+
+@app.post("/api/erp/ap/vendors/{vendor_id}/status/commit")
+def commit_ap_vendor_status_change(
+    vendor_id: str,
+    request: VendorStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return vendor_management_service.commit_status_change(
+        vendor_id,
+        request,
+        confirmation_header=x_confirm_generation,
     )
 
 

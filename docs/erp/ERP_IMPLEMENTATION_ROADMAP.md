@@ -32,11 +32,13 @@ Already present:
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
 - ERP-03-04 General Ledger Trial Balance report with posted-journal-only aggregation and read-only report API/UI.
+- ERP-04-01 Accounts Payable Vendor Management workflow with modal preview, confirmed commit, CSV persistence, Active-only transaction eligibility helper, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
-- AP, AR, Procurement, Inventory, Fixed Assets, broader Reporting, and Close workflows.
+- AP invoice approval and payment run workflows.
+- AR, Procurement, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -106,8 +108,8 @@ Implemented:
 
 Still pending:
 
-- Modal workflow screens beyond General Ledger Chart of Accounts and Fiscal Periods.
-- Domain API routes beyond General Ledger Chart of Accounts and Fiscal Periods.
+- Modal workflow screens beyond implemented General Ledger and AP Vendor Management workflows.
+- Domain API routes beyond implemented General Ledger and AP Vendor Management workflows.
 - Audit log API read/filter endpoint.
 - ERP role matrix implementation.
 
@@ -213,20 +215,55 @@ Explicitly not implemented in ERP-03:
 - Subledger workflows.
 - Broader reporting workflows beyond Trial Balance.
 
+## Sprint ERP-04: Accounts Payable Foundations
+
+Status: Vendor Management implemented as ERP-04-01. AP invoice approval and payment runs remain intentionally unimplemented.
+
+ERP-04-01 implemented:
+
+- `data/erp/vendors.csv`.
+- `app/backend/erp_vendors.py` service.
+- `GET /api/erp/ap/vendors`.
+- Preview and commit endpoints for create, update, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Accounts Payable page with Vendor Management table, create/edit/status modal, validation errors, preview state, and confirmed commit.
+- Vendor transaction eligibility helper: `VendorManagementService.is_vendor_transaction_eligible`.
+- Procurement placeholder copy now acknowledges AP vendor eligibility as a future purchase workflow dependency.
+
+ERP-04-01 validation:
+
+- Vendor number is required and unique.
+- Vendor name, vendor type, payment terms, and default currency are required.
+- Default currency is normalized to uppercase and must be a three-letter code.
+- Contact email must be valid when supplied.
+- Supported statuses are Draft, Active, On Hold, Blocked, and Inactive.
+- Only Active vendors are eligible for future AP invoice and procurement transactions.
+- Invalid status transitions are rejected.
+- Inactive-to-Active reactivation is deferred to a future explicit workflow.
+- Banking reference changes are highlighted in audit request/result summaries.
+- Preview paths do not mutate `data/erp/vendors.csv`.
+
+Explicitly not implemented in ERP-04-01:
+
+- AP invoices.
+- Payment runs.
+- Procurement workflows.
+- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance are stable:
+After workflow foundation, shell, GL workflows, Trial Balance, and AP Vendor Management are stable:
 
 1. GL detail reporting.
 2. Posted journal reversal workflow.
-3. Vendor management.
+3. AP invoice and payment run.
 4. Requisitions, purchase orders, receiving.
-5. AP invoice and payment run.
-6. Item master, warehouses, inventory transactions, cycle counts.
-7. Customer management, AR invoices, cash receipts, AR aging.
-8. Fixed assets, depreciation, transfers, disposals.
-9. Financial reporting package and close dashboard.
-10. ERP Administration, RBAC hardening, and analytics readiness.
+5. Item master, warehouses, inventory transactions, cycle counts.
+6. Customer management, AR invoices, cash receipts, AR aging.
+7. Fixed assets, depreciation, transfers, disposals.
+8. Financial reporting package and close dashboard.
+9. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails
 

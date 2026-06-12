@@ -6,9 +6,9 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. AP, AR, Procurement, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04-01 adds AP Vendor Management. AP invoices, payments, AR, Procurement, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04-01 added AP Vendor Management backend routes.
 
 ## Request Models
 
@@ -31,6 +31,9 @@ Current request models:
 | `JournalEntryUpdateRequest` | `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/commit` |
 | `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
 | `TrialBalanceFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `include_zero_activity` | `GET /api/erp/reports/trial-balance` query parameters |
+| `VendorCreateRequest` | `vendor_number`, `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, `status`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/commit` |
+| `VendorUpdateRequest` | `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/commit` |
+| `VendorStatusRequest` | `status`, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/status/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` |
 
 ## Existing Routes
 
@@ -205,6 +208,20 @@ filters_applied
 
 Trial Balance includes only Journal Entries with `status = Posted`. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded. The endpoint is read-only and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-03-04.
 
+### ERP Accounts Payable Vendor Management
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/ap/vendors` | List committed operational vendor records with transaction eligibility flag | None |
+| POST | `/api/erp/ap/vendors/preview` | Validate and preview vendor creation | None |
+| POST | `/api/erp/ap/vendors/commit` | Commit vendor creation to `data/erp/vendors.csv` and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ap/vendors/{vendor_id}/preview` | Validate and preview vendor attribute update | None |
+| POST | `/api/erp/ap/vendors/{vendor_id}/commit` | Commit vendor attribute update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ap/vendors/{vendor_id}/status/preview` | Validate and preview vendor status transition | None |
+| POST | `/api/erp/ap/vendors/{vendor_id}/status/commit` | Commit vendor status transition and append audit | `X-Confirm-Generation: true` |
+
+Status support is limited to Draft, Active, On Hold, Blocked, and Inactive. Only Active vendors are eligible for future AP invoice and procurement transactions. Inactive-to-Active reactivation is deferred to a future explicit workflow. Banking reference changes are represented in audit request/result summaries.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -228,7 +245,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages. The Procurement placeholder notes that AP vendor eligibility is available for future requisition and purchase order workflows.
 
 ## Existing Confirmation Behavior
 
@@ -252,7 +269,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, and Journal Entries commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, and AP Vendor Management commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -283,7 +300,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, and ERP-03-04 Trial Balance:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, and ERP-04-01 Vendor Management:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -291,6 +308,8 @@ Future endpoints to add after GL-01, GL-02, GL-03, and ERP-03-04 Trial Balance:
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
+| POST | `/api/erp/ap/invoices/preview` | Validate and preview future AP invoice entry |
+| POST | `/api/erp/ap/payment-runs/preview` | Validate and preview future AP payment run |
 
 Remaining common backend primitives before broader domain expansion:
 
@@ -367,6 +386,22 @@ Implemented tests in `tests/test_erp_trial_balance.py`:
 - Period and date filters work.
 - Report GET does not mutate CSV files.
 - Report GET does not append workflow audit events.
+
+Implemented tests in `tests/test_erp_vendors.py`:
+
+- Vendor create preview does not mutate data.
+- Vendor create commit requires `X-Confirm-Generation: true`.
+- Vendor create commit writes the CSV record.
+- Vendor create commit appends an audit event.
+- Duplicate vendor number is rejected.
+- Missing vendor name is rejected.
+- Invalid contact email is rejected.
+- Default currency is normalized or invalid rejected.
+- Status change preview does not mutate data.
+- Status change commit updates status and audit event.
+- Invalid status transition is rejected.
+- Vendor eligibility helper returns true only for Active vendors.
+- Banking reference changes are represented in audit summaries.
 
 Still needed for future domain routes:
 
