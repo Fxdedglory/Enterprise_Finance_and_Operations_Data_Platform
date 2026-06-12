@@ -16,13 +16,13 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-03-02:
+Current UI after ERP-03-03:
 
 - Single-page React admin console.
 - Dark left sidebar.
 - Light workspace.
 - ERP Dashboard and transactional placeholder pages.
-- General Ledger page with active Chart of Accounts and Fiscal Periods tables, create/edit/status modals, validation display, preview summary, and confirmed commit controls.
+- General Ledger page with active Chart of Accounts, Fiscal Periods, and Journal Entries tables, create/edit/status modals, validation display, preview summary, and confirmed commit controls.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
@@ -116,7 +116,7 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts and Fiscal Periods tables exist | Domain records and reports | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, and Journal Entries tables exist | Domain records and reports | Partial |
 | Actions | GL uses modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
 | Forms | Chart of Accounts and Fiscal Periods create/edit/status modals exist | Modal forms per workflow | Partial |
 | Preview | Chart of Accounts and Fiscal Periods preview summaries exist | Preview before commit | Partial |
@@ -156,7 +156,7 @@ List/table view
 -> Audit event visible in Audit Log
 ```
 
-Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts and Fiscal Periods already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
+Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, and Journal Entries already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
 
 ## Screenshot Needs
 
@@ -167,6 +167,7 @@ Before pixel-level alignment, obtain or create approved references for:
 - Chart of Accounts modal and preview state.
 - Fiscal Periods modal and preview state.
 - Journal Entry modal and balanced/unbalanced validation states.
+- Journal approval and posting action preview states.
 - ERP Administration page.
 - Audit Log page.
 - Mobile sidebar/table behavior.

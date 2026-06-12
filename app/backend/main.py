@@ -32,6 +32,12 @@ from app.backend.erp_fiscal_periods import (
     FiscalPeriodStatusRequest,
     FiscalPeriodUpdateRequest,
 )
+from app.backend.erp_journal_entries import (
+    JournalEntriesService,
+    JournalEntryActionRequest,
+    JournalEntryCreateRequest,
+    JournalEntryUpdateRequest,
+)
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -443,6 +449,10 @@ def _domain_snapshot() -> dict[str, Any]:
 app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
 chart_accounts_service = ChartOfAccountsService()
 fiscal_periods_service = FiscalPeriodsService()
+journal_entries_service = JournalEntriesService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
 
 
 app.add_middleware(
@@ -1067,6 +1077,78 @@ def commit_fiscal_period_status_change(
 ) -> dict[str, Any]:
     return fiscal_periods_service.commit_status_change(
         period_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/gl/journal-entries")
+def list_journal_entries() -> dict[str, Any]:
+    journals = journal_entries_service.list_journals()
+    return {"journals": journals, "count": len(journals)}
+
+
+@app.get("/api/erp/gl/journal-entries/{journal_id}")
+def get_journal_entry(journal_id: str) -> dict[str, Any]:
+    return journal_entries_service.get_journal(journal_id)
+
+
+@app.post("/api/erp/gl/journal-entries/preview")
+def preview_create_journal_entry(request: JournalEntryCreateRequest) -> dict[str, Any]:
+    return journal_entries_service.preview_create(request)
+
+
+@app.post("/api/erp/gl/journal-entries/commit")
+def commit_create_journal_entry(
+    request: JournalEntryCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return journal_entries_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/journal-entries/{journal_id}/preview")
+def preview_update_journal_entry(
+    journal_id: str,
+    request: JournalEntryUpdateRequest,
+) -> dict[str, Any]:
+    return journal_entries_service.preview_update(journal_id, request)
+
+
+@app.post("/api/erp/gl/journal-entries/{journal_id}/commit")
+def commit_update_journal_entry(
+    journal_id: str,
+    request: JournalEntryUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return journal_entries_service.commit_update(
+        journal_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/journal-entries/{journal_id}/{action_key}/preview")
+def preview_journal_entry_action(
+    journal_id: str,
+    action_key: str,
+    request: JournalEntryActionRequest,
+) -> dict[str, Any]:
+    return journal_entries_service.preview_action(journal_id, action_key, request)
+
+
+@app.post("/api/erp/gl/journal-entries/{journal_id}/{action_key}/commit")
+def commit_journal_entry_action(
+    journal_id: str,
+    action_key: str,
+    request: JournalEntryActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return journal_entries_service.commit_action(
+        journal_id,
+        action_key,
         request,
         confirmation_header=x_confirm_generation,
     )

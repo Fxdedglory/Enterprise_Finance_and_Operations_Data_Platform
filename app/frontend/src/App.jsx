@@ -199,7 +199,7 @@ const erpDashboardModules = [
   {
     label: "General Ledger",
     description: "Accounts, fiscal periods, journal governance, and close controls.",
-    status: "Foundations live",
+    status: "Workflows live",
     route: "General Ledger",
     icon: CircleDollarSign,
   },
@@ -256,11 +256,11 @@ const erpDashboardModules = [
 
 const erpPageConfig = {
   "General Ledger": {
-    description: "Maintain accounts and fiscal periods through modal preview, confirmed commit, and workflow audit events.",
+    description: "Maintain accounts, fiscal periods, and journals through modal preview, confirmed commit, and workflow audit events.",
     statusCards: [
       ["Chart of Accounts", "Active", "Create, edit, and status-change workflows use ERP preview and audit controls."],
       ["Fiscal Periods", "Active", "Open, soft-close, close, and explicit reopen controls are audit-backed."],
-      ["Journal Entries", "Pending", "Draft, approval, post, reversal, and lock controls are not active yet."],
+      ["Journal Entries", "Active", "Draft, approval, reject, post, void, and return-to-draft controls are audit-backed."],
     ],
   },
   "Accounts Payable": {
@@ -325,6 +325,7 @@ const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"]
 const normalBalances = ["Debit", "Credit"];
 const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
 const fiscalPeriodStatuses = ["Future", "Open", "Soft Closed", "Closed"];
+const journalEntryStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Posted", "Voided"];
 
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
@@ -359,6 +360,32 @@ function defaultFiscalPeriodForm(period = {}) {
     status: period.status ?? "Future",
     is_adjustment_period: period.is_adjustment_period ?? false,
     actor: period.updated_by || period.created_by || "erp.user@example.com",
+  };
+}
+
+function defaultJournalLine(line = {}, index = 1) {
+  return {
+    account_code: line.account_code ?? "",
+    department: line.department ?? "",
+    project: line.project ?? "",
+    debit: line.debit ?? (index === 1 ? "100.00" : "0.00"),
+    credit: line.credit ?? (index === 2 ? "100.00" : "0.00"),
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultJournalEntryForm(journal = {}) {
+  const sourceLines = Array.isArray(journal.lines) && journal.lines.length ? journal.lines : [{}, {}];
+  return {
+    journal_number: journal.journal_number ?? "",
+    journal_date: journal.journal_date || todayIso(),
+    posting_date: journal.posting_date || todayIso(),
+    period_id: journal.period_id ?? "",
+    source: journal.source ?? "Manual",
+    description: journal.description ?? "",
+    actor: journal.updated_by || journal.created_by || "erp.user@example.com",
+    reason: "",
+    lines: sourceLines.map((line, index) => defaultJournalLine(line, index + 1)),
   };
 }
 
@@ -449,6 +476,57 @@ function fiscalPeriodWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function journalEntryRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+    };
+  }
+  const common = {
+    journal_date: form.journal_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    source: form.source,
+    description: form.description,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      account_code: line.account_code,
+      department: line.department,
+      project: line.project,
+      debit: line.debit,
+      credit: line.credit,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    journal_number: form.journal_number,
+    ...common,
+  };
+}
+
+function journalEntryWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/gl/journal-entries";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.journal.journal_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.journal.journal_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function journalTotals(lines) {
+  return lines.reduce(
+    (totals, line) => ({
+      debit: totals.debit + Number(line.debit || 0),
+      credit: totals.credit + Number(line.credit || 0),
+    }),
+    { debit: 0, credit: 0 },
+  );
+}
+
 function sumCounts(counts) {
   return Object.values(counts ?? {}).reduce((sourceSum, tables) => {
     return sourceSum + Object.values(tables ?? {}).reduce((sum, count) => sum + Number(count), 0);
@@ -464,6 +542,15 @@ function formatCurrency(value) {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 0,
+  });
+}
+
+function formatMoney(value) {
+  return Number(value ?? 0).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
 
@@ -576,6 +663,13 @@ function App() {
   const [fiscalPeriodForm, setFiscalPeriodForm] = useState(() => defaultFiscalPeriodForm());
   const [fiscalPeriodPreview, setFiscalPeriodPreview] = useState(null);
   const [fiscalPeriodErrors, setFiscalPeriodErrors] = useState([]);
+  const [journalEntries, setJournalEntries] = useState([]);
+  const [journalEntriesLoading, setJournalEntriesLoading] = useState(false);
+  const [journalEntryBusy, setJournalEntryBusy] = useState(false);
+  const [journalEntryModal, setJournalEntryModal] = useState(null);
+  const [journalEntryForm, setJournalEntryForm] = useState(() => defaultJournalEntryForm());
+  const [journalEntryPreview, setJournalEntryPreview] = useState(null);
+  const [journalEntryErrors, setJournalEntryErrors] = useState([]);
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -646,6 +740,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setFiscalPeriodsLoading(false);
+    }
+  }, []);
+
+  const loadJournalEntries = useCallback(async () => {
+    setJournalEntriesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/gl/journal-entries");
+      setJournalEntries(payload.journals ?? []);
+      setJournalEntryErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Journal Entries unavailable";
+      setJournalEntryErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setJournalEntriesLoading(false);
     }
   }, []);
 
@@ -813,6 +922,70 @@ function App() {
     }
   }
 
+  async function postJournalEntryWorkflow(phase, { confirm = false } = {}) {
+    if (!journalEntryModal) return null;
+    const response = await fetch(apiUrl(journalEntryWorkflowPath(journalEntryModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(journalEntryRequestBody(journalEntryForm, journalEntryModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewJournalEntryWorkflow() {
+    if (!journalEntryModal) return;
+    setJournalEntryBusy(true);
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+    try {
+      const payload = await postJournalEntryWorkflow("preview");
+      setJournalEntryPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setJournalEntryErrors(errors);
+      setMessage(errors.length ? "Journal Entry validation needs attention" : "Journal Entry preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setJournalEntryErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setJournalEntryBusy(false);
+    }
+  }
+
+  async function commitJournalEntryWorkflow() {
+    if (!journalEntryModal || !journalEntryPreview?.validation?.valid) return;
+    setJournalEntryBusy(true);
+    setJournalEntryErrors([]);
+    try {
+      await postJournalEntryWorkflow("commit", { confirm: true });
+      setMessage("Journal Entry workflow committed");
+      setJournalEntryModal(null);
+      setJournalEntryPreview(null);
+      setJournalEntryForm(defaultJournalEntryForm());
+      await loadJournalEntries();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setJournalEntryErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setJournalEntryBusy(false);
+    }
+  }
+
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
       setMessage("Action cancelled");
@@ -857,10 +1030,11 @@ function App() {
 
   useEffect(() => {
     if (active === "General Ledger") {
-      loadChartAccounts();
-      loadFiscalPeriods();
+      Promise.all([loadChartAccounts(), loadFiscalPeriods(), loadJournalEntries()]).catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "General Ledger data unavailable");
+      });
     }
-  }, [active, loadChartAccounts, loadFiscalPeriods]);
+  }, [active, loadChartAccounts, loadFiscalPeriods, loadJournalEntries]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -972,6 +1146,90 @@ function App() {
     setFiscalPeriodErrors([]);
   }
 
+  function resetJournalEntryModal() {
+    setJournalEntryModal(null);
+    setJournalEntryForm(defaultJournalEntryForm());
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  function openJournalEntryCreate() {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setJournalEntryModal({ mode: "create", title: "Create Journal Entry" });
+    setJournalEntryForm(
+      defaultJournalEntryForm({
+        period_id: openPeriod?.period_id ?? "",
+        posting_date: openPeriod?.start_date || todayIso(),
+        journal_date: openPeriod?.start_date || todayIso(),
+      }),
+    );
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  async function openJournalEntryEdit(journal) {
+    setJournalEntryBusy(true);
+    setJournalEntryErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/gl/journal-entries/${journal.journal_id}`);
+      setJournalEntryModal({ mode: "edit", title: "Edit Draft Journal", journal: detail });
+      setJournalEntryForm(defaultJournalEntryForm(detail));
+      setJournalEntryPreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Journal detail unavailable";
+      setJournalEntryErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setJournalEntryBusy(false);
+    }
+  }
+
+  function openJournalEntryAction(journal, action, targetStatus) {
+    setJournalEntryModal({
+      mode: "status",
+      title: journalActionTitle(action),
+      journal,
+      action,
+      targetStatus,
+    });
+    setJournalEntryForm(defaultJournalEntryForm(journal));
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  function updateJournalEntryForm(field, value) {
+    setJournalEntryForm((current) => ({ ...current, [field]: value }));
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  function updateJournalEntryLine(index, field, value) {
+    setJournalEntryForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  function addJournalEntryLine() {
+    setJournalEntryForm((current) => ({
+      ...current,
+      lines: [...current.lines, defaultJournalLine({}, current.lines.length + 1)],
+    }));
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
+  function removeJournalEntryLine(index) {
+    setJournalEntryForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setJournalEntryPreview(null);
+    setJournalEntryErrors([]);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -1032,7 +1290,7 @@ function App() {
             </div>
             <div className="public-dashboard-note">
               {active === "General Ledger"
-                ? "General Ledger: accounts and fiscal periods use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -1074,14 +1332,32 @@ function App() {
             fiscalPeriodsLoading={fiscalPeriodsLoading}
             fiscalPeriodModal={fiscalPeriodModal}
             fiscalPeriodPreview={fiscalPeriodPreview}
+            journalEntries={journalEntries}
+            journalEntriesLoading={journalEntriesLoading}
+            journalEntryBusy={journalEntryBusy}
+            journalEntryErrors={journalEntryErrors}
+            journalEntryForm={journalEntryForm}
+            journalEntryModal={journalEntryModal}
+            journalEntryPreview={journalEntryPreview}
             onCloseFiscalPeriodModal={resetFiscalPeriodModal}
+            onCloseJournalEntryModal={resetJournalEntryModal}
             onCommitFiscalPeriod={commitFiscalPeriodWorkflow}
+            onCommitJournalEntry={commitJournalEntryWorkflow}
             onCreateFiscalPeriod={openFiscalPeriodCreate}
+            onCreateJournalEntry={openJournalEntryCreate}
             onEditFiscalPeriod={openFiscalPeriodEdit}
+            onEditJournalEntry={openJournalEntryEdit}
             onFiscalPeriodFormChange={updateFiscalPeriodForm}
             onFiscalPeriodStatusChange={openFiscalPeriodStatus}
+            onJournalEntryAction={openJournalEntryAction}
+            onJournalEntryFormChange={updateJournalEntryForm}
+            onJournalEntryLineChange={updateJournalEntryLine}
+            onJournalEntryLineRemove={removeJournalEntryLine}
+            onJournalEntryLineAdd={addJournalEntryLine}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
+            onPreviewJournalEntry={previewJournalEntryWorkflow}
             onRefreshFiscalPeriods={loadFiscalPeriods}
+            onRefreshJournalEntries={loadJournalEntries}
           />
         )}
 
@@ -1193,23 +1469,41 @@ function GeneralLedgerPage({
   fiscalPeriods,
   fiscalPeriodsLoading,
   form,
+  journalEntries,
+  journalEntriesLoading,
+  journalEntryBusy,
+  journalEntryErrors,
+  journalEntryForm,
+  journalEntryModal,
+  journalEntryPreview,
   loading,
   modal,
   onCloseModal,
   onCloseFiscalPeriodModal,
+  onCloseJournalEntryModal,
   onCommit,
   onCommitFiscalPeriod,
+  onCommitJournalEntry,
   onCreate,
   onCreateFiscalPeriod,
+  onCreateJournalEntry,
   onEdit,
   onEditFiscalPeriod,
+  onEditJournalEntry,
   onFiscalPeriodFormChange,
   onFiscalPeriodStatusChange,
   onFormChange,
+  onJournalEntryAction,
+  onJournalEntryFormChange,
+  onJournalEntryLineAdd,
+  onJournalEntryLineChange,
+  onJournalEntryLineRemove,
   onPreview,
   onPreviewFiscalPeriod,
+  onPreviewJournalEntry,
   onRefresh,
   onRefreshFiscalPeriods,
+  onRefreshJournalEntries,
   onStatusChange,
   preview,
 }) {
@@ -1221,9 +1515,14 @@ function GeneralLedgerPage({
     if (yearCompare) return yearCompare;
     return Number(left.period_number || 0) - Number(right.period_number || 0);
   });
+  const sortedJournalEntries = [...journalEntries].sort((left, right) =>
+    String(right.journal_date).localeCompare(String(left.journal_date)) ||
+    String(right.journal_number).localeCompare(String(left.journal_number)),
+  );
   const activeCount = accounts.filter((account) => account.status === "Active").length;
   const openPeriodCount = fiscalPeriods.filter((period) => period.status === "Open").length;
-  const closedPeriodCount = fiscalPeriods.filter((period) => period.status === "Closed").length;
+  const pendingJournalCount = journalEntries.filter((journal) => journal.status === "Pending Approval").length;
+  const postedJournalCount = journalEntries.filter((journal) => journal.status === "Posted").length;
 
   return (
     <>
@@ -1232,7 +1531,8 @@ function GeneralLedgerPage({
         <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
         <Metric label="Periods" value={formatNumber(fiscalPeriods.length)} tone="violet" />
         <Metric label="Open periods" value={formatNumber(openPeriodCount)} tone="green" />
-        <Metric label="Closed periods" value={formatNumber(closedPeriodCount)} tone="red" />
+        <Metric label="Journals" value={formatNumber(journalEntries.length)} tone="teal" />
+        <Metric label="Posted" value={formatNumber(postedJournalCount)} tone="green" />
       </section>
 
       <section className="content-grid">
@@ -1274,7 +1574,7 @@ function GeneralLedgerPage({
             cards={[
               ["Preview", "Active", "Create, edit, and status changes preview validation and impact before writing."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true and persist CSV updates."],
-              ["Audit", "Appending", "Each account and fiscal-period commit appends a General Ledger audit event."],
+              ["Audit", "Appending", "Each account, period, and journal commit appends a General Ledger audit event."],
             ]}
           />
         </Panel>
@@ -1319,7 +1619,52 @@ function GeneralLedgerPage({
             cards={[
               ["Single Open Period", "Enforced", "Only one period may be Open within a fiscal year."],
               ["Reopen", "Explicit", "Closed periods require an explicit reopen action and audit event."],
-              ["Journal Posting", "Pending", "Posting workflows will call the fiscal-period open-date helper later."],
+              ["Journal Posting", "Active", "Posting uses the fiscal-period open-date helper before commit."],
+            ]}
+          />
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Journal Entries" meta={journalEntriesLoading ? "loading" : `${journalEntries.length} journals`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Create balanced manual journals, submit for approval, approve or reject, and post only into open fiscal periods.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={journalEntryBusy} onClick={onRefreshJournalEntries} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={journalEntryBusy} onClick={onCreateJournalEntry} type="button">
+                <Plus size={16} />
+                <span>Create Journal Entry</span>
+              </button>
+            </div>
+          </div>
+
+          {journalEntryErrors.length > 0 && !journalEntryModal && <ValidationErrors errors={journalEntryErrors} />}
+
+          {sortedJournalEntries.length ? (
+            <JournalEntriesTable
+              busy={journalEntryBusy}
+              journals={sortedJournalEntries}
+              onAction={onJournalEntryAction}
+              onEdit={onEditJournalEntry}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No operational journal entries exist yet. Create a balanced draft after active posting accounts and an open fiscal period are available.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Journal Control" meta="ERP-03 active">
+          <ReadinessCards
+            cards={[
+              ["Pending Approval", formatNumber(pendingJournalCount), "Submitted journals wait here until approve or reject."],
+              ["Posting", "Guarded", "Approved journals require open-period validation at post time."],
+              ["Statuses", formatNumber(journalEntryStatuses.length), "Posted reversal is documented for a later workflow and is not implemented."],
             ]}
           />
         </Panel>
@@ -1349,6 +1694,24 @@ function GeneralLedgerPage({
           onFormChange={onFiscalPeriodFormChange}
           onPreview={onPreviewFiscalPeriod}
           preview={fiscalPeriodPreview}
+        />
+      )}
+      {journalEntryModal && (
+        <JournalEntryModal
+          accounts={accounts}
+          busy={journalEntryBusy}
+          errors={journalEntryErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={journalEntryForm}
+          modal={journalEntryModal}
+          onAddLine={onJournalEntryLineAdd}
+          onClose={onCloseJournalEntryModal}
+          onCommit={onCommitJournalEntry}
+          onFormChange={onJournalEntryFormChange}
+          onLineChange={onJournalEntryLineChange}
+          onPreview={onPreviewJournalEntry}
+          onRemoveLine={onJournalEntryLineRemove}
+          preview={journalEntryPreview}
         />
       )}
     </>
@@ -1526,6 +1889,106 @@ function fiscalPeriodActionsFor(period) {
     return [{ status: "Open", label: "Reopen closed period", icon: Unlock, reopen: true }];
   }
   return [];
+}
+
+function JournalEntriesTable({ busy, journals, onAction, onEdit }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Journal</th>
+            <th>Journal date</th>
+            <th>Posting date</th>
+            <th>Period</th>
+            <th>Description</th>
+            <th>Debit</th>
+            <th>Credit</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {journals.map((journal) => (
+            <tr key={journal.journal_id}>
+              <td>{journal.journal_number}</td>
+              <td>{journal.journal_date}</td>
+              <td>{journal.posting_date}</td>
+              <td>{journal.period_id}</td>
+              <td>{journal.description}</td>
+              <td>{formatMoney(journal.total_debit)}</td>
+              <td>{formatMoney(journal.total_credit)}</td>
+              <td>
+                <StatusBadge status={journal.status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || journal.status !== "Draft"}
+                    onClick={() => onEdit(journal)}
+                    title="Edit draft journal"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {journalEntryActionsFor(journal).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(journal, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function journalEntryActionsFor(journal) {
+  if (journal.status === "Draft") {
+    return [
+      { action: "submit", status: "Pending Approval", label: "Submit journal", icon: Play },
+      { action: "void", status: "Voided", label: "Void journal", icon: Archive },
+    ];
+  }
+  if (journal.status === "Pending Approval") {
+    return [
+      { action: "approve", status: "Approved", label: "Approve journal", icon: CheckCircle2 },
+      { action: "reject", status: "Rejected", label: "Reject journal", icon: Ban },
+    ];
+  }
+  if (journal.status === "Approved") {
+    return [{ action: "post", status: "Posted", label: "Post journal", icon: Save }];
+  }
+  if (journal.status === "Rejected") {
+    return [
+      { action: "return-draft", status: "Draft", label: "Return journal to Draft", icon: Unlock },
+      { action: "void", status: "Voided", label: "Void journal", icon: Archive },
+    ];
+  }
+  return [];
+}
+
+function journalActionTitle(action) {
+  const titles = {
+    submit: "Submit Journal",
+    approve: "Approve Journal",
+    reject: "Reject Journal",
+    post: "Post Journal",
+    void: "Void Journal",
+    "return-draft": "Return Journal to Draft",
+  };
+  return titles[action] ?? "Journal Action";
 }
 
 function ChartAccountModal({
@@ -1884,6 +2347,283 @@ function FiscalPeriodModal({
             <div>
               <span>Posting</span>
               <strong>{preview.preview.posting_allowed_after_commit ? "Allowed" : "Blocked"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function JournalEntryModal({
+  accounts,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewJournal = preview?.preview?.journal;
+  const previewLines = preview?.preview?.lines ?? [];
+  const totals = journalTotals(form.lines);
+  const balanceDifference = totals.debit - totals.credit;
+  const isBalanced = Math.abs(balanceDifference) < 0.005 && totals.debit > 0;
+  const accountOptions = accounts.filter(
+    (account) => account.status === "Active" && account.is_posting_account,
+  );
+  const periodOptions = fiscalPeriods.filter((period) => period.status === "Open");
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Journal Entries</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.journal.journal_number} from {modal.journal.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Journal actions are previewed before commit. Posting rechecks fiscal-period eligibility before the journal is locked.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            <label className="form-field">
+              <span>Reason</span>
+              <input
+                onChange={(event) => onFormChange("reason", event.target.value)}
+                placeholder="Optional"
+                value={form.reason}
+              />
+            </label>
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Journal number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("journal_number", event.target.value)}
+                  value={form.journal_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Journal date</span>
+                <input
+                  onChange={(event) => onFormChange("journal_date", event.target.value)}
+                  type="date"
+                  value={form.journal_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Posting date</span>
+                <input
+                  onChange={(event) => onFormChange("posting_date", event.target.value)}
+                  type="date"
+                  value={form.posting_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Fiscal period</span>
+                <select
+                  onChange={(event) => onFormChange("period_id", event.target.value)}
+                  value={form.period_id}
+                >
+                  <option value="">Select open period</option>
+                  {periodOptions.map((period) => (
+                    <option key={period.period_id} value={period.period_id}>
+                      FY{period.fiscal_year} P{period.period_number} - {period.period_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Source</span>
+                <input
+                  onChange={(event) => onFormChange("source", event.target.value)}
+                  value={form.source}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Description</span>
+                <input
+                  onChange={(event) => onFormChange("description", event.target.value)}
+                  value={form.description}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Lines</span>
+                  <strong>Debit and credit must balance before commit</strong>
+                </div>
+                <button className="control-button compact" disabled={busy} onClick={onAddLine} type="button">
+                  <Plus size={16} />
+                  <span>Add Line</span>
+                </button>
+              </div>
+              <div className="journal-line-grid header" aria-hidden="true">
+                <span>Account</span>
+                <span>Department</span>
+                <span>Project</span>
+                <span>Debit</span>
+                <span>Credit</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="journal-line-grid" key={`journal-line-${index + 1}`}>
+                  <select
+                    aria-label={`Line ${index + 1} account`}
+                    onChange={(event) => onLineChange(index, "account_code", event.target.value)}
+                    value={line.account_code}
+                  >
+                    <option value="">Account</option>
+                    {accountOptions.map((account) => (
+                      <option key={account.account_id} value={account.account_code}>
+                        {account.account_code} - {account.account_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`Line ${index + 1} department`}
+                    onChange={(event) => onLineChange(index, "department", event.target.value)}
+                    value={line.department}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} project`}
+                    onChange={(event) => onLineChange(index, "project", event.target.value)}
+                    value={line.project}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} debit`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "debit", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.debit}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} credit`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "credit", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.credit}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy || form.lines.length <= 2}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className={isBalanced ? "journal-totals balanced" : "journal-totals out-of-balance"}>
+              <div>
+                <span>Debit total</span>
+                <strong>{formatMoney(totals.debit)}</strong>
+              </div>
+              <div>
+                <span>Credit total</span>
+                <strong>{formatMoney(totals.credit)}</strong>
+              </div>
+              <div>
+                <span>Balance</span>
+                <strong>{isBalanced ? "Balanced" : `${formatMoney(Math.abs(balanceDifference))} out`}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewJournal && (
+          <div className="preview-summary">
+            <div>
+              <span>Journal</span>
+              <strong>{previewJournal.journal_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong>{formatMoney(previewJournal.total_debit)}</strong>
+            </div>
+            <div>
+              <span>Lines</span>
+              <strong>{formatNumber(previewLines.length)}</strong>
             </div>
           </div>
         )}

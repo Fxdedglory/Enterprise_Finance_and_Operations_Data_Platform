@@ -6,9 +6,9 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts and Fiscal Periods. GL journals, AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts and Fiscal Periods backend workflow routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries backend workflow routes.
 
 ## Request Models
 
@@ -26,6 +26,10 @@ Current request models:
 | `FiscalPeriodCreateRequest` | `fiscal_year`, `period_number`, `period_name`, `start_date`, `end_date`, `status`, `is_adjustment_period`, `actor` | `POST /api/erp/gl/fiscal-periods/preview`, `POST /api/erp/gl/fiscal-periods/commit` |
 | `FiscalPeriodUpdateRequest` | `period_name`, `start_date`, `end_date`, `is_adjustment_period`, `actor` | `POST /api/erp/gl/fiscal-periods/{period_id}/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/commit` |
 | `FiscalPeriodStatusRequest` | `status`, `actor`, `reopen` | `POST /api/erp/gl/fiscal-periods/{period_id}/status/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/status/commit` |
+| `JournalEntryLineRequest` | `account_code`, `department`, `project`, `debit`, `credit`, `memo` | Nested in journal create and update requests |
+| `JournalEntryCreateRequest` | `journal_number`, `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/preview`, `POST /api/erp/gl/journal-entries/commit` |
+| `JournalEntryUpdateRequest` | `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/commit` |
+| `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
 
 ## Existing Routes
 
@@ -126,6 +130,32 @@ Status support is limited to Draft, Active, Blocked, and Retired. Blocked and Re
 
 Status support is limited to Future, Open, Soft Closed, and Closed. Only one fiscal period may be Open within a fiscal year. Closed-to-Open requires `reopen=true`, which records a `REOPEN_PERIOD` audit event.
 
+### ERP General Ledger Journal Entries
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/gl/journal-entries` | List committed operational journal headers with line counts | None |
+| GET | `/api/erp/gl/journal-entries/{journal_id}` | Read one journal header with lines | None |
+| POST | `/api/erp/gl/journal-entries/preview` | Validate and preview journal creation | None |
+| POST | `/api/erp/gl/journal-entries/commit` | Commit journal header and lines to operational CSVs and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/journal-entries/{journal_id}/preview` | Validate and preview Draft journal update | None |
+| POST | `/api/erp/gl/journal-entries/{journal_id}/commit` | Commit Draft journal update and replace its lines | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/journal-entries/{journal_id}/{action_key}/preview` | Validate and preview submit, approve, reject, post, void, or return-draft action | None |
+| POST | `/api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` | Commit submit, approve, reject, post, void, or return-draft action and append audit | `X-Confirm-Generation: true` |
+
+Supported action keys:
+
+```text
+submit
+approve
+reject
+post
+void
+return-draft
+```
+
+Status support is limited to Draft, Pending Approval, Approved, Rejected, Posted, and Voided. Journal lines must balance, use Active posting accounts from Chart of Accounts, and post only to the selected Open fiscal period. Posted and Voided journals are immutable. Posted journal reversal is deferred to a future workflow.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -149,7 +179,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts and Fiscal Periods workflows instead of a placeholder. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -173,7 +203,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts and Fiscal Periods commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, and Journal Entries commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -204,15 +234,15 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01 and GL-03:
+Future endpoints to add after GL-01, GL-02, and GL-03:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/erp/audit/operations` | Read workflow operation audit events with filters |
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
-| POST | `/api/erp/gl/journals/preview` | Preview journal entry draft or posting workflow |
-| POST | `/api/erp/gl/journals/commit` | Commit journal workflow with confirmation header and audit |
+| GET | `/api/erp/gl/trial-balance` | Read posted journal balances for a fiscal period |
+| GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
 
 Remaining common backend primitives before broader domain expansion:
 
@@ -258,6 +288,23 @@ Implemented tests in `tests/test_erp_fiscal_periods.py`:
 - Invalid status transition is rejected.
 - Closed period edit is rejected unless reopened.
 - Posting-date helper returns correct eligibility.
+
+Implemented tests in `tests/test_erp_journal_entries.py`:
+
+- Journal create preview does not mutate data.
+- Journal create commit requires `X-Confirm-Generation: true`.
+- Journal create commit writes header and line CSV records.
+- Journal create commit appends an audit event.
+- Unbalanced journal is rejected.
+- Duplicate journal number is rejected.
+- Invalid account code is rejected.
+- Blocked account is rejected.
+- Non-posting account is rejected.
+- Closed fiscal period blocks posting.
+- Submit preview does not mutate data.
+- Submit, approve, reject, and post commits update status and append audit events.
+- Posted journal edit is rejected.
+- Invalid status transition is rejected.
 
 Still needed for future domain routes:
 

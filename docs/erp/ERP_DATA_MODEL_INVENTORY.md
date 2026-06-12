@@ -225,6 +225,76 @@ Closed
 
 The current business rule allows only one Open period within a fiscal year. Closed periods cannot be edited until an explicit reopen workflow returns them to Open. `source_operation_id` links each committed fiscal-period version to the corresponding event in `metadata/workflow_operations.json`.
 
+## ERP-03-03 Journal Entries Operational Files
+
+`data/erp/journal_entries.csv` is the operational General Ledger journal header file. It is maintained by `app/backend/erp_journal_entries.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+journal_id
+journal_number
+journal_date
+posting_date
+period_id
+source
+description
+status
+total_debit
+total_credit
+created_at
+created_by
+updated_at
+updated_by
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+posted_at
+posted_by
+voided_at
+voided_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/journal_entry_lines.csv` is the operational General Ledger journal line file.
+
+Line fields:
+
+```text
+journal_line_id
+journal_id
+line_number
+account_code
+department
+project
+debit
+credit
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported journal statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Rejected
+Posted
+Voided
+```
+
+Journal entries validate against `data/erp/chart_of_accounts.csv` for existing Active posting accounts and against `data/erp/fiscal_periods.csv` through the fiscal-period open posting helper. Posted and Voided journals are immutable. Posted journal reversals are documented for a later workflow and are not implemented in ERP-03-03.
+
 ## Target Operational ERP Files
 
 Most roadmap domain files are not present yet.
@@ -232,8 +302,8 @@ Most roadmap domain files are not present yet.
 | Target File | Status | Existing Source Analogue |
 | --- | --- | --- |
 | `data/erp/chart_of_accounts.csv` | Present | `data/synthetic/netsuite/chart_of_accounts.csv` |
-| `data/erp/journal_entries.csv` | Missing | `data/synthetic/netsuite/journal_entries.csv` |
-| `data/erp/journal_entry_lines.csv` | Missing | `data/synthetic/netsuite/journal_entry_lines.csv` |
+| `data/erp/journal_entries.csv` | Present | `data/synthetic/netsuite/journal_entries.csv` |
+| `data/erp/journal_entry_lines.csv` | Present | `data/synthetic/netsuite/journal_entry_lines.csv` |
 | `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
 | `data/erp/vendors.csv` | Missing | `data/synthetic/netsuite/vendors.csv` |
 | `data/erp/ap_invoices.csv` | Missing | `data/synthetic/netsuite/vendor_bills.csv` |

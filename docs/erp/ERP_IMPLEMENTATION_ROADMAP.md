@@ -29,10 +29,11 @@ Already present:
 - ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
+- ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
 
 Not present yet:
 
-- Journal entry workflow.
+- Trial balance and GL detail reporting.
 - AP, AR, Procurement, Inventory, Fixed Assets, Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -110,7 +111,7 @@ Still pending:
 
 ## Sprint ERP-03: General Ledger Foundations
 
-Status: Chart of Accounts implemented as ERP-03-01. Fiscal Periods implemented as ERP-03-02.
+Status: Chart of Accounts implemented as ERP-03-01. Fiscal Periods implemented as ERP-03-02. Journal Entries implemented as ERP-03-03.
 
 ERP-03-01 implemented:
 
@@ -157,18 +158,46 @@ ERP-03-02 validation:
 - Closed to Open requires an explicit reopen action and audit event.
 - Preview paths do not mutate `data/erp/fiscal_periods.csv`.
 
+ERP-03-03 implemented:
+
+- `data/erp/journal_entries.csv`.
+- `data/erp/journal_entry_lines.csv`.
+- `app/backend/erp_journal_entries.py` service.
+- `GET /api/erp/gl/journal-entries` and detail `GET /api/erp/gl/journal-entries/{journal_id}`.
+- Preview and commit endpoints for create, update draft, submit, approve, reject, post, void, and return-to-draft.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- General Ledger page with Journal Entries table, create/edit/action modal, line-entry grid, live balance indicator, validation errors, preview state, and confirmed commit.
+
+ERP-03-03 validation:
+
+- Journal number is required and unique.
+- Journal date, posting date, fiscal period, and description are required.
+- Journals require at least two lines.
+- Total debit must equal total credit and totals must be greater than zero.
+- Lines require existing Chart of Accounts codes.
+- Lines require Active posting accounts; Blocked, Retired, and non-posting accounts are rejected.
+- Each line may have debit or credit, but not both.
+- Posting date must resolve to the selected Open fiscal period through the fiscal-period helper.
+- Only Draft journals may be edited.
+- Supported transitions are Draft to Pending Approval or Voided, Pending Approval to Approved or Rejected, Rejected to Draft or Voided, and Approved to Posted.
+- Posting rechecks open-period eligibility at post time.
+- Posted and Voided journals are immutable.
+- Preview paths do not mutate journal header or line CSV data.
+
 Explicitly not implemented in ERP-03:
 
-- Journal entry posting.
+- Trial balance and GL detail reporting.
+- Posted journal reversal workflow.
 - Subledger workflows.
 - Reporting workflows.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, Chart of Accounts, and Fiscal Periods are stable:
+After workflow foundation, shell, Chart of Accounts, Fiscal Periods, and Journal Entries are stable:
 
-1. Journal entry workflow.
-2. Trial balance and GL detail reporting.
+1. Trial balance and GL detail reporting.
+2. Posted journal reversal workflow.
 3. Vendor management.
 4. Requisitions, purchase orders, receiving.
 5. AP invoice and payment run.
