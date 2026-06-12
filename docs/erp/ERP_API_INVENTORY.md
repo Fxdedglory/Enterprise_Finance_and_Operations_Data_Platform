@@ -6,9 +6,9 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. AP, AR, Procurement, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries backend workflow routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes.
 
 ## Request Models
 
@@ -30,6 +30,7 @@ Current request models:
 | `JournalEntryCreateRequest` | `journal_number`, `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/preview`, `POST /api/erp/gl/journal-entries/commit` |
 | `JournalEntryUpdateRequest` | `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/commit` |
 | `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
+| `TrialBalanceFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `include_zero_activity` | `GET /api/erp/reports/trial-balance` query parameters |
 
 ## Existing Routes
 
@@ -156,6 +157,54 @@ return-draft
 
 Status support is limited to Draft, Pending Approval, Approved, Rejected, Posted, and Voided. Journal lines must balance, use Active posting accounts from Chart of Accounts, and post only to the selected Open fiscal period. Posted and Voided journals are immutable. Posted journal reversal is deferred to a future workflow.
 
+### ERP Reports Trial Balance
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/reports/trial-balance` | Return a read-only Trial Balance over posted General Ledger journal lines | None |
+
+Supported query filters:
+
+```text
+fiscal_year
+period_id
+start_date
+end_date
+account_code
+account_type
+include_zero_activity
+```
+
+Output row fields:
+
+```text
+account_code
+account_name
+account_type
+normal_balance
+debit_total
+credit_total
+net_debit
+net_credit
+activity_count
+first_posting_date
+last_posting_date
+```
+
+Report-level fields:
+
+```text
+total_debits
+total_credits
+total_net_debits
+total_net_credits
+is_balanced
+generated_at
+filters_applied
+```
+
+Trial Balance includes only Journal Entries with `status = Posted`. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded. The endpoint is read-only and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-03-04.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -179,7 +228,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -234,14 +283,13 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, and GL-03:
+Future endpoints to add after GL-01, GL-02, GL-03, and ERP-03-04 Trial Balance:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/erp/audit/operations` | Read workflow operation audit events with filters |
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
-| GET | `/api/erp/gl/trial-balance` | Read posted journal balances for a fiscal period |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
 
 Remaining common backend primitives before broader domain expansion:
@@ -305,6 +353,20 @@ Implemented tests in `tests/test_erp_journal_entries.py`:
 - Submit, approve, reject, and post commits update status and append audit events.
 - Posted journal edit is rejected.
 - Invalid status transition is rejected.
+
+Implemented tests in `tests/test_erp_trial_balance.py`:
+
+- Trial Balance endpoint returns 200 with empty data.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded.
+- Posted journals are included.
+- Debit totals and credit totals calculate correctly.
+- Net debit and net credit calculate correctly.
+- Report-level total debits and total credits calculate correctly.
+- Balanced posted journal data returns `is_balanced=true`.
+- Account code filter works.
+- Period and date filters work.
+- Report GET does not mutate CSV files.
+- Report GET does not append workflow audit events.
 
 Still needed for future domain routes:
 

@@ -26,15 +26,17 @@ Already present:
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
-- ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
+- ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, ERP Administration, and Audit Log.
+- Financial Reporting page with the ERP-03-04 Trial Balance report.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
+- ERP-03-04 General Ledger Trial Balance report with posted-journal-only aggregation and read-only report API/UI.
 
 Not present yet:
 
-- Trial balance and GL detail reporting.
-- AP, AR, Procurement, Inventory, Fixed Assets, Reporting, and Close workflows.
+- GL detail reporting.
+- AP, AR, Procurement, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -111,7 +113,7 @@ Still pending:
 
 ## Sprint ERP-03: General Ledger Foundations
 
-Status: Chart of Accounts implemented as ERP-03-01. Fiscal Periods implemented as ERP-03-02. Journal Entries implemented as ERP-03-03.
+Status: Chart of Accounts implemented as ERP-03-01. Fiscal Periods implemented as ERP-03-02. Journal Entries implemented as ERP-03-03. Trial Balance implemented as ERP-03-04.
 
 ERP-03-01 implemented:
 
@@ -185,18 +187,37 @@ ERP-03-03 validation:
 - Posted and Voided journals are immutable.
 - Preview paths do not mutate journal header or line CSV data.
 
+ERP-03-04 implemented:
+
+- `app/backend/erp_trial_balance.py` read-only report service.
+- `GET /api/erp/reports/trial-balance`.
+- Financial Reporting page with Trial Balance filters, run/reset actions, report totals, balanced/out-of-balance indicator, table, empty state, and error state.
+- General Ledger page includes a lightweight link to the Trial Balance report.
+
+ERP-03-04 calculation rules:
+
+- Reads Chart of Accounts, Fiscal Periods, posted Journal Entries, and Journal Entry Lines from `data/erp`.
+- Includes only journals with `status = Posted`.
+- Excludes Draft, Pending Approval, Approved, Rejected, and Voided journals.
+- Aggregates debit and credit line values by account.
+- Derives net debit or net credit from debit total minus credit total.
+- Excludes zero-activity accounts by default; optional `include_zero_activity=true` includes matching zero rows.
+- Supports filters for fiscal year, fiscal period, posting date range, account code, and account type.
+- GET report calls do not mutate CSV files or append workflow audit events.
+- CSV export is a near-term follow-up and is not implemented in ERP-03-04.
+
 Explicitly not implemented in ERP-03:
 
-- Trial balance and GL detail reporting.
+- GL detail reporting.
 - Posted journal reversal workflow.
 - Subledger workflows.
-- Reporting workflows.
+- Broader reporting workflows beyond Trial Balance.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, Chart of Accounts, Fiscal Periods, and Journal Entries are stable:
+After workflow foundation, shell, Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance are stable:
 
-1. Trial balance and GL detail reporting.
+1. GL detail reporting.
 2. Posted journal reversal workflow.
 3. Vendor management.
 4. Requisitions, purchase orders, receiving.

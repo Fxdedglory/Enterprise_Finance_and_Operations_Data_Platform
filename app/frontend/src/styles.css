@@ -997,6 +997,57 @@ td {
   overflow-wrap: anywhere;
 }
 
+.report-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
+.report-checkbox {
+  align-self: end;
+}
+
+.trial-balance-totals {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e9eef0;
+}
+
+.trial-balance-totals div {
+  min-height: 72px;
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  padding: 12px;
+  background: #ffffff;
+}
+
+.trial-balance-totals span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.trial-balance-totals strong {
+  color: #172026;
+  font-size: 14px;
+}
+
+.trial-balance-totals.balanced div:last-child strong {
+  color: #1f6a35;
+}
+
+.trial-balance-totals.out-of-balance div:last-child strong {
+  color: #8a1f18;
+}
+
 .journal-lines {
   display: grid;
   gap: 8px;
@@ -1184,7 +1235,9 @@ td {
 
   .form-grid,
   .preview-summary,
-  .journal-totals {
+  .journal-totals,
+  .report-filter-grid,
+  .trial-balance-totals {
     grid-template-columns: 1fr;
   }
 

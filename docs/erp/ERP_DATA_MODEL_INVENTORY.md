@@ -295,6 +295,57 @@ Voided
 
 Journal entries validate against `data/erp/chart_of_accounts.csv` for existing Active posting accounts and against `data/erp/fiscal_periods.csv` through the fiscal-period open posting helper. Posted and Voided journals are immutable. Posted journal reversals are documented for a later workflow and are not implemented in ERP-03-03.
 
+## ERP-03-04 Trial Balance Report Model
+
+Trial Balance is a read-only derived report. It does not add a new persisted ERP table.
+
+Inputs:
+
+```text
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+```
+
+Output row fields:
+
+```text
+account_code
+account_name
+account_type
+normal_balance
+debit_total
+credit_total
+net_debit
+net_credit
+activity_count
+first_posting_date
+last_posting_date
+```
+
+Output report fields:
+
+```text
+total_debits
+total_credits
+total_net_debits
+total_net_credits
+is_balanced
+generated_at
+filters_applied
+```
+
+Calculation contract:
+
+- Only Journal Entries with `status = Posted` are included.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded.
+- Debit and credit totals use raw journal line debit and credit values.
+- Net debit/net credit are derived from debit total minus credit total.
+- Zero-activity accounts are excluded by default unless `include_zero_activity=true`.
+- Report reads do not mutate the operational CSV files.
+- Report reads do not append to `metadata/workflow_operations.json`.
+
 ## Target Operational ERP Files
 
 Most roadmap domain files are not present yet.

@@ -16,13 +16,14 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-03-03:
+Current UI after ERP-03-04:
 
 - Single-page React admin console.
 - Dark left sidebar.
 - Light workspace.
 - ERP Dashboard and transactional placeholder pages.
 - General Ledger page with active Chart of Accounts, Fiscal Periods, and Journal Entries tables, create/edit/status modals, validation display, preview summary, and confirmed commit controls.
+- Financial Reporting page with active Trial Balance filters, report totals, balanced/out-of-balance indicator, and report table.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
@@ -116,12 +117,13 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, and Journal Entries tables exist | Domain records and reports | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance tables exist | Domain records and reports | Partial |
 | Actions | GL uses modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
 | Forms | Chart of Accounts and Fiscal Periods create/edit/status modals exist | Modal forms per workflow | Partial |
 | Preview | Chart of Accounts and Fiscal Periods preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
+| Reporting | Trial Balance reads posted journals only and shows report-level balance state | Financial reporting package | Partial |
 | Visual assets | No screenshots/assets found | Approved screenshots/Figma should drive final alignment | Missing input |
 | Responsive base | CSS includes responsive shell/table patterns | All ERP pages should preserve layout on mobile/desktop | Partial |
 
@@ -168,13 +170,14 @@ Before pixel-level alignment, obtain or create approved references for:
 - Fiscal Periods modal and preview state.
 - Journal Entry modal and balanced/unbalanced validation states.
 - Journal approval and posting action preview states.
+- Trial Balance report with no data, balanced, out-of-balance filtered, and mobile table states.
 - ERP Administration page.
 - Audit Log page.
 - Mobile sidebar/table behavior.
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added the first two modal workflows on General Ledger. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. Future UI work should add:
 
 - Shared modal, form field, and preview summary components if another workflow repeats the General Ledger patterns.
 - Audit log table component.

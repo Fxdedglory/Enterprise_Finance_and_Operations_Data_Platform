@@ -38,6 +38,7 @@ from app.backend.erp_journal_entries import (
     JournalEntryCreateRequest,
     JournalEntryUpdateRequest,
 )
+from app.backend.erp_trial_balance import TrialBalanceFilters, TrialBalanceService
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -453,6 +454,7 @@ journal_entries_service = JournalEntriesService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
 )
+trial_balance_service = TrialBalanceService()
 
 
 app.add_middleware(
@@ -1151,6 +1153,29 @@ def commit_journal_entry_action(
         action_key,
         request,
         confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/reports/trial-balance")
+def trial_balance_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    include_zero_activity: bool = False,
+) -> dict[str, Any]:
+    return trial_balance_service.build_report(
+        TrialBalanceFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            include_zero_activity=include_zero_activity,
+        )
     )
 
 

@@ -4,7 +4,7 @@ Date: 2026-06-12
 
 ## Current Workflow Surface
 
-The repository supports simulator operations and the first General Ledger transactional workflows: Chart of Accounts, Fiscal Periods, and Journal Entries. Simulator write operations remain generation, validation, export, and operational smoke-test controls. GL workflows use modal preview, confirmed commit, CSV persistence, and workflow audit append.
+The repository supports simulator operations, the first General Ledger transactional workflows, and the first General Ledger report. Chart of Accounts, Fiscal Periods, and Journal Entries use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ The repository supports simulator operations and the first General Ledger transa
 | Journal Entries list/detail | General Ledger page | `GET /api/erp/gl/journal-entries`, `GET /api/erp/gl/journal-entries/{journal_id}` | No | None | Reads `data/erp/journal_entries.csv` and `data/erp/journal_entry_lines.csv` |
 | Journal Entries preview | General Ledger modal | `POST /api/erp/gl/journal-entries/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview` | No | None | Standard preview response and preview hash |
 | Journal Entries commit | General Ledger modal | `POST /api/erp/gl/journal-entries/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` | Writes/updates journal header and line CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Trial Balance report | Financial Reporting page | `GET /api/erp/reports/trial-balance` | No | None | Reads posted journal headers/lines, accounts, and fiscal periods without audit append |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -68,7 +69,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -132,8 +133,31 @@ Implemented behavior:
 
 Explicitly still pending:
 
-- Trial balance and GL detail reporting.
+- GL detail reporting.
 - Posted journal reversal workflow.
+- Audit Log read/filter API.
+
+## ERP-03-04 Trial Balance Status
+
+ERP-03-04 added the first read-only General Ledger report.
+
+Implemented behavior:
+
+- Financial Reporting page renders a Trial Balance report section instead of a placeholder.
+- Report filters support fiscal year, fiscal period, posting date range, account code, account type, and optional zero-activity rows.
+- Report table shows account code, account name, account type, normal balance, debit total, credit total, net debit, net credit, activity count, first posting date, and last posting date.
+- Report totals show total debits, total credits, total net debits, total net credits, and balanced/out-of-balance state.
+- Trial Balance aggregates only Journal Entries with `status = Posted`.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded.
+- GET report calls do not mutate operational CSV files.
+- GET report calls do not append workflow operation audit events.
+- General Ledger page links to the Trial Balance report from the Journal Control panel.
+
+Explicitly still pending:
+
+- CSV export for Trial Balance.
+- GL detail report.
+- Broader financial reporting package and close dashboard.
 - Audit Log read/filter API.
 
 ## Current Workflow Gaps
@@ -141,6 +165,7 @@ Explicitly still pending:
 - Modal form workflows beyond General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries.
 - ERP domain preview and commit endpoints beyond GL-01, GL-02, and GL-03.
 - Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, and `journal_entry_lines.csv`.
+- Reporting APIs beyond Trial Balance.
 - No role-aware workflow gates.
 
 ## Target ERP Workflow Status
@@ -165,7 +190,7 @@ Explicitly still pending:
 | FA-01 Asset Acquisition | No fixed asset table found | Missing |
 | FA-02 Depreciation Schedule | No depreciation schedule table found | Missing |
 | FA-03 Asset Transfer/Disposal | No fixed asset lifecycle records found | Missing |
-| Financial Reporting | Dashboard summaries and source samples exist | ERP reports missing |
+| Financial Reporting | `GET /api/erp/reports/trial-balance`, Financial Reporting Trial Balance UI | Trial Balance implemented; broader reports missing |
 | ERP Administration | Simulator config exists | ERP admin config missing |
 | RBAC/Audit | Empty monitoring schemas expose role fields | Enforcement and audit missing |
 

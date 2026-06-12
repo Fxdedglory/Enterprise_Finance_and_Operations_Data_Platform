@@ -304,9 +304,9 @@ const erpPageConfig = {
     ],
   },
   "Financial Reporting": {
-    description: "Prepare financial report packages that read committed and posted operational ERP records.",
+    description: "Review posted General Ledger activity through finance-ready reporting views.",
     statusCards: [
-      ["Trial Balance", "Pending", "Reports will exclude draft data once posting workflows exist."],
+      ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
       ["AP / AR Aging", "Pending", "Aging reports need invoice and cash/payment workflow records."],
       ["Inventory / Assets", "Pending", "Valuation and asset reporting await committed subledger records."],
     ],
@@ -386,6 +386,32 @@ function defaultJournalEntryForm(journal = {}) {
     actor: journal.updated_by || journal.created_by || "erp.user@example.com",
     reason: "",
     lines: sourceLines.map((line, index) => defaultJournalLine(line, index + 1)),
+  };
+}
+
+const emptyTrialBalanceReport = {
+  report: "Trial Balance",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  total_debits: "0.00",
+  total_credits: "0.00",
+  total_net_debits: "0.00",
+  total_net_credits: "0.00",
+  is_balanced: true,
+  generated_at: "",
+  filters_applied: {},
+};
+
+function defaultTrialBalanceFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    account_code: "",
+    account_type: "",
+    include_zero_activity: false,
   };
 }
 
@@ -525,6 +551,21 @@ function journalTotals(lines) {
     }),
     { debit: 0, credit: 0 },
   );
+}
+
+function trialBalanceQuery(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (typeof value === "boolean") {
+      if (value) params.set(key, "true");
+      return;
+    }
+    if (String(value || "").trim()) {
+      params.set(key, String(value).trim());
+    }
+  });
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 function sumCounts(counts) {
@@ -670,6 +711,10 @@ function App() {
   const [journalEntryForm, setJournalEntryForm] = useState(() => defaultJournalEntryForm());
   const [journalEntryPreview, setJournalEntryPreview] = useState(null);
   const [journalEntryErrors, setJournalEntryErrors] = useState([]);
+  const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
+  const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
+  const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
+  const [trialBalanceError, setTrialBalanceError] = useState("");
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -755,6 +800,23 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setJournalEntriesLoading(false);
+    }
+  }, []);
+
+  const fetchTrialBalanceReport = useCallback(async (filters) => {
+    setTrialBalanceLoading(true);
+    setTrialBalanceError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/trial-balance${trialBalanceQuery(filters)}`);
+      setTrialBalanceReport(payload);
+      setMessage(payload.is_balanced ? "Trial Balance report balanced" : "Trial Balance report out of balance");
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Trial Balance unavailable";
+      setTrialBalanceReport(emptyTrialBalanceReport);
+      setTrialBalanceError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setTrialBalanceLoading(false);
     }
   }, []);
 
@@ -1036,6 +1098,12 @@ function App() {
     }
   }, [active, loadChartAccounts, loadFiscalPeriods, loadJournalEntries]);
 
+  useEffect(() => {
+    if (active === "Financial Reporting") {
+      fetchTrialBalanceReport(trialBalanceFilters);
+    }
+  }, [active, fetchTrialBalanceReport]);
+
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
   const activeDescription = sectionDescription(active);
@@ -1230,6 +1298,16 @@ function App() {
     setJournalEntryErrors([]);
   }
 
+  function updateTrialBalanceFilter(field, value) {
+    setTrialBalanceFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetTrialBalanceFilters() {
+    const nextFilters = defaultTrialBalanceFilters();
+    setTrialBalanceFilters(nextFilters);
+    fetchTrialBalanceReport(nextFilters);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -1356,12 +1434,25 @@ function App() {
             onJournalEntryLineAdd={addJournalEntryLine}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
             onPreviewJournalEntry={previewJournalEntryWorkflow}
+            onOpenTrialBalance={() => navigateToSection("Financial Reporting")}
             onRefreshFiscalPeriods={loadFiscalPeriods}
             onRefreshJournalEntries={loadJournalEntries}
           />
         )}
 
-        {active !== "General Ledger" && erpPageConfig[active] && (
+        {active === "Financial Reporting" && (
+          <FinancialReportingPage
+            error={trialBalanceError}
+            filters={trialBalanceFilters}
+            loading={trialBalanceLoading}
+            onFilterChange={updateTrialBalanceFilter}
+            onReset={resetTrialBalanceFilters}
+            onRun={() => fetchTrialBalanceReport(trialBalanceFilters)}
+            report={trialBalanceReport}
+          />
+        )}
+
+        {active !== "General Ledger" && active !== "Financial Reporting" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -1498,6 +1589,7 @@ function GeneralLedgerPage({
   onJournalEntryLineAdd,
   onJournalEntryLineChange,
   onJournalEntryLineRemove,
+  onOpenTrialBalance,
   onPreview,
   onPreviewFiscalPeriod,
   onPreviewJournalEntry,
@@ -1667,6 +1759,13 @@ function GeneralLedgerPage({
               ["Statuses", formatNumber(journalEntryStatuses.length), "Posted reversal is documented for a later workflow and is not implemented."],
             ]}
           />
+          <div className="status-detail">
+            <strong>Posted journal balances feed the Trial Balance report.</strong>
+            <button className="control-button compact" onClick={onOpenTrialBalance} type="button">
+              <ClipboardList size={16} />
+              <span>Open Trial Balance</span>
+            </button>
+          </div>
         </Panel>
       </section>
 
@@ -2648,6 +2747,229 @@ function JournalEntryModal({
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+function FinancialReportingPage({
+  error,
+  filters,
+  loading,
+  onFilterChange,
+  onReset,
+  onRun,
+  report,
+}) {
+  const rows = report?.rows ?? [];
+  const balanceTone = report?.is_balanced ? "green" : "red";
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Trial Balance report status">
+        <Metric label="Rows" value={formatNumber(report?.row_count ?? rows.length)} tone="teal" />
+        <Metric label="Debits" value={formatMoney(report?.total_debits)} tone="green" />
+        <Metric label="Credits" value={formatMoney(report?.total_credits)} tone="violet" />
+        <Metric label="Net debits" value={formatMoney(report?.total_net_debits)} tone="green" />
+        <Metric label="Net credits" value={formatMoney(report?.total_net_credits)} tone="violet" />
+        <Metric label="Balance" value={report?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Trial Balance" meta={loading ? "loading" : report?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Aggregates posted General Ledger journal lines by account. Draft, approval, rejected, and voided journals are excluded.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={loading} onClick={onReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={loading} onClick={onRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <TrialBalanceFilters
+            filters={filters}
+            loading={loading}
+            onFilterChange={onFilterChange}
+          />
+
+          {error && (
+            <ValidationErrors
+              errors={[{ field: "trial_balance", code: "load_failed", message: error }]}
+            />
+          )}
+
+          <TrialBalanceTotals report={report} />
+
+          {rows.length ? (
+            <TrialBalanceTable rows={rows} />
+          ) : (
+            <div className="empty-state tall">
+              No posted journal activity matches the current filters. Posted journal entries will appear here after the General Ledger workflow posts them.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Report Controls" meta="read only">
+          <ReadinessCards
+            cards={[
+              ["Posted Only", "Enforced", "Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded."],
+              ["Audit", "No Append", "Trial Balance GET requests do not write workflow operation events."],
+              ["CSV Export", "Follow-up", "CSV export is documented as a near-term reporting enhancement."],
+            ]}
+          />
+        </Panel>
+      </section>
+    </>
+  );
+}
+
+function TrialBalanceFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Fiscal year</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("fiscal_year", event.target.value)}
+          placeholder="2026"
+          value={filters.fiscal_year}
+        />
+      </label>
+      <label className="form-field">
+        <span>Period ID</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("period_id", event.target.value)}
+          placeholder="FP-2026-1"
+          value={filters.period_id}
+        />
+      </label>
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account code</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_code", event.target.value)}
+          placeholder="1000"
+          value={filters.account_code}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_type", event.target.value)}
+          value={filters.account_type}
+        >
+          <option value="">All account types</option>
+          {chartAccountTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_activity)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_activity", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero activity</span>
+      </label>
+    </div>
+  );
+}
+
+function TrialBalanceTotals({ report }) {
+  const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
+  return (
+    <div className={`trial-balance-totals ${statusClass}`}>
+      <div>
+        <span>Total debits</span>
+        <strong>{formatMoney(report?.total_debits)}</strong>
+      </div>
+      <div>
+        <span>Total credits</span>
+        <strong>{formatMoney(report?.total_credits)}</strong>
+      </div>
+      <div>
+        <span>Net debits</span>
+        <strong>{formatMoney(report?.total_net_debits)}</strong>
+      </div>
+      <div>
+        <span>Net credits</span>
+        <strong>{formatMoney(report?.total_net_credits)}</strong>
+      </div>
+      <div>
+        <span>Status</span>
+        <strong>{report?.is_balanced ? "Balanced" : "Out of balance"}</strong>
+      </div>
+    </div>
+  );
+}
+
+function TrialBalanceTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Normal balance</th>
+            <th>Debit total</th>
+            <th>Credit total</th>
+            <th>Net debit</th>
+            <th>Net credit</th>
+            <th>Activity</th>
+            <th>First post</th>
+            <th>Last post</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.account_code}>
+              <td>{row.account_code}</td>
+              <td>{row.account_name || "Unmapped account"}</td>
+              <td>{row.account_type || "Unknown"}</td>
+              <td>{row.normal_balance || "Unknown"}</td>
+              <td>{formatMoney(row.debit_total)}</td>
+              <td>{formatMoney(row.credit_total)}</td>
+              <td>{formatMoney(row.net_debit)}</td>
+              <td>{formatMoney(row.net_credit)}</td>
+              <td>{formatNumber(row.activity_count)}</td>
+              <td>{row.first_posting_date || "None"}</td>
+              <td>{row.last_posting_date || "None"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
