@@ -815,6 +815,16 @@ td {
   background: #fdebea;
 }
 
+.status-badge.canceled {
+  color: #8a1f18;
+  background: #fdebea;
+}
+
+.status-badge.converted {
+  color: #0b5573;
+  background: #e4f3f9;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1103,7 +1113,10 @@ td {
 }
 
 .journal-line-grid input,
-.journal-line-grid select {
+.journal-line-grid select,
+.requisition-line-grid input,
+.requisition-line-grid select,
+.requisition-line-grid output {
   min-height: 36px;
   width: 100%;
   border: 1px solid var(--line);
@@ -1113,6 +1126,28 @@ td {
   font: inherit;
   font-size: 13px;
   padding: 0 9px;
+}
+
+.requisition-line-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.25fr) minmax(130px, 0.85fr) minmax(74px, 0.45fr) minmax(96px, 0.58fr) minmax(108px, 0.62fr) minmax(150px, 0.95fr) minmax(120px, 0.75fr) minmax(150px, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+}
+
+.requisition-line-grid.header {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.requisition-line-grid output {
+  display: inline-flex;
+  align-items: center;
+  background: #f8fafb;
+  color: #172026;
 }
 
 .journal-totals {
@@ -1252,11 +1287,14 @@ td {
   }
 
   .journal-line-grid,
-  .journal-line-grid.header {
+  .journal-line-grid.header,
+  .requisition-line-grid,
+  .requisition-line-grid.header {
     grid-template-columns: 1fr;
   }
 
-  .journal-line-grid.header {
+  .journal-line-grid.header,
+  .requisition-line-grid.header {
     display: none;
   }
 

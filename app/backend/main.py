@@ -38,6 +38,12 @@ from app.backend.erp_journal_entries import (
     JournalEntryCreateRequest,
     JournalEntryUpdateRequest,
 )
+from app.backend.erp_purchase_requisitions import (
+    PurchaseRequisitionActionRequest,
+    PurchaseRequisitionCreateRequest,
+    PurchaseRequisitionsService,
+    PurchaseRequisitionUpdateRequest,
+)
 from app.backend.erp_trial_balance import TrialBalanceFilters, TrialBalanceService
 from app.backend.erp_vendors import (
     VendorCreateRequest,
@@ -462,6 +468,10 @@ journal_entries_service = JournalEntriesService(
 )
 trial_balance_service = TrialBalanceService()
 vendor_management_service = VendorManagementService()
+purchase_requisitions_service = PurchaseRequisitionsService(
+    accounts_service=chart_accounts_service,
+    vendor_management_service=vendor_management_service,
+)
 
 
 app.add_middleware(
@@ -1245,6 +1255,78 @@ def commit_ap_vendor_status_change(
 ) -> dict[str, Any]:
     return vendor_management_service.commit_status_change(
         vendor_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/procurement/requisitions")
+def list_purchase_requisitions() -> dict[str, Any]:
+    requisitions = purchase_requisitions_service.list_requisitions()
+    return {"requisitions": requisitions, "count": len(requisitions)}
+
+
+@app.get("/api/erp/procurement/requisitions/{requisition_id}")
+def get_purchase_requisition(requisition_id: str) -> dict[str, Any]:
+    return purchase_requisitions_service.get_requisition(requisition_id)
+
+
+@app.post("/api/erp/procurement/requisitions/preview")
+def preview_create_purchase_requisition(request: PurchaseRequisitionCreateRequest) -> dict[str, Any]:
+    return purchase_requisitions_service.preview_create(request)
+
+
+@app.post("/api/erp/procurement/requisitions/commit")
+def commit_create_purchase_requisition(
+    request: PurchaseRequisitionCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_requisitions_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/requisitions/{requisition_id}/preview")
+def preview_update_purchase_requisition(
+    requisition_id: str,
+    request: PurchaseRequisitionUpdateRequest,
+) -> dict[str, Any]:
+    return purchase_requisitions_service.preview_update(requisition_id, request)
+
+
+@app.post("/api/erp/procurement/requisitions/{requisition_id}/commit")
+def commit_update_purchase_requisition(
+    requisition_id: str,
+    request: PurchaseRequisitionUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_requisitions_service.commit_update(
+        requisition_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/requisitions/{requisition_id}/{action_key}/preview")
+def preview_purchase_requisition_action(
+    requisition_id: str,
+    action_key: str,
+    request: PurchaseRequisitionActionRequest,
+) -> dict[str, Any]:
+    return purchase_requisitions_service.preview_action(requisition_id, action_key, request)
+
+
+@app.post("/api/erp/procurement/requisitions/{requisition_id}/{action_key}/commit")
+def commit_purchase_requisition_action(
+    requisition_id: str,
+    action_key: str,
+    request: PurchaseRequisitionActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return purchase_requisitions_service.commit_action(
+        requisition_id,
+        action_key,
         request,
         confirmation_header=x_confirm_generation,
     )

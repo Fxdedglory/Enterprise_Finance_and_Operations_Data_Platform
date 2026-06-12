@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files and the ERP-04 AP Vendor Management file, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management file, and the ERP-04 Procurement Purchase Requisitions files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -391,6 +391,82 @@ Inactive
 
 Only Active vendors are transaction eligible for future AP invoice, purchase order, and payment workflows. Draft, On Hold, Blocked, and Inactive vendors are not eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. `source_operation_id` links each committed vendor version to the corresponding event in `metadata/workflow_operations.json`.
 
+## ERP-04-02 Purchase Requisitions Operational Files
+
+`data/erp/requisitions.csv` is the operational Procurement purchase requisition header file. It is maintained by `app/backend/erp_purchase_requisitions.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+requisition_id
+requisition_number
+requester
+department
+cost_center
+requested_date
+needed_by_date
+preferred_vendor_id
+business_justification
+status
+approval_status
+total_amount
+currency
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+canceled_at
+canceled_by
+cancel_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/requisition_lines.csv` is the operational Procurement purchase requisition line file.
+
+Line fields:
+
+```text
+requisition_line_id
+requisition_id
+line_number
+item_description
+category
+quantity
+unit_price
+line_amount
+gl_account_code
+department
+project
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported requisition statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Rejected
+Converted to PO
+Canceled
+```
+
+Draft requisitions may be edited. Pending Approval requisitions may be approved or rejected. Draft and Rejected requisitions may be canceled. Approved requisitions expose future PO-conversion eligibility but cannot be converted by the current workflow. Converted to PO and Canceled requisitions are immutable. Preferred vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts.
+
 ## Target Operational ERP Files
 
 Most roadmap domain files are not present yet.
@@ -409,7 +485,8 @@ Most roadmap domain files are not present yet.
 | `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |
 | `data/erp/ar_invoice_lines.csv` | Missing | `data/synthetic/netsuite/invoice_lines.csv` |
 | `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |
-| `data/erp/requisitions.csv` | Missing | None found |
+| `data/erp/requisitions.csv` | Present | None found |
+| `data/erp/requisition_lines.csv` | Present | None found |
 | `data/erp/purchase_orders.csv` | Missing | `data/synthetic/netsuite/purchase_orders.csv` |
 | `data/erp/purchase_order_lines.csv` | Missing | `data/synthetic/netsuite/purchase_order_lines.csv` |
 | `data/erp/receipts.csv` | Missing | `data/synthetic/sap_hana/goods_receipts.csv` |

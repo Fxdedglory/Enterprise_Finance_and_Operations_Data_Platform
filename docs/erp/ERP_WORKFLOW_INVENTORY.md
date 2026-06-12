@@ -4,7 +4,7 @@ Date: 2026-06-12
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, and the first Accounts Payable master-data workflow. Chart of Accounts, Fiscal Periods, Journal Entries, and AP Vendor Management use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, Accounts Payable Vendor Management, and Procurement Purchase Requisitions. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, and Purchase Requisitions use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -28,6 +28,9 @@ The repository supports simulator operations, General Ledger transactional workf
 | Vendor Management list | Accounts Payable page | `GET /api/erp/ap/vendors` | No | None | Reads `data/erp/vendors.csv` |
 | Vendor Management preview | Accounts Payable modal | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/preview` | No | None | Standard preview response and preview hash |
 | Vendor Management commit | Accounts Payable modal | `POST /api/erp/ap/vendors/commit`, `POST /api/erp/ap/vendors/{vendor_id}/commit`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` | Writes/updates vendor CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Purchase Requisitions list/detail | Procurement page | `GET /api/erp/procurement/requisitions`, `GET /api/erp/procurement/requisitions/{requisition_id}` | No | None | Reads `data/erp/requisitions.csv` and `data/erp/requisition_lines.csv` |
+| Purchase Requisitions preview | Procurement modal | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/{action_key}/preview` | No | None | Standard preview response and preview hash |
+| Purchase Requisitions commit | Procurement modal | `POST /api/erp/procurement/requisitions/commit`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit`, `POST /api/erp/procurement/requisitions/{requisition_id}/{action_key}/commit` | Writes/updates requisition header and line CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -41,7 +44,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, and ERP-04 uses it for AP Vendor Management. AR, Procurement, Inventory, Fixed Assets, and most AP subledger workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, and ERP-04 uses it for AP Vendor Management and Procurement Purchase Requisitions. AR, Inventory, Fixed Assets, and most AP/procurement subledger workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -72,7 +75,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Procurement, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -188,11 +191,38 @@ Explicitly still pending:
 - Inactive vendor reactivation workflow.
 - Audit Log read/filter API.
 
+## ERP-04-02 Purchase Requisitions Status
+
+ERP-04-02 added the first Procurement transactional workflow.
+
+Implemented behavior:
+
+- Procurement page renders a Purchase Requisitions table and empty state instead of a placeholder.
+- Create requisition modal supports header fields, line-entry grid, live total, validation display, preview, and commit.
+- Edit requisition modal supports Draft-only header and line updates.
+- Status actions support submit, approve, reject, and cancel.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Purchase Requisitions audit event to `metadata/workflow_operations.json`.
+- Operational requisition headers persist to `data/erp/requisitions.csv`.
+- Operational requisition lines persist to `data/erp/requisition_lines.csv`.
+- Preferred vendor validation uses AP Vendor Management Active-only eligibility.
+- Optional GL account validation uses Chart of Accounts Active posting account rules.
+- Static approval threshold scaffold surfaces whether approval is required; ERP Admin configurability is future scope.
+- `PurchaseRequisitionsService.is_requisition_po_conversion_eligible` returns true only for Approved requisitions.
+
+Explicitly still pending:
+
+- Purchase Order conversion workflow.
+- Receiving workflow.
+- AP invoice matching and payment runs.
+- Rejected requisition resubmission workflow.
+- Audit Log read/filter API.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger and AP Vendor Management.
-- ERP domain preview and commit endpoints beyond GL and AP Vendor Management.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, and `vendors.csv`.
+- Modal form workflows beyond General Ledger, AP Vendor Management, and Procurement Purchase Requisitions.
+- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, and Procurement Purchase Requisitions.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `requisitions.csv`, and `requisition_lines.csv`.
 - Reporting APIs beyond Trial Balance.
 - No role-aware workflow gates.
 
@@ -209,7 +239,7 @@ Explicitly still pending:
 | AR-01 Customer Management | Generated `customers.csv` exists | Not implemented as operational workflow |
 | AR-02 Customer Invoice | Generated `invoices` and `invoice_lines` exist | Not implemented as operational workflow |
 | AR-03 Cash Receipt Application | Generated `payments.csv` exists | Not implemented as operational workflow |
-| PR-01 Purchase Requisition | No requisition table found | Missing |
+| PR-01 Purchase Requisition | `data/erp/requisitions.csv`, `data/erp/requisition_lines.csv`, Procurement modal UI, preview/commit endpoints, approval scaffold, PO eligibility helper, audit append | Implemented |
 | PO-01 Purchase Order | Generated `purchase_orders` and lines exist | Not implemented as operational workflow |
 | REC-01 Receiving | SAP goods receipt tables exist | Not implemented as operational workflow |
 | INV-01 Item Master | NetSuite `items` and SAP `material_master` exist | Not implemented as operational workflow |

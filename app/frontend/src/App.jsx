@@ -219,8 +219,8 @@ const erpDashboardModules = [
   },
   {
     label: "Procurement",
-    description: "Requisitions, purchase orders, receiving, and match readiness.",
-    status: "Workflow pending",
+    description: "Purchase requisitions plus future purchase order, receiving, and match readiness.",
+    status: "Requisition workflow live",
     route: "Procurement",
     icon: PackageSearch,
   },
@@ -280,10 +280,10 @@ const erpPageConfig = {
     ],
   },
   Procurement: {
-    description: "Coordinate requisitions, purchase orders, receiving, and invoice matching through governed workflows.",
+    description: "Create and approve purchase requisitions before later purchase order, receiving, and invoice matching workflows.",
     statusCards: [
       ["Vendor Dependency", "Available", "AP Vendor Management now provides Active-only vendor eligibility for future PO workflows."],
-      ["Requisitions", "Pending", "Request, submit, approve, reject, and convert controls are planned."],
+      ["Purchase Requisitions", "Active", "Draft, submit, approve, reject, and cancel workflows use ERP preview and audit controls."],
       ["Purchase Orders", "Pending", "Issue, revision, receipt, and close controls are not active yet."],
     ],
   },
@@ -330,6 +330,10 @@ const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
 const vendorTypes = ["Supplier", "Service Provider", "Contractor", "Tax Authority", "Other"];
 const vendorPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
+const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
+const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const requisitionApprovalThreshold = 5000;
 
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
@@ -413,6 +417,37 @@ function defaultVendorForm(vendor = {}) {
     contact_phone: vendor.contact_phone ?? "",
     banking_reference: vendor.banking_reference ?? "",
     actor: vendor.updated_by || vendor.created_by || "erp.user@example.com",
+  };
+}
+
+function defaultRequisitionLine(line = {}) {
+  return {
+    item_description: line.item_description ?? "",
+    category: line.category ?? "Supplies",
+    quantity: line.quantity ?? "1",
+    unit_price: line.unit_price ?? "0.00",
+    gl_account_code: line.gl_account_code ?? "",
+    department: line.department ?? "",
+    project: line.project ?? "",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultPurchaseRequisitionForm(requisition = {}) {
+  const sourceLines = Array.isArray(requisition.lines) && requisition.lines.length ? requisition.lines : [{}];
+  return {
+    requisition_number: requisition.requisition_number ?? "",
+    requester: requisition.requester ?? "",
+    department: requisition.department ?? "",
+    cost_center: requisition.cost_center ?? "",
+    requested_date: requisition.requested_date || todayIso(),
+    needed_by_date: requisition.needed_by_date || todayIso(),
+    preferred_vendor_id: requisition.preferred_vendor_id ?? "",
+    business_justification: requisition.business_justification ?? "",
+    currency: requisition.currency ?? "USD",
+    actor: requisition.updated_by || requisition.created_by || "erp.user@example.com",
+    reason: "",
+    lines: sourceLines.map((line) => defaultRequisitionLine(line)),
   };
 }
 
@@ -614,6 +649,64 @@ function vendorWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function requisitionLineAmount(line) {
+  const quantity = Number(line.quantity || 0);
+  const unitPrice = Number(line.unit_price || 0);
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitPrice)) return "0.00";
+  return (quantity * unitPrice).toFixed(2);
+}
+
+function requisitionTotals(lines) {
+  return lines.reduce((total, line) => total + Number(requisitionLineAmount(line)), 0);
+}
+
+function purchaseRequisitionRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+    };
+  }
+  const common = {
+    requester: form.requester,
+    department: form.department,
+    cost_center: form.cost_center,
+    requested_date: form.requested_date,
+    needed_by_date: form.needed_by_date,
+    preferred_vendor_id: form.preferred_vendor_id,
+    business_justification: form.business_justification,
+    currency: form.currency,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      item_description: line.item_description,
+      category: line.category,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      line_amount: requisitionLineAmount(line),
+      gl_account_code: line.gl_account_code,
+      department: line.department,
+      project: line.project,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    requisition_number: form.requisition_number,
+    ...common,
+  };
+}
+
+function purchaseRequisitionWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/procurement/requisitions";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.requisition.requisition_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.requisition.requisition_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function journalTotals(lines) {
   return lines.reduce(
     (totals, line) => ({
@@ -789,6 +882,13 @@ function App() {
   const [vendorForm, setVendorForm] = useState(() => defaultVendorForm());
   const [vendorPreview, setVendorPreview] = useState(null);
   const [vendorErrors, setVendorErrors] = useState([]);
+  const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
+  const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
+  const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
+  const [purchaseRequisitionModal, setPurchaseRequisitionModal] = useState(null);
+  const [purchaseRequisitionForm, setPurchaseRequisitionForm] = useState(() => defaultPurchaseRequisitionForm());
+  const [purchaseRequisitionPreview, setPurchaseRequisitionPreview] = useState(null);
+  const [purchaseRequisitionErrors, setPurchaseRequisitionErrors] = useState([]);
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -893,6 +993,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setVendorsLoading(false);
+    }
+  }, []);
+
+  const loadPurchaseRequisitions = useCallback(async () => {
+    setPurchaseRequisitionsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/procurement/requisitions");
+      setPurchaseRequisitions(payload.requisitions ?? []);
+      setPurchaseRequisitionErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Purchase Requisitions unavailable";
+      setPurchaseRequisitionErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setPurchaseRequisitionsLoading(false);
     }
   }, []);
 
@@ -1205,6 +1320,74 @@ function App() {
     }
   }
 
+  async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
+    if (!purchaseRequisitionModal) return null;
+    const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(purchaseRequisitionRequestBody(purchaseRequisitionForm, purchaseRequisitionModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewPurchaseRequisitionWorkflow() {
+    if (!purchaseRequisitionModal) return;
+    setPurchaseRequisitionBusy(true);
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+    try {
+      const payload = await postPurchaseRequisitionWorkflow("preview");
+      setPurchaseRequisitionPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setPurchaseRequisitionErrors(errors);
+      setMessage(errors.length ? "Purchase Requisition validation needs attention" : "Purchase Requisition preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setPurchaseRequisitionErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setPurchaseRequisitionBusy(false);
+    }
+  }
+
+  async function commitPurchaseRequisitionWorkflow() {
+    if (!purchaseRequisitionModal || !purchaseRequisitionPreview?.validation?.valid) return;
+    setPurchaseRequisitionBusy(true);
+    setPurchaseRequisitionErrors([]);
+    try {
+      await postPurchaseRequisitionWorkflow("commit", { confirm: true });
+      setMessage("Purchase Requisition workflow committed");
+      setPurchaseRequisitionModal(null);
+      setPurchaseRequisitionPreview(null);
+      setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
+      await loadPurchaseRequisitions();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setPurchaseRequisitionErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setPurchaseRequisitionBusy(false);
+    }
+  }
+
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
       setMessage("Action cancelled");
@@ -1262,6 +1445,14 @@ function App() {
       });
     }
   }, [active, loadVendors]);
+
+  useEffect(() => {
+    if (active === "Procurement") {
+      Promise.all([loadPurchaseRequisitions(), loadVendors(), loadChartAccounts()]).catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Purchase Requisition data unavailable");
+      });
+    }
+  }, [active, loadChartAccounts, loadPurchaseRequisitions, loadVendors]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -1502,6 +1693,83 @@ function App() {
     setVendorErrors([]);
   }
 
+  function resetPurchaseRequisitionModal() {
+    setPurchaseRequisitionModal(null);
+    setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  function openPurchaseRequisitionCreate() {
+    setPurchaseRequisitionModal({ mode: "create", title: "Create Requisition" });
+    setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  async function openPurchaseRequisitionEdit(requisition) {
+    setPurchaseRequisitionBusy(true);
+    setPurchaseRequisitionErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/procurement/requisitions/${requisition.requisition_id}`);
+      setPurchaseRequisitionModal({ mode: "edit", title: "Edit Draft Requisition", requisition: detail });
+      setPurchaseRequisitionForm(defaultPurchaseRequisitionForm(detail));
+      setPurchaseRequisitionPreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Requisition detail unavailable";
+      setPurchaseRequisitionErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setPurchaseRequisitionBusy(false);
+    }
+  }
+
+  function openPurchaseRequisitionAction(requisition, action, targetStatus) {
+    setPurchaseRequisitionModal({
+      mode: "status",
+      title: requisitionActionTitle(action),
+      requisition,
+      action,
+      targetStatus,
+    });
+    setPurchaseRequisitionForm(defaultPurchaseRequisitionForm(requisition));
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  function updatePurchaseRequisitionForm(field, value) {
+    setPurchaseRequisitionForm((current) => ({ ...current, [field]: value }));
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  function updatePurchaseRequisitionLine(index, field, value) {
+    setPurchaseRequisitionForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  function addPurchaseRequisitionLine() {
+    setPurchaseRequisitionForm((current) => ({
+      ...current,
+      lines: [...current.lines, defaultRequisitionLine()],
+    }));
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
+  function removePurchaseRequisitionLine(index) {
+    setPurchaseRequisitionForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setPurchaseRequisitionPreview(null);
+    setPurchaseRequisitionErrors([]);
+  }
+
   function updateTrialBalanceFilter(field, value) {
     setTrialBalanceFilters((current) => ({ ...current, [field]: value }));
   }
@@ -1575,6 +1843,8 @@ function App() {
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Accounts Payable"
                 ? "Accounts Payable: vendors use modal preview, confirmed commit, CSV persistence, Active-only eligibility, and workflow audit append."
+                : active === "Procurement"
+                ? "Procurement: purchase requisitions use modal preview, confirmed commit, approval scaffold, CSV persistence, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -1678,7 +1948,32 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && erpPageConfig[active] && (
+        {active === "Procurement" && (
+          <ProcurementPage
+            accounts={chartAccounts}
+            busy={purchaseRequisitionBusy}
+            errors={purchaseRequisitionErrors}
+            form={purchaseRequisitionForm}
+            loading={purchaseRequisitionsLoading}
+            modal={purchaseRequisitionModal}
+            onAddLine={addPurchaseRequisitionLine}
+            onCloseModal={resetPurchaseRequisitionModal}
+            onCommit={commitPurchaseRequisitionWorkflow}
+            onCreate={openPurchaseRequisitionCreate}
+            onEdit={openPurchaseRequisitionEdit}
+            onFormChange={updatePurchaseRequisitionForm}
+            onLineChange={updatePurchaseRequisitionLine}
+            onPreview={previewPurchaseRequisitionWorkflow}
+            onRefresh={loadPurchaseRequisitions}
+            onRemoveLine={removePurchaseRequisitionLine}
+            onStatusChange={openPurchaseRequisitionAction}
+            preview={purchaseRequisitionPreview}
+            requisitions={purchaseRequisitions}
+            vendors={vendors}
+          />
+        )}
+
+        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Procurement" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -1766,7 +2061,7 @@ function ErpDashboardPage({ onNavigate }) {
         </Panel>
         <Panel title="Transactional Empty State" meta="shell only">
           <div className="empty-state tall">
-            ERP module pages are ready to host modal-first workflows. General Ledger and AP Vendor Management are active; AR, Procurement, Inventory, Fixed Assets, and subledger workflows remain staged for later sprints.
+            ERP module pages are ready to host modal-first workflows. General Ledger, AP Vendor Management, and Procurement Purchase Requisitions are active; AR, Inventory, Fixed Assets, and subledger workflows remain staged for later sprints.
           </div>
         </Panel>
       </section>
@@ -2237,6 +2532,214 @@ function vendorStatusActionsFor(vendor) {
     ];
   }
   return [];
+}
+
+function ProcurementPage({
+  accounts,
+  busy,
+  errors,
+  form,
+  loading,
+  modal,
+  onAddLine,
+  onCloseModal,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRefresh,
+  onRemoveLine,
+  onStatusChange,
+  preview,
+  requisitions,
+  vendors,
+}) {
+  const sortedRequisitions = [...requisitions].sort((left, right) =>
+    String(right.requested_date).localeCompare(String(left.requested_date)) ||
+    String(right.requisition_number).localeCompare(String(left.requisition_number)),
+  );
+  const pendingCount = requisitions.filter((requisition) => requisition.status === "Pending Approval").length;
+  const approvedCount = requisitions.filter((requisition) => requisition.status === "Approved").length;
+  const totalRequested = requisitions.reduce(
+    (total, requisition) => total + Number(requisition.total_amount || 0),
+    0,
+  );
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Procurement Purchase Requisition status">
+        <Metric label="Requisitions" value={formatNumber(requisitions.length)} tone="teal" />
+        <Metric label="Pending approval" value={formatNumber(pendingCount)} tone="amber" />
+        <Metric label="Approved" value={formatNumber(approvedCount)} tone="green" />
+        <Metric label="Requested" value={formatMoney(totalRequested)} tone="violet" />
+        <Metric label="PO eligible" value={formatNumber(approvedCount)} tone="green" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Purchase Requisitions" meta={loading ? "loading" : `${requisitions.length} requisitions`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Capture internal purchase requests with line-level detail, approval threshold visibility, non-mutating previews, and confirmed commits before future PO conversion.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+                <Plus size={16} />
+                <span>Create Requisition</span>
+              </button>
+            </div>
+          </div>
+
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+
+          {sortedRequisitions.length ? (
+            <PurchaseRequisitionsTable
+              busy={busy}
+              onEdit={onEdit}
+              onStatusChange={onStatusChange}
+              requisitions={sortedRequisitions}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No purchase requisitions exist yet. Create a draft request before purchase order, receiving, and invoice matching workflows are activated.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Procurement Control" meta="ERP-04 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, submit, approve, reject, and cancel actions validate before writing."],
+              ["Approval", formatMoney(requisitionApprovalThreshold), "Static threshold scaffold; ERP Admin rules will make this configurable later."],
+              ["PO Conversion", "Reserved", "Approved requisitions expose eligibility for the future Purchase Order workflow."],
+              ["Audit", "Appending", "Each requisition commit appends a Procurement workflow operation event."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Purchase orders, receiving, AP invoice matching, and payment runs are not implemented in this sprint.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      {modal && (
+        <PurchaseRequisitionModal
+          accounts={accounts}
+          busy={busy}
+          errors={errors}
+          form={form}
+          modal={modal}
+          onAddLine={onAddLine}
+          onClose={onCloseModal}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onLineChange={onLineChange}
+          onPreview={onPreview}
+          onRemoveLine={onRemoveLine}
+          preview={preview}
+          vendors={vendors}
+        />
+      )}
+    </>
+  );
+}
+
+function PurchaseRequisitionsTable({ busy, onEdit, onStatusChange, requisitions }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Requisition</th>
+            <th>Requester</th>
+            <th>Department</th>
+            <th>Needed by</th>
+            <th>Lines</th>
+            <th>Total</th>
+            <th>Approval</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {requisitions.map((requisition) => (
+            <tr key={requisition.requisition_id}>
+              <td>{requisition.requisition_number}</td>
+              <td>{requisition.requester}</td>
+              <td>{requisition.department || requisition.cost_center}</td>
+              <td>{requisition.needed_by_date}</td>
+              <td>{formatNumber(requisition.line_count ?? 0)}</td>
+              <td>{formatMoney(requisition.total_amount)}</td>
+              <td>{requisition.approval_status}</td>
+              <td>
+                <StatusBadge status={requisition.status} />
+              </td>
+              <td>{requisition.updated_at || requisition.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || requisition.status !== "Draft"}
+                    onClick={() => onEdit(requisition)}
+                    title="Edit draft requisition"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {purchaseRequisitionActionsFor(requisition).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onStatusChange(requisition, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function purchaseRequisitionActionsFor(requisition) {
+  if (requisition.status === "Draft") {
+    return [
+      { action: "submit", status: "Pending Approval", label: "Submit requisition", icon: Play },
+      { action: "cancel", status: "Canceled", label: "Cancel requisition", icon: Archive },
+    ];
+  }
+  if (requisition.status === "Pending Approval") {
+    return [
+      { action: "approve", status: "Approved", label: "Approve requisition", icon: CheckCircle2 },
+      { action: "reject", status: "Rejected", label: "Reject requisition", icon: Ban },
+    ];
+  }
+  if (requisition.status === "Rejected") {
+    return [{ action: "cancel", status: "Canceled", label: "Cancel rejected requisition", icon: Archive }];
+  }
+  return [];
+}
+
+function requisitionActionTitle(action) {
+  const titles = {
+    submit: "Submit Requisition",
+    approve: "Approve Requisition",
+    reject: "Reject Requisition",
+    cancel: "Cancel Requisition",
+  };
+  return titles[action] ?? "Requisition Action";
 }
 
 function ChartAccountsTable({ accounts, busy, onEdit, onStatusChange }) {
@@ -3411,6 +3914,331 @@ function VendorModal({
             <div>
               <span>Banking</span>
               <strong>{bankingSummary}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function PurchaseRequisitionModal({
+  accounts,
+  busy,
+  errors,
+  form,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+  vendors,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewRequisition = preview?.preview?.requisition;
+  const previewLines = preview?.preview?.lines ?? [];
+  const activeVendors = vendors.filter((vendor) => vendor.status === "Active");
+  const accountOptions = accounts.filter(
+    (account) => account.status === "Active" && account.is_posting_account,
+  );
+  const totalAmount = requisitionTotals(form.lines);
+  const approvalRequired = totalAmount > requisitionApprovalThreshold;
+  const needsReason = modal.mode === "status" && ["reject", "cancel"].includes(modal.action);
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Purchase Requisitions</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.requisition.requisition_number} from {modal.requisition.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Requisition actions are previewed before commit. Approved requisitions become eligible for future Purchase Order conversion, but conversion is not implemented here.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {needsReason && (
+              <label className="form-field">
+                <span>Reason</span>
+                <input
+                  onChange={(event) => onFormChange("reason", event.target.value)}
+                  value={form.reason}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Requisition number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("requisition_number", event.target.value)}
+                  value={form.requisition_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Requester</span>
+                <input
+                  onChange={(event) => onFormChange("requester", event.target.value)}
+                  value={form.requester}
+                />
+              </label>
+              <label className="form-field">
+                <span>Department</span>
+                <input
+                  onChange={(event) => onFormChange("department", event.target.value)}
+                  value={form.department}
+                />
+              </label>
+              <label className="form-field">
+                <span>Cost center</span>
+                <input
+                  onChange={(event) => onFormChange("cost_center", event.target.value)}
+                  value={form.cost_center}
+                />
+              </label>
+              <label className="form-field">
+                <span>Requested date</span>
+                <input
+                  onChange={(event) => onFormChange("requested_date", event.target.value)}
+                  type="date"
+                  value={form.requested_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Needed by date</span>
+                <input
+                  onChange={(event) => onFormChange("needed_by_date", event.target.value)}
+                  type="date"
+                  value={form.needed_by_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Preferred vendor</span>
+                <select
+                  onChange={(event) => onFormChange("preferred_vendor_id", event.target.value)}
+                  value={form.preferred_vendor_id}
+                >
+                  <option value="">No preferred vendor</option>
+                  {activeVendors.map((vendor) => (
+                    <option key={vendor.vendor_id} value={vendor.vendor_id}>
+                      {vendor.vendor_number} - {vendor.vendor_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Currency</span>
+                <select
+                  onChange={(event) => onFormChange("currency", event.target.value)}
+                  value={form.currency}
+                >
+                  {!requisitionCurrencies.includes(form.currency) && <option value={form.currency}>{form.currency}</option>}
+                  {requisitionCurrencies.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Business justification</span>
+                <input
+                  onChange={(event) => onFormChange("business_justification", event.target.value)}
+                  value={form.business_justification}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Lines</span>
+                  <strong>Line amount is calculated from quantity and unit price</strong>
+                </div>
+                <button className="control-button compact" disabled={busy} onClick={onAddLine} type="button">
+                  <Plus size={16} />
+                  <span>Add Line</span>
+                </button>
+              </div>
+              <div className="requisition-line-grid header" aria-hidden="true">
+                <span>Description</span>
+                <span>Category</span>
+                <span>Qty</span>
+                <span>Unit price</span>
+                <span>Amount</span>
+                <span>GL account</span>
+                <span>Department</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="requisition-line-grid" key={`requisition-line-${index + 1}`}>
+                  <input
+                    aria-label={`Line ${index + 1} description`}
+                    onChange={(event) => onLineChange(index, "item_description", event.target.value)}
+                    value={line.item_description}
+                  />
+                  <select
+                    aria-label={`Line ${index + 1} category`}
+                    onChange={(event) => onLineChange(index, "category", event.target.value)}
+                    value={line.category}
+                  >
+                    {!requisitionCategories.includes(line.category) && <option value={line.category}>{line.category}</option>}
+                    {requisitionCategories.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`Line ${index + 1} quantity`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} unit price`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "unit_price", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.unit_price}
+                  />
+                  <output aria-label={`Line ${index + 1} amount`}>{formatMoney(requisitionLineAmount(line))}</output>
+                  <select
+                    aria-label={`Line ${index + 1} GL account`}
+                    onChange={(event) => onLineChange(index, "gl_account_code", event.target.value)}
+                    value={line.gl_account_code}
+                  >
+                    <option value="">Optional</option>
+                    {accountOptions.map((account) => (
+                      <option key={account.account_id} value={account.account_code}>
+                        {account.account_code} - {account.account_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`Line ${index + 1} department`}
+                    onChange={(event) => onLineChange(index, "department", event.target.value)}
+                    value={line.department}
+                  />
+                  <input
+                    aria-label={`Line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy || form.lines.length <= 1}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className={approvalRequired ? "journal-totals out-of-balance" : "journal-totals balanced"}>
+              <div>
+                <span>Total</span>
+                <strong>{formatMoney(totalAmount)}</strong>
+              </div>
+              <div>
+                <span>Lines</span>
+                <strong>{formatNumber(form.lines.length)}</strong>
+              </div>
+              <div>
+                <span>Approval</span>
+                <strong>{approvalRequired ? "Required" : "Standard"}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewRequisition && (
+          <div className="preview-summary">
+            <div>
+              <span>Requisition</span>
+              <strong>{previewRequisition.requisition_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong>{formatMoney(previewRequisition.total_amount)}</strong>
+            </div>
+            <div>
+              <span>Approval</span>
+              <strong>{preview.preview.approval_required ? "Required" : "Standard"}</strong>
+            </div>
+            <div>
+              <span>Lines</span>
+              <strong>{formatNumber(previewLines.length)}</strong>
             </div>
           </div>
         )}

@@ -24,6 +24,7 @@ Current UI after ERP-03-04:
 - ERP Dashboard and transactional placeholder pages.
 - General Ledger page with active Chart of Accounts, Fiscal Periods, and Journal Entries tables, create/edit/status modals, validation display, preview summary, and confirmed commit controls.
 - Accounts Payable page with active Vendor Management table, create/edit/status modal, validation display, preview summary, and confirmed commit controls.
+- Procurement page with active Purchase Requisitions table, create/edit/action modal, line-entry grid, live total, validation display, preview summary, and confirmed commit controls.
 - Financial Reporting page with active Trial Balance filters, report totals, balanced/out-of-balance indicator, and report table.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
@@ -118,10 +119,10 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, and Trial Balance tables exist | Domain records and reports | Partial |
-| Actions | GL and AP Vendor Management use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
-| Forms | GL and AP Vendor Management create/edit/status modals exist | Modal forms per workflow | Partial |
-| Preview | GL and AP Vendor Management preview summaries exist | Preview before commit | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Procurement Purchase Requisitions, and Trial Balance tables exist | Domain records and reports | Partial |
+| Actions | GL, AP Vendor Management, and Purchase Requisitions use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
+| Forms | GL, AP Vendor Management, and Purchase Requisitions create/edit/status modals exist | Modal forms per workflow | Partial |
+| Preview | GL, AP Vendor Management, and Purchase Requisitions preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
 | Reporting | Trial Balance reads posted journals only and shows report-level balance state | Financial reporting package | Partial |
@@ -145,7 +146,7 @@ The current UI is clean and enterprise-appropriate, but it reads more teal/charc
 
 ## Modal Workflow Requirements
 
-For each future workflow page, align the UI to the pattern now used by General Ledger and AP Vendor Management:
+For each future workflow page, align the UI to the pattern now used by General Ledger, AP Vendor Management, and Procurement Purchase Requisitions:
 
 ```text
 List/table view
@@ -159,7 +160,7 @@ List/table view
 -> Audit event visible in Audit Log
 ```
 
-Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, and AP Vendor Management already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
+Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, and Purchase Requisitions already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
 
 ## Screenshot Needs
 
@@ -172,7 +173,7 @@ Before pixel-level alignment, obtain or create approved references for:
 - Journal Entry modal and balanced/unbalanced validation states.
 - Journal approval and posting action preview states.
 - AP Vendor Management table, create/edit modal, banking-reference change preview, and status-action preview states.
-- Procurement placeholder after AP vendor eligibility dependency note.
+- Purchase Requisition table, create/edit modal, line validation, approval threshold display, submit/approve/reject/cancel action preview states, and mobile line grid.
 - Trial Balance report with no data, balanced, out-of-balance filtered, and mobile table states.
 - ERP Administration page.
 - Audit Log page.
@@ -180,7 +181,7 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management and Procurement Purchase Requisitions. Future UI work should add:
 
 - Shared modal, form field, and preview summary components if another workflow repeats the General Ledger patterns.
 - Audit log table component.
