@@ -6,6 +6,8 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes are simulator, generation, export, monitoring, validation, sample, and frontend-serving routes. No dedicated `/api/erp/...` workflow API namespace exists yet.
 
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. These utilities are ready for future `/api/erp/...` routes but do not create GL/AP/AR/Procurement/Inventory workflows by themselves.
+
 ## Request Models
 
 Current request models:
@@ -104,11 +106,32 @@ Current response shape:
 }
 ```
 
-Roadmap gap:
+Roadmap gap for existing simulator endpoints:
 
-- No endpoint currently checks `X-Confirm-Generation: true`.
-- No endpoint currently pairs a preview hash with a commit.
+- No existing simulator endpoint currently checks `X-Confirm-Generation: true`.
+- No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
+
+## ERP-01-01 Workflow Utility Surface
+
+Implemented in `app/backend/erp_workflow.py`:
+
+| Utility | Purpose |
+| --- | --- |
+| `WorkflowContext` | Standard workflow identity fields used by preview, commit, and audit helpers |
+| `build_preview_response` | Builds a standard non-mutating preview payload with validation, impact summary, and preview hash |
+| `build_commit_response` | Builds a standard commit response with operation metadata and result summary |
+| `validation_error` | Creates the standard field/code/message/severity validation error shape |
+| `build_validation_result` | Wraps validation errors in a standard result object |
+| `enforce_confirm_generation_header` | Rejects commits unless `X-Confirm-Generation: true` is supplied |
+| `require_confirm_generation_header` | FastAPI dependency wrapper for future commit endpoints |
+| `generate_operation_id` | Generates unique workflow operation IDs |
+| `normalize_timestamp` | Normalizes workflow timestamps to UTC `Z` strings |
+| `create_audit_event` | Creates audit events with the required ERP audit fields |
+| `append_audit_event` | Appends audit events to `metadata/workflow_operations.json` |
+| `commit_workflow_operation` | Shared commit helper that enforces confirmation, creates audit, appends audit, and returns commit response |
+| `read_erp_json` / `write_erp_json` | JSON-safe ERP persistence helpers with atomic replace writes |
+| `read_erp_csv` / `write_erp_csv` / `append_erp_csv_record` | CSV-safe ERP persistence helpers with atomic replace writes |
 
 ## Missing ERP API Surface
 
@@ -118,7 +141,7 @@ Recommended namespace:
 /api/erp/*
 ```
 
-Foundation endpoints to add first:
+Future endpoints to add after the foundation:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -128,25 +151,27 @@ Foundation endpoints to add first:
 | POST | `/api/erp/gl/chart-of-accounts/preview` | Preview chart of accounts change |
 | POST | `/api/erp/gl/chart-of-accounts/commit` | Commit chart of accounts change |
 
-Common backend primitives to add before domain expansion:
+Remaining common backend primitives before broader domain expansion:
 
-- `require_confirm_generation_header`
-- `build_preview_hash`
-- `append_workflow_operation`
-- `read_erp_csv` and `write_erp_csv_atomic`
-- `read_erp_json` and `write_erp_json_atomic`
-- `validate_status_transition`
-- `get_current_actor` placeholder
-- `require_erp_role` placeholder or real RBAC hook if available
+- Status transition validators.
+- Current actor/auth integration.
+- Role/RBAC dependencies.
+- Audit log read/filter endpoint.
 
-## API Test Gaps
+## API and Foundation Test Coverage
 
-Add tests for:
+Implemented tests in `tests/test_erp_workflow_foundation.py`:
 
-- Preview writes no files.
-- Commit without `X-Confirm-Generation: true` returns HTTP 409 or 428.
-- Commit with valid header writes a domain record.
+- Preview builds a response and does not mutate data.
+- Commit without `X-Confirm-Generation: true` returns HTTP 409.
+- Commit with valid header succeeds.
 - Commit appends one audit event.
+- Validation errors use the standard shape.
+- Operation IDs are unique across repeated commits.
+- JSON and CSV persistence helpers write safely.
+
+Still needed when domain routes are added:
+
 - Duplicate business keys fail.
 - Invalid status transitions fail.
 - Unauthorized role cannot commit.

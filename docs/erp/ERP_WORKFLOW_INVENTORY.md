@@ -26,15 +26,28 @@ The repository currently supports simulator operations, not transactional ERP wo
 - Frontend already has a reusable action-button pattern.
 - Backend returns a clear `confirmation_required` shape for missing body confirmation.
 
+## ERP-01-01 Foundation Status
+
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. This is foundation code only; it does not implement Chart of Accounts or any GL/AP/AR/Procurement/Inventory workflow.
+
+Implemented foundation behavior:
+
+- Standard preview response shape with validation, impact summary, and stable preview hash.
+- Standard validation error shape.
+- Standard commit response shape.
+- `X-Confirm-Generation: true` enforcement for future commit paths.
+- Standard audit event creation with required ERP audit fields.
+- Append-only audit persistence to `metadata/workflow_operations.json`.
+- Operation ID generation.
+- UTC timestamp normalization.
+- JSON and CSV persistence helpers with same-directory temp files and atomic replace.
+
 ## Current Workflow Gaps
 
 - No modal form workflows.
-- No preview endpoints.
-- No non-mutating preview payload contract.
-- No commit endpoint convention.
-- No `X-Confirm-Generation: true` header enforcement.
-- No domain record writes under `data/erp`.
-- No append-only workflow audit events under `metadata/workflow_operations.json`.
+- No ERP domain preview endpoints yet.
+- No ERP domain commit endpoints yet.
+- No domain record writes under `data/erp` yet.
 - No status transition validation for ERP records.
 - No role-aware workflow gates.
 
@@ -64,7 +77,7 @@ The repository currently supports simulator operations, not transactional ERP wo
 | ERP Administration | Simulator config exists | ERP admin config missing |
 | RBAC/Audit | Empty monitoring schemas expose role fields | Enforcement and audit missing |
 
-## Recommended Workflow Foundation Contract
+## Workflow Foundation Contract
 
 Every new ERP workflow should use this shape:
 

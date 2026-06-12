@@ -22,11 +22,12 @@ Already present:
 - Optional PostgreSQL source-record store.
 - Generator, validation, export, monitoring, and packaging scripts.
 - Tests for simulator generation, validation, exports, storage abstraction, API shape, and Azure packaging.
+- ERP-01-01 workflow/audit foundation utilities in `app/backend/erp_workflow.py`.
+- `data/erp/` root for future operational ERP records.
+- `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 
 Not present yet:
 
-- `data/erp/` operational records.
-- `metadata/workflow_operations.json`.
 - ERP preview endpoints.
 - ERP commit endpoints requiring `X-Confirm-Generation: true`.
 - Modal-first ERP create/edit screens.
@@ -54,9 +55,9 @@ Generated source-system files under `data/synthetic` should remain separate from
 
 ## Sprint ERP-01: Workflow and Audit Foundation
 
-Goal: establish the platform primitives that every domain workflow will reuse.
+Status: implemented as ERP-01-01 foundation utilities. Domain workflows remain intentionally unimplemented.
 
-Build:
+Implemented:
 
 - `data/erp/` root.
 - `metadata/workflow_operations.json`.
@@ -66,23 +67,23 @@ Build:
 - Atomic CSV/JSON helpers for operational ERP records.
 - Append-only workflow audit helper.
 - Common validation error shape.
-- Current actor/role placeholder that can later connect to real auth.
 
-Tests:
+Tested:
 
 - Preview does not mutate files.
 - Commit without `X-Confirm-Generation: true` is rejected.
-- Commit with valid header writes one domain record.
+- Commit with valid header succeeds.
 - Commit appends one audit operation.
-- Audit operation IDs are stable and unique.
+- Audit operation IDs are unique across repeated commits.
 - Invalid payloads return structured validation errors.
+- JSON and CSV persistence helpers write safely.
 
-Definition of done:
+Remaining foundation-adjacent work before broad domain expansion:
 
-- Preflight passes.
-- Pytest passes.
-- Frontend build passes if touched.
-- No GL/AP/AR/Procurement/Inventory feature workflow is implemented in this sprint.
+- Actor/auth integration.
+- Role/RBAC dependencies.
+- Status transition validators.
+- Audit log read/filter endpoint.
 
 ## Sprint ERP-02: ERP Shell and Administration Skeleton
 

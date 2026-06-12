@@ -13,9 +13,9 @@ data/synthetic/exports/
 
 Current source data is generated and extraction-shaped. It includes source-system metadata fields such as source system, source table, source primary key, created/updated timestamps, deletion markers, batch IDs, schema version, and record hash.
 
-`data/erp/` does not exist yet.
+`data/erp/` exists as the root for future committed ERP workflow records.
 
-`metadata/workflow_operations.json` does not exist yet.
+`metadata/workflow_operations.json` exists as an empty JSON array and is the append-only workflow operation audit ledger.
 
 ## Standard Generated Metadata Fields
 
@@ -142,9 +142,18 @@ Current files under `data/synthetic/simulator_control`:
 
 This validation is source-data validation. It does not validate user workflow status transitions, approval rules, RBAC, audit events, or draft/posted operational records.
 
+## ERP-01-01 Operational Foundation Files
+
+| File | Status | Purpose |
+| --- | --- | --- |
+| `data/erp/.gitkeep` | Present | Keeps the operational ERP data root available in Git |
+| `metadata/workflow_operations.json` | Present | Empty JSON array for append-only ERP workflow audit events |
+
+`app/backend/erp_workflow.py` provides JSON and CSV helpers for future operational records. No domain record CSVs have been created yet.
+
 ## Target Operational ERP Files
 
-The roadmap target files are not present yet.
+The roadmap domain files are not present yet.
 
 | Target File | Status | Existing Source Analogue |
 | --- | --- | --- |
@@ -171,7 +180,7 @@ The roadmap target files are not present yet.
 | `data/erp/depreciation_schedules.csv` | Missing | None found |
 | `data/erp/approval_rules.json` | Missing | None found |
 | `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
-| `metadata/workflow_operations.json` | Missing | `data/synthetic/simulator_control/generation_cycles.jsonl` is related but not equivalent |
+| `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |
 
 ## Data Model Recommendation
 
