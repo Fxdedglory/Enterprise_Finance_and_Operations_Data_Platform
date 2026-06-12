@@ -26,6 +26,12 @@ from app.backend.erp_chart_of_accounts import (
     ChartAccountUpdateRequest,
     ChartOfAccountsService,
 )
+from app.backend.erp_fiscal_periods import (
+    FiscalPeriodCreateRequest,
+    FiscalPeriodsService,
+    FiscalPeriodStatusRequest,
+    FiscalPeriodUpdateRequest,
+)
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -436,6 +442,7 @@ def _domain_snapshot() -> dict[str, Any]:
 
 app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
 chart_accounts_service = ChartOfAccountsService()
+fiscal_periods_service = FiscalPeriodsService()
 
 
 app.add_middleware(
@@ -996,6 +1003,70 @@ def commit_chart_account_status_change(
 ) -> dict[str, Any]:
     return chart_accounts_service.commit_status_change(
         account_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/gl/fiscal-periods")
+def list_fiscal_periods() -> dict[str, Any]:
+    periods = fiscal_periods_service.list_periods()
+    return {"periods": periods, "count": len(periods)}
+
+
+@app.post("/api/erp/gl/fiscal-periods/preview")
+def preview_create_fiscal_period(request: FiscalPeriodCreateRequest) -> dict[str, Any]:
+    return fiscal_periods_service.preview_create(request)
+
+
+@app.post("/api/erp/gl/fiscal-periods/commit")
+def commit_create_fiscal_period(
+    request: FiscalPeriodCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fiscal_periods_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/fiscal-periods/{period_id}/preview")
+def preview_update_fiscal_period(
+    period_id: str,
+    request: FiscalPeriodUpdateRequest,
+) -> dict[str, Any]:
+    return fiscal_periods_service.preview_update(period_id, request)
+
+
+@app.post("/api/erp/gl/fiscal-periods/{period_id}/commit")
+def commit_update_fiscal_period(
+    period_id: str,
+    request: FiscalPeriodUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fiscal_periods_service.commit_update(
+        period_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/fiscal-periods/{period_id}/status/preview")
+def preview_fiscal_period_status_change(
+    period_id: str,
+    request: FiscalPeriodStatusRequest,
+) -> dict[str, Any]:
+    return fiscal_periods_service.preview_status_change(period_id, request)
+
+
+@app.post("/api/erp/gl/fiscal-periods/{period_id}/status/commit")
+def commit_fiscal_period_status_change(
+    period_id: str,
+    request: FiscalPeriodStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fiscal_periods_service.commit_status_change(
+        period_id,
         request,
         confirmation_header=x_confirm_generation,
     )

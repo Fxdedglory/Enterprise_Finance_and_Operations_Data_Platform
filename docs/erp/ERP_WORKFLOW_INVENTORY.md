@@ -4,7 +4,7 @@ Date: 2026-06-12
 
 ## Current Workflow Surface
 
-The repository supports simulator operations and the first transactional ERP workflow: General Ledger Chart of Accounts. Simulator write operations remain generation, validation, export, and operational smoke-test controls. The GL workflow uses modal preview, confirmed commit, CSV persistence, and workflow audit append.
+The repository supports simulator operations and the first General Ledger transactional workflows: Chart of Accounts and Fiscal Periods. Simulator write operations remain generation, validation, export, and operational smoke-test controls. GL workflows use modal preview, confirmed commit, CSV persistence, and workflow audit append.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -18,6 +18,9 @@ The repository supports simulator operations and the first transactional ERP wor
 | Chart of Accounts list | General Ledger page | `GET /api/erp/gl/chart-of-accounts` | No | None | Reads `data/erp/chart_of_accounts.csv` |
 | Chart of Accounts preview | General Ledger modal | `POST /api/erp/gl/chart-of-accounts/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/preview` | No | None | Standard preview response and preview hash |
 | Chart of Accounts commit | General Ledger modal | `POST /api/erp/gl/chart-of-accounts/commit`, `POST /api/erp/gl/chart-of-accounts/{account_id}/commit`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/commit` | Writes/updates account CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Fiscal Periods list | General Ledger page | `GET /api/erp/gl/fiscal-periods` | No | None | Reads `data/erp/fiscal_periods.csv` |
+| Fiscal Periods preview | General Ledger modal | `POST /api/erp/gl/fiscal-periods/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/status/preview` | No | None | Standard preview response and preview hash |
+| Fiscal Periods commit | General Ledger modal | `POST /api/erp/gl/fiscal-periods/commit`, `POST /api/erp/gl/fiscal-periods/{period_id}/commit`, `POST /api/erp/gl/fiscal-periods/{period_id}/status/commit` | Writes/updates fiscal period CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -31,7 +34,7 @@ The repository supports simulator operations and the first transactional ERP wor
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03-01 now uses it for Chart of Accounts while AP/AR/Procurement/Inventory workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts and Fiscal Periods while journals, AP, AR, Procurement, and Inventory workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -81,15 +84,39 @@ Implemented behavior:
 Explicitly still pending:
 
 - Journal entries.
-- Fiscal periods.
+- Trial balance and GL reporting.
+- Audit Log read/filter API.
+
+## ERP-03-02 Fiscal Periods Status
+
+ERP-03-02 added the second transactional General Ledger foundation workflow.
+
+Implemented behavior:
+
+- General Ledger page renders a Fiscal Periods table and empty state alongside Chart of Accounts.
+- Create fiscal period modal supports form input, validation display, preview, and commit.
+- Edit fiscal period modal supports period name, date range, and adjustment-period updates.
+- Status actions support Future, Open, Soft Closed, Closed, and explicit Closed-to-Open reopen.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Fiscal Periods audit event to `metadata/workflow_operations.json`.
+- Operational records persist to `data/erp/fiscal_periods.csv`.
+- `FiscalPeriodsService.is_posting_date_open` and `get_open_posting_period` are available for later journal posting eligibility checks.
+
+Business rule documented by implementation:
+
+- Only one fiscal period may be Open within a fiscal year.
+
+Explicitly still pending:
+
+- Journal entries.
 - Trial balance and GL reporting.
 - Audit Log read/filter API.
 
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger Chart of Accounts.
-- ERP domain preview and commit endpoints beyond GL-01.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`.
+- Modal form workflows beyond General Ledger Chart of Accounts and Fiscal Periods.
+- ERP domain preview and commit endpoints beyond GL-01 and GL-03.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv` and `fiscal_periods.csv`.
 - No role-aware workflow gates.
 
 ## Target ERP Workflow Status
@@ -98,7 +125,7 @@ Explicitly still pending:
 | --- | --- | --- |
 | GL-01 Chart of Accounts Management | `data/erp/chart_of_accounts.csv`, GL modal UI, preview/commit endpoints, audit append | Implemented |
 | GL-02 Journal Entry Workflow | Generated source tables exist and validation checks balanced transactions | Not implemented as operational workflow |
-| GL-03 Fiscal Period Open/Close | Generated `accounting_periods` and `fiscal_close_status` exist | Not implemented as operational workflow |
+| GL-03 Fiscal Period Open/Close | `data/erp/fiscal_periods.csv`, GL modal UI, preview/commit endpoints, audit append, posting eligibility helper | Implemented |
 | AP-01 Vendor Management | Generated `vendors.csv` exists | Not implemented as operational workflow |
 | AP-02 Invoice Entry and Approval | Generated `vendor_bills` source tables exist | Not implemented as operational workflow |
 | AP-03 Payment Run | No AP payment run table found | Missing |

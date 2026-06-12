@@ -758,6 +758,26 @@ td {
   background: #e8f5ed;
 }
 
+.status-badge.open {
+  color: #1f6a35;
+  background: #e8f5ed;
+}
+
+.status-badge.future {
+  color: #47515a;
+  background: #edf0f2;
+}
+
+.status-badge.soft {
+  color: #7a4a07;
+  background: #fff1d7;
+}
+
+.status-badge.closed {
+  color: #8a1f18;
+  background: #fdebea;
+}
+
 .status-badge.blocked {
   color: #7a4a07;
   background: #fff1d7;

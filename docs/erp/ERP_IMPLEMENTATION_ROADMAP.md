@@ -28,11 +28,11 @@ Already present:
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
+- ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 
 Not present yet:
 
 - Journal entry workflow.
-- Fiscal period workflow.
 - AP, AR, Procurement, Inventory, Fixed Assets, Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -103,16 +103,16 @@ Implemented:
 
 Still pending:
 
-- Modal workflow screens beyond General Ledger Chart of Accounts.
-- Domain API routes beyond General Ledger Chart of Accounts.
+- Modal workflow screens beyond General Ledger Chart of Accounts and Fiscal Periods.
+- Domain API routes beyond General Ledger Chart of Accounts and Fiscal Periods.
 - Audit log API read/filter endpoint.
 - ERP role matrix implementation.
 
-## Sprint ERP-03: Chart of Accounts Workflow
+## Sprint ERP-03: General Ledger Foundations
 
-Status: implemented as ERP-03-01. This is the first real domain workflow after the platform foundation.
+Status: Chart of Accounts implemented as ERP-03-01. Fiscal Periods implemented as ERP-03-02.
 
-Implemented:
+ERP-03-01 implemented:
 
 - `data/erp/chart_of_accounts.csv`.
 - `app/backend/erp_chart_of_accounts.py` service.
@@ -122,7 +122,7 @@ Implemented:
 - Audit events appended to `metadata/workflow_operations.json`.
 - General Ledger page with Chart of Accounts table, create/edit/status modal, validation errors, preview state, and confirmed commit.
 
-Validation:
+ERP-03-01 validation:
 
 - Account code is required and unique.
 - Account name, type, and normal balance are required.
@@ -134,18 +134,40 @@ Validation:
 - Blocked and Retired accounts are not postable.
 - Preview paths do not mutate `data/erp/chart_of_accounts.csv`.
 
+ERP-03-02 implemented:
+
+- `data/erp/fiscal_periods.csv`.
+- `app/backend/erp_fiscal_periods.py` service.
+- `GET /api/erp/gl/fiscal-periods`.
+- Preview and commit endpoints for create, update, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- General Ledger page with Fiscal Periods table, create/edit/status modal, validation errors, preview state, and confirmed commit.
+- Posting-date helper: `FiscalPeriodsService.is_posting_date_open`.
+
+ERP-03-02 validation:
+
+- Fiscal year, period number, period name, start date, and end date are required.
+- Period number is unique within fiscal year.
+- Start date must be before or equal to end date.
+- Period date ranges cannot overlap within the same fiscal year.
+- Only one fiscal period may be Open per fiscal year.
+- Closed periods cannot be edited unless explicitly reopened.
+- Future, Open, Soft Closed, and Closed statuses are supported.
+- Closed to Open requires an explicit reopen action and audit event.
+- Preview paths do not mutate `data/erp/fiscal_periods.csv`.
+
 Explicitly not implemented in ERP-03:
 
 - Journal entry posting.
-- Fiscal period open/close.
 - Subledger workflows.
 - Reporting workflows.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, and Chart of Accounts are stable:
+After workflow foundation, shell, Chart of Accounts, and Fiscal Periods are stable:
 
-1. Fiscal periods and journal entry workflow.
+1. Journal entry workflow.
 2. Trial balance and GL detail reporting.
 3. Vendor management.
 4. Requisitions, purchase orders, receiving.

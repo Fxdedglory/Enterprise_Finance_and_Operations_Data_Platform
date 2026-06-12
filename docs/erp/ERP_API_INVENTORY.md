@@ -6,9 +6,9 @@ Date: 2026-06-12
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03-01 now uses those utilities for General Ledger Chart of Accounts. GL journals, AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts and Fiscal Periods. GL journals, AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03-01 added General Ledger Chart of Accounts backend workflow routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts and Fiscal Periods backend workflow routes.
 
 ## Request Models
 
@@ -23,6 +23,9 @@ Current request models:
 | `ChartAccountCreateRequest` | `account_code`, `account_name`, `account_type`, `normal_balance`, `parent_account_code`, `is_posting_account`, `status`, `effective_date`, `retired_date`, `actor` | `POST /api/erp/gl/chart-of-accounts/preview`, `POST /api/erp/gl/chart-of-accounts/commit` |
 | `ChartAccountUpdateRequest` | `account_name`, `account_type`, `normal_balance`, `parent_account_code`, `is_posting_account`, `effective_date`, `retired_date`, `actor` | `POST /api/erp/gl/chart-of-accounts/{account_id}/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/commit` |
 | `ChartAccountStatusRequest` | `status`, `actor`, `retired_date` | `POST /api/erp/gl/chart-of-accounts/{account_id}/status/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/commit` |
+| `FiscalPeriodCreateRequest` | `fiscal_year`, `period_number`, `period_name`, `start_date`, `end_date`, `status`, `is_adjustment_period`, `actor` | `POST /api/erp/gl/fiscal-periods/preview`, `POST /api/erp/gl/fiscal-periods/commit` |
+| `FiscalPeriodUpdateRequest` | `period_name`, `start_date`, `end_date`, `is_adjustment_period`, `actor` | `POST /api/erp/gl/fiscal-periods/{period_id}/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/commit` |
+| `FiscalPeriodStatusRequest` | `status`, `actor`, `reopen` | `POST /api/erp/gl/fiscal-periods/{period_id}/status/preview`, `POST /api/erp/gl/fiscal-periods/{period_id}/status/commit` |
 
 ## Existing Routes
 
@@ -109,6 +112,20 @@ Current request models:
 
 Status support is limited to Draft, Active, Blocked, and Retired. Blocked and Retired accounts are treated as non-posting accounts. Retired accounts cannot be reactivated by the current supported transition map.
 
+### ERP General Ledger Fiscal Periods
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/gl/fiscal-periods` | List committed operational fiscal periods | None |
+| POST | `/api/erp/gl/fiscal-periods/preview` | Validate and preview fiscal period creation | None |
+| POST | `/api/erp/gl/fiscal-periods/commit` | Commit fiscal period creation to `data/erp/fiscal_periods.csv` and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/fiscal-periods/{period_id}/preview` | Validate and preview fiscal period update | None |
+| POST | `/api/erp/gl/fiscal-periods/{period_id}/commit` | Commit fiscal period update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/fiscal-periods/{period_id}/status/preview` | Validate and preview fiscal period status transition | None |
+| POST | `/api/erp/gl/fiscal-periods/{period_id}/status/commit` | Commit fiscal period status transition and append audit | `X-Confirm-Generation: true` |
+
+Status support is limited to Future, Open, Soft Closed, and Closed. Only one fiscal period may be Open within a fiscal year. Closed-to-Open requires `reopen=true`, which records a `REOPEN_PERIOD` audit event.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -132,7 +149,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts workflow instead of a placeholder. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts and Fiscal Periods workflows instead of a placeholder. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -156,7 +173,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts and Fiscal Periods commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -187,7 +204,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01:
+Future endpoints to add after GL-01 and GL-03:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -196,8 +213,6 @@ Future endpoints to add after GL-01:
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | POST | `/api/erp/gl/journals/preview` | Preview journal entry draft or posting workflow |
 | POST | `/api/erp/gl/journals/commit` | Commit journal workflow with confirmation header and audit |
-| POST | `/api/erp/gl/fiscal-periods/preview` | Preview fiscal period open/close action |
-| POST | `/api/erp/gl/fiscal-periods/commit` | Commit fiscal period action with confirmation header and audit |
 
 Remaining common backend primitives before broader domain expansion:
 
@@ -228,6 +243,21 @@ Implemented tests in `tests/test_erp_chart_of_accounts.py`:
 - Status change preview does not mutate data.
 - Status change commit updates status and audit event.
 - Invalid status transition is rejected.
+
+Implemented tests in `tests/test_erp_fiscal_periods.py`:
+
+- Fiscal period create preview does not mutate data.
+- Fiscal period create commit requires `X-Confirm-Generation: true`.
+- Fiscal period create commit writes the CSV record.
+- Fiscal period create commit appends an audit event.
+- Duplicate fiscal year and period number is rejected.
+- Overlapping fiscal period date ranges are rejected.
+- Invalid date range is rejected.
+- Status change preview does not mutate data.
+- Status change commit updates status and audit event.
+- Invalid status transition is rejected.
+- Closed period edit is rejected unless reopened.
+- Posting-date helper returns correct eligibility.
 
 Still needed for future domain routes:
 

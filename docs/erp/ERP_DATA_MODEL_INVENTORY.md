@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 Chart of Accounts operational file and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 Chart of Accounts and Fiscal Periods operational files and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -187,6 +187,44 @@ Retired
 
 Blocked and Retired accounts are persisted as non-posting accounts. `source_operation_id` links each committed account version to the corresponding event in `metadata/workflow_operations.json`.
 
+## ERP-03-02 Fiscal Periods Operational File
+
+`data/erp/fiscal_periods.csv` is the operational fiscal calendar and posting-eligibility control file. It is maintained by `app/backend/erp_fiscal_periods.py` and written only by confirmed commit endpoints.
+
+Fields:
+
+```text
+period_id
+fiscal_year
+period_number
+period_name
+start_date
+end_date
+status
+is_adjustment_period
+closed_at
+closed_by
+reopened_at
+reopened_by
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported fiscal period statuses:
+
+```text
+Future
+Open
+Soft Closed
+Closed
+```
+
+The current business rule allows only one Open period within a fiscal year. Closed periods cannot be edited until an explicit reopen workflow returns them to Open. `source_operation_id` links each committed fiscal-period version to the corresponding event in `metadata/workflow_operations.json`.
+
 ## Target Operational ERP Files
 
 Most roadmap domain files are not present yet.
@@ -196,7 +234,7 @@ Most roadmap domain files are not present yet.
 | `data/erp/chart_of_accounts.csv` | Present | `data/synthetic/netsuite/chart_of_accounts.csv` |
 | `data/erp/journal_entries.csv` | Missing | `data/synthetic/netsuite/journal_entries.csv` |
 | `data/erp/journal_entry_lines.csv` | Missing | `data/synthetic/netsuite/journal_entry_lines.csv` |
-| `data/erp/fiscal_periods.csv` | Missing | `data/synthetic/netsuite/accounting_periods.csv` |
+| `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
 | `data/erp/vendors.csv` | Missing | `data/synthetic/netsuite/vendors.csv` |
 | `data/erp/ap_invoices.csv` | Missing | `data/synthetic/netsuite/vendor_bills.csv` |
 | `data/erp/ap_invoice_lines.csv` | Missing | `data/synthetic/netsuite/vendor_bill_lines.csv` |

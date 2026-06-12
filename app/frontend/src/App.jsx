@@ -15,12 +15,14 @@ import {
   FileOutput,
   Gauge,
   HeartPulse,
+  Lock,
   PackageSearch,
   Play,
   Plus,
   RefreshCw,
   Save,
   ShieldCheck,
+  Unlock,
   UsersRound,
   X,
 } from "lucide-react";
@@ -197,7 +199,7 @@ const erpDashboardModules = [
   {
     label: "General Ledger",
     description: "Accounts, fiscal periods, journal governance, and close controls.",
-    status: "Chart of Accounts live",
+    status: "Foundations live",
     route: "General Ledger",
     icon: CircleDollarSign,
   },
@@ -254,11 +256,11 @@ const erpDashboardModules = [
 
 const erpPageConfig = {
   "General Ledger": {
-    description: "Maintain the Chart of Accounts through modal preview, confirmed commit, and workflow audit events.",
+    description: "Maintain accounts and fiscal periods through modal preview, confirmed commit, and workflow audit events.",
     statusCards: [
       ["Chart of Accounts", "Active", "Create, edit, and status-change workflows use ERP preview and audit controls."],
+      ["Fiscal Periods", "Active", "Open, soft-close, close, and explicit reopen controls are audit-backed."],
       ["Journal Entries", "Pending", "Draft, approval, post, reversal, and lock controls are not active yet."],
-      ["Fiscal Periods", "Pending", "Open, soft-close, final-close, and override controls will be added later."],
     ],
   },
   "Accounts Payable": {
@@ -322,6 +324,7 @@ const erpPageConfig = {
 const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"];
 const normalBalances = ["Debit", "Credit"];
 const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
+const fiscalPeriodStatuses = ["Future", "Open", "Soft Closed", "Closed"];
 
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
@@ -343,6 +346,19 @@ function defaultChartAccountForm(account = {}) {
     effective_date: account.effective_date || todayIso(),
     retired_date: account.retired_date ?? "",
     actor: account.updated_by || account.created_by || "erp.user@example.com",
+  };
+}
+
+function defaultFiscalPeriodForm(period = {}) {
+  return {
+    fiscal_year: period.fiscal_year ?? String(new Date().getFullYear()),
+    period_number: period.period_number ?? "",
+    period_name: period.period_name ?? "",
+    start_date: period.start_date || todayIso(),
+    end_date: period.end_date || todayIso(),
+    status: period.status ?? "Future",
+    is_adjustment_period: period.is_adjustment_period ?? false,
+    actor: period.updated_by || period.created_by || "erp.user@example.com",
   };
 }
 
@@ -394,6 +410,41 @@ function chartAccountWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "status") {
     return `${basePath}/${modal.account.account_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function fiscalPeriodRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+      reopen: Boolean(modal.reopen),
+    };
+  }
+  const common = {
+    period_name: form.period_name,
+    start_date: form.start_date,
+    end_date: form.end_date,
+    is_adjustment_period: Boolean(form.is_adjustment_period),
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    fiscal_year: form.fiscal_year,
+    period_number: form.period_number,
+    status: form.status,
+    ...common,
+  };
+}
+
+function fiscalPeriodWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/gl/fiscal-periods";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.period.period_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.period.period_id}/status/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -518,6 +569,13 @@ function App() {
   const [chartAccountForm, setChartAccountForm] = useState(() => defaultChartAccountForm());
   const [chartAccountPreview, setChartAccountPreview] = useState(null);
   const [chartAccountErrors, setChartAccountErrors] = useState([]);
+  const [fiscalPeriods, setFiscalPeriods] = useState([]);
+  const [fiscalPeriodsLoading, setFiscalPeriodsLoading] = useState(false);
+  const [fiscalPeriodBusy, setFiscalPeriodBusy] = useState(false);
+  const [fiscalPeriodModal, setFiscalPeriodModal] = useState(null);
+  const [fiscalPeriodForm, setFiscalPeriodForm] = useState(() => defaultFiscalPeriodForm());
+  const [fiscalPeriodPreview, setFiscalPeriodPreview] = useState(null);
+  const [fiscalPeriodErrors, setFiscalPeriodErrors] = useState([]);
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -573,6 +631,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setChartAccountsLoading(false);
+    }
+  }, []);
+
+  const loadFiscalPeriods = useCallback(async () => {
+    setFiscalPeriodsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/gl/fiscal-periods");
+      setFiscalPeriods(payload.periods ?? []);
+      setFiscalPeriodErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Fiscal Periods unavailable";
+      setFiscalPeriodErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setFiscalPeriodsLoading(false);
     }
   }, []);
 
@@ -676,6 +749,70 @@ function App() {
     }
   }
 
+  async function postFiscalPeriodWorkflow(phase, { confirm = false } = {}) {
+    if (!fiscalPeriodModal) return null;
+    const response = await fetch(apiUrl(fiscalPeriodWorkflowPath(fiscalPeriodModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(fiscalPeriodRequestBody(fiscalPeriodForm, fiscalPeriodModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewFiscalPeriodWorkflow() {
+    if (!fiscalPeriodModal) return;
+    setFiscalPeriodBusy(true);
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+    try {
+      const payload = await postFiscalPeriodWorkflow("preview");
+      setFiscalPeriodPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setFiscalPeriodErrors(errors);
+      setMessage(errors.length ? "Fiscal Period validation needs attention" : "Fiscal Period preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setFiscalPeriodErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFiscalPeriodBusy(false);
+    }
+  }
+
+  async function commitFiscalPeriodWorkflow() {
+    if (!fiscalPeriodModal || !fiscalPeriodPreview?.validation?.valid) return;
+    setFiscalPeriodBusy(true);
+    setFiscalPeriodErrors([]);
+    try {
+      await postFiscalPeriodWorkflow("commit", { confirm: true });
+      setMessage("Fiscal Period workflow committed");
+      setFiscalPeriodModal(null);
+      setFiscalPeriodPreview(null);
+      setFiscalPeriodForm(defaultFiscalPeriodForm());
+      await loadFiscalPeriods();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setFiscalPeriodErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFiscalPeriodBusy(false);
+    }
+  }
+
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
       setMessage("Action cancelled");
@@ -721,8 +858,9 @@ function App() {
   useEffect(() => {
     if (active === "General Ledger") {
       loadChartAccounts();
+      loadFiscalPeriods();
     }
-  }, [active, loadChartAccounts]);
+  }, [active, loadChartAccounts, loadFiscalPeriods]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -794,6 +932,46 @@ function App() {
     setChartAccountErrors([]);
   }
 
+  function resetFiscalPeriodModal() {
+    setFiscalPeriodModal(null);
+    setFiscalPeriodForm(defaultFiscalPeriodForm());
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+  }
+
+  function openFiscalPeriodCreate() {
+    setFiscalPeriodModal({ mode: "create", title: "Create Fiscal Period" });
+    setFiscalPeriodForm(defaultFiscalPeriodForm());
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+  }
+
+  function openFiscalPeriodEdit(period) {
+    setFiscalPeriodModal({ mode: "edit", title: "Edit Fiscal Period", period });
+    setFiscalPeriodForm(defaultFiscalPeriodForm(period));
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+  }
+
+  function openFiscalPeriodStatus(period, targetStatus, options = {}) {
+    setFiscalPeriodModal({
+      mode: "status",
+      title: options.reopen ? "Reopen Fiscal Period" : `${targetStatus} Fiscal Period`,
+      period,
+      targetStatus,
+      reopen: Boolean(options.reopen),
+    });
+    setFiscalPeriodForm(defaultFiscalPeriodForm({ ...period, status: targetStatus }));
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+  }
+
+  function updateFiscalPeriodForm(field, value) {
+    setFiscalPeriodForm((current) => ({ ...current, [field]: value }));
+    setFiscalPeriodPreview(null);
+    setFiscalPeriodErrors([]);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -854,7 +1032,7 @@ function App() {
             </div>
             <div className="public-dashboard-note">
               {active === "General Ledger"
-                ? "General Ledger: Chart of Accounts uses modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "General Ledger: accounts and fiscal periods use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -889,6 +1067,21 @@ function App() {
             onRefresh={loadChartAccounts}
             onStatusChange={openChartAccountStatus}
             preview={chartAccountPreview}
+            fiscalPeriods={fiscalPeriods}
+            fiscalPeriodBusy={fiscalPeriodBusy}
+            fiscalPeriodErrors={fiscalPeriodErrors}
+            fiscalPeriodForm={fiscalPeriodForm}
+            fiscalPeriodsLoading={fiscalPeriodsLoading}
+            fiscalPeriodModal={fiscalPeriodModal}
+            fiscalPeriodPreview={fiscalPeriodPreview}
+            onCloseFiscalPeriodModal={resetFiscalPeriodModal}
+            onCommitFiscalPeriod={commitFiscalPeriodWorkflow}
+            onCreateFiscalPeriod={openFiscalPeriodCreate}
+            onEditFiscalPeriod={openFiscalPeriodEdit}
+            onFiscalPeriodFormChange={updateFiscalPeriodForm}
+            onFiscalPeriodStatusChange={openFiscalPeriodStatus}
+            onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
+            onRefreshFiscalPeriods={loadFiscalPeriods}
           />
         )}
 
@@ -992,33 +1185,54 @@ function GeneralLedgerPage({
   accounts,
   busy,
   errors,
+  fiscalPeriodBusy,
+  fiscalPeriodErrors,
+  fiscalPeriodForm,
+  fiscalPeriodModal,
+  fiscalPeriodPreview,
+  fiscalPeriods,
+  fiscalPeriodsLoading,
   form,
   loading,
   modal,
   onCloseModal,
+  onCloseFiscalPeriodModal,
   onCommit,
+  onCommitFiscalPeriod,
   onCreate,
+  onCreateFiscalPeriod,
   onEdit,
+  onEditFiscalPeriod,
+  onFiscalPeriodFormChange,
+  onFiscalPeriodStatusChange,
   onFormChange,
   onPreview,
+  onPreviewFiscalPeriod,
   onRefresh,
+  onRefreshFiscalPeriods,
   onStatusChange,
   preview,
 }) {
   const sortedAccounts = [...accounts].sort((left, right) =>
     String(left.account_code).localeCompare(String(right.account_code)),
   );
+  const sortedFiscalPeriods = [...fiscalPeriods].sort((left, right) => {
+    const yearCompare = String(left.fiscal_year).localeCompare(String(right.fiscal_year));
+    if (yearCompare) return yearCompare;
+    return Number(left.period_number || 0) - Number(right.period_number || 0);
+  });
   const activeCount = accounts.filter((account) => account.status === "Active").length;
-  const blockedCount = accounts.filter((account) => account.status === "Blocked").length;
-  const retiredCount = accounts.filter((account) => account.status === "Retired").length;
+  const openPeriodCount = fiscalPeriods.filter((period) => period.status === "Open").length;
+  const closedPeriodCount = fiscalPeriods.filter((period) => period.status === "Closed").length;
 
   return (
     <>
       <section className="status-strip compact" aria-label="General Ledger Chart of Accounts status">
         <Metric label="Accounts" value={formatNumber(accounts.length)} tone="teal" />
         <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
-        <Metric label="Blocked" value={formatNumber(blockedCount)} tone="amber" />
-        <Metric label="Retired" value={formatNumber(retiredCount)} tone="red" />
+        <Metric label="Periods" value={formatNumber(fiscalPeriods.length)} tone="violet" />
+        <Metric label="Open periods" value={formatNumber(openPeriodCount)} tone="green" />
+        <Metric label="Closed periods" value={formatNumber(closedPeriodCount)} tone="red" />
       </section>
 
       <section className="content-grid">
@@ -1060,7 +1274,52 @@ function GeneralLedgerPage({
             cards={[
               ["Preview", "Active", "Create, edit, and status changes preview validation and impact before writing."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true and persist CSV updates."],
-              ["Audit", "Appending", "Each commit appends a General Ledger Chart of Accounts event."],
+              ["Audit", "Appending", "Each account and fiscal-period commit appends a General Ledger audit event."],
+            ]}
+          />
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Fiscal Periods" meta={fiscalPeriodsLoading ? "loading" : `${fiscalPeriods.length} periods`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Control period posting eligibility with single-open-period validation, explicit reopen, confirmed commits, and audit events.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={fiscalPeriodBusy} onClick={onRefreshFiscalPeriods} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={fiscalPeriodBusy} onClick={onCreateFiscalPeriod} type="button">
+                <Plus size={16} />
+                <span>Create Fiscal Period</span>
+              </button>
+            </div>
+          </div>
+
+          {fiscalPeriodErrors.length > 0 && !fiscalPeriodModal && <ValidationErrors errors={fiscalPeriodErrors} />}
+
+          {sortedFiscalPeriods.length ? (
+            <FiscalPeriodsTable
+              busy={fiscalPeriodBusy}
+              onEdit={onEditFiscalPeriod}
+              onStatusChange={onFiscalPeriodStatusChange}
+              periods={sortedFiscalPeriods}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No fiscal periods exist yet. Create the first fiscal period before journal posting controls are added.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Posting Control" meta="foundation">
+          <ReadinessCards
+            cards={[
+              ["Single Open Period", "Enforced", "Only one period may be Open within a fiscal year."],
+              ["Reopen", "Explicit", "Closed periods require an explicit reopen action and audit event."],
+              ["Journal Posting", "Pending", "Posting workflows will call the fiscal-period open-date helper later."],
             ]}
           />
         </Panel>
@@ -1077,6 +1336,19 @@ function GeneralLedgerPage({
           onFormChange={onFormChange}
           onPreview={onPreview}
           preview={preview}
+        />
+      )}
+      {fiscalPeriodModal && (
+        <FiscalPeriodModal
+          busy={fiscalPeriodBusy}
+          errors={fiscalPeriodErrors}
+          form={fiscalPeriodForm}
+          modal={fiscalPeriodModal}
+          onClose={onCloseFiscalPeriodModal}
+          onCommit={onCommitFiscalPeriod}
+          onFormChange={onFiscalPeriodFormChange}
+          onPreview={onPreviewFiscalPeriod}
+          preview={fiscalPeriodPreview}
         />
       )}
     </>
@@ -1172,6 +1444,88 @@ function statusActionsFor(account) {
 
 function StatusBadge({ status }) {
   return <span className={`status-badge ${String(status).toLowerCase()}`}>{status}</span>;
+}
+
+function FiscalPeriodsTable({ busy, onEdit, onStatusChange, periods }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fiscal year</th>
+            <th>Period</th>
+            <th>Name</th>
+            <th>Start</th>
+            <th>End</th>
+            <th>Adjustment</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((period) => (
+            <tr key={period.period_id}>
+              <td>{period.fiscal_year}</td>
+              <td>{period.period_number}</td>
+              <td>{period.period_name}</td>
+              <td>{period.start_date}</td>
+              <td>{period.end_date}</td>
+              <td>{period.is_adjustment_period ? "Yes" : "No"}</td>
+              <td>
+                <StatusBadge status={period.status} />
+              </td>
+              <td>{period.updated_at || period.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || period.status === "Closed"}
+                    onClick={() => onEdit(period)}
+                    title="Edit fiscal period"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {fiscalPeriodActionsFor(period).map(({ icon: Icon, label, reopen, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={`${status}-${label}`}
+                      onClick={() => onStatusChange(period, status, { reopen })}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function fiscalPeriodActionsFor(period) {
+  if (period.status === "Future") {
+    return [{ status: "Open", label: "Open period", icon: CheckCircle2 }];
+  }
+  if (period.status === "Open") {
+    return [{ status: "Soft Closed", label: "Soft close period", icon: Ban }];
+  }
+  if (period.status === "Soft Closed") {
+    return [
+      { status: "Open", label: "Reopen soft-closed period", icon: Unlock },
+      { status: "Closed", label: "Close period", icon: Lock },
+    ];
+  }
+  if (period.status === "Closed") {
+    return [{ status: "Open", label: "Reopen closed period", icon: Unlock, reopen: true }];
+  }
+  return [];
 }
 
 function ChartAccountModal({
@@ -1355,6 +1709,181 @@ function ChartAccountModal({
             <div>
               <span>Impact</span>
               <strong>{preview.impact_summary.audit_event === "will_append_on_commit" ? "Audit event ready" : "No write"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function FiscalPeriodModal({
+  busy,
+  errors,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewPeriod = preview?.preview?.period;
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Fiscal Periods</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.period.period_name} from {modal.period.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Fiscal-period status changes are previewed before commit. Closed periods require an explicit reopen action before returning to Open.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Fiscal year</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("fiscal_year", event.target.value)}
+                value={form.fiscal_year}
+              />
+            </label>
+            <label className="form-field">
+              <span>Period number</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("period_number", event.target.value)}
+                value={form.period_number}
+              />
+            </label>
+            <label className="form-field">
+              <span>Period name</span>
+              <input
+                onChange={(event) => onFormChange("period_name", event.target.value)}
+                value={form.period_name}
+              />
+            </label>
+            {modal.mode === "create" && (
+              <label className="form-field">
+                <span>Status</span>
+                <select
+                  onChange={(event) => onFormChange("status", event.target.value)}
+                  value={form.status}
+                >
+                  {fiscalPeriodStatuses.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="form-field">
+              <span>Start date</span>
+              <input
+                onChange={(event) => onFormChange("start_date", event.target.value)}
+                type="date"
+                value={form.start_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>End date</span>
+              <input
+                onChange={(event) => onFormChange("end_date", event.target.value)}
+                type="date"
+                value={form.end_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={Boolean(form.is_adjustment_period)}
+                onChange={(event) => onFormChange("is_adjustment_period", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Adjustment period</span>
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewPeriod && (
+          <div className="preview-summary">
+            <div>
+              <span>Period</span>
+              <strong>
+                FY{previewPeriod.fiscal_year} P{previewPeriod.period_number}
+              </strong>
+            </div>
+            <div>
+              <span>Date range</span>
+              <strong>
+                {previewPeriod.start_date} to {previewPeriod.end_date}
+              </strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Posting</span>
+              <strong>{preview.preview.posting_allowed_after_commit ? "Allowed" : "Blocked"}</strong>
             </div>
           </div>
         )}
