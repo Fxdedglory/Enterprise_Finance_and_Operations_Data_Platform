@@ -1,0 +1,186 @@
+# ERP Data Model Inventory
+
+Date: 2026-06-12
+
+## Current Persistence Roots
+
+```text
+data/synthetic/netsuite/
+data/synthetic/sap_hana/
+data/synthetic/simulator_control/
+data/synthetic/exports/
+```
+
+Current source data is generated and extraction-shaped. It includes source-system metadata fields such as source system, source table, source primary key, created/updated timestamps, deletion markers, batch IDs, schema version, and record hash.
+
+`data/erp/` does not exist yet.
+
+`metadata/workflow_operations.json` does not exist yet.
+
+## Standard Generated Metadata Fields
+
+Defined in `scripts/simulator_common.py`:
+
+```text
+source_system
+source_table
+source_primary_key
+source_record_id
+created_at
+updated_at
+source_created_at
+source_updated_at
+is_deleted
+deleted_at
+ingestion_batch_id
+extraction_batch_id
+generated_at
+extracted_at
+schema_version
+record_hash
+```
+
+The roadmap also requires operational ERP metadata fields on committed domain records:
+
+```text
+created_at
+created_by
+updated_at
+updated_by
+status
+source_workflow
+source_operation_id
+```
+
+Those fields are not yet consistently present as operational workflow metadata because operational ERP records do not exist yet.
+
+## NetSuite-Like Source Tables
+
+Current row counts from `data/synthetic/netsuite`:
+
+| Table | Rows |
+| --- | ---: |
+| accounting_periods | 5 |
+| budget_actuals | 8 |
+| budget_versions | 1 |
+| chart_of_accounts | 12 |
+| classes | 4 |
+| customers | 5 |
+| departments | 5 |
+| fiscal_close_status | 10 |
+| forecast_versions | 1 |
+| invoice_lines | 233 |
+| invoices | 113 |
+| items | 5 |
+| journal_entries | 160 |
+| journal_entry_lines | 320 |
+| locations | 7 |
+| payments | 113 |
+| purchase_order_lines | 280 |
+| purchase_orders | 280 |
+| sales_order_lines | 731 |
+| sales_orders | 360 |
+| subsidiaries | 7 |
+| transaction_lines | 939 |
+| transactions | 773 |
+| vendor_bill_lines | 140 |
+| vendor_bills | 140 |
+| vendors | 5 |
+
+## SAP HANA-Like Source Tables
+
+Current row counts from `data/synthetic/sap_hana`:
+
+| Table | Rows |
+| --- | ---: |
+| batches_lots | 494 |
+| cost_centers | 7 |
+| goods_issues | 560 |
+| goods_receipts | 560 |
+| inspection_lots | 560 |
+| inventory_movements | 1120 |
+| material_cost_records | 6 |
+| material_master | 6 |
+| nonconformance_events | 139 |
+| plants | 7 |
+| production_order_operations | 2800 |
+| production_orders | 560 |
+| profit_centers | 4 |
+| quality_results | 560 |
+| routing_operations | 70 |
+| routings | 14 |
+| site_operations_status | 7 |
+| storage_locations | 28 |
+| units_of_measure | 4 |
+| work_centers | 35 |
+
+## Simulator Control Files
+
+Current files under `data/synthetic/simulator_control`:
+
+| File | Purpose |
+| --- | --- |
+| `generation_cycles.jsonl` | Append log for generator/validation cycles |
+| `generation_runs.csv` | Latest generation run history |
+| `generator_status.json` | Current generator state |
+| `historical_profile.json` | Seed/historical generation profile |
+| `latest_validation_result.json` | Latest validation result |
+| `seed_manifest.json` | Seed source-system manifest |
+| `sites.csv` | Conformed site reference data |
+
+## Validation Model
+
+`scripts/validate_erp_data.py` expects:
+
+- 26 NetSuite-like source tables.
+- 20 SAP HANA-like source tables.
+- Required generated metadata fields.
+- Key relationships across transactions, invoices, vendor bills, purchase orders, materials, batches, plants, production orders, quality records, and inventory movements.
+- GL transaction balance checks.
+- Invoice and vendor bill line subtotal checks.
+- Site conformance across NetSuite locations and SAP plants.
+
+This validation is source-data validation. It does not validate user workflow status transitions, approval rules, RBAC, audit events, or draft/posted operational records.
+
+## Target Operational ERP Files
+
+The roadmap target files are not present yet.
+
+| Target File | Status | Existing Source Analogue |
+| --- | --- | --- |
+| `data/erp/chart_of_accounts.csv` | Missing | `data/synthetic/netsuite/chart_of_accounts.csv` |
+| `data/erp/journal_entries.csv` | Missing | `data/synthetic/netsuite/journal_entries.csv` |
+| `data/erp/journal_entry_lines.csv` | Missing | `data/synthetic/netsuite/journal_entry_lines.csv` |
+| `data/erp/fiscal_periods.csv` | Missing | `data/synthetic/netsuite/accounting_periods.csv` |
+| `data/erp/vendors.csv` | Missing | `data/synthetic/netsuite/vendors.csv` |
+| `data/erp/ap_invoices.csv` | Missing | `data/synthetic/netsuite/vendor_bills.csv` |
+| `data/erp/ap_invoice_lines.csv` | Missing | `data/synthetic/netsuite/vendor_bill_lines.csv` |
+| `data/erp/payment_runs.csv` | Missing | None found |
+| `data/erp/customers.csv` | Missing | `data/synthetic/netsuite/customers.csv` |
+| `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |
+| `data/erp/ar_invoice_lines.csv` | Missing | `data/synthetic/netsuite/invoice_lines.csv` |
+| `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |
+| `data/erp/requisitions.csv` | Missing | None found |
+| `data/erp/purchase_orders.csv` | Missing | `data/synthetic/netsuite/purchase_orders.csv` |
+| `data/erp/purchase_order_lines.csv` | Missing | `data/synthetic/netsuite/purchase_order_lines.csv` |
+| `data/erp/receipts.csv` | Missing | `data/synthetic/sap_hana/goods_receipts.csv` |
+| `data/erp/items.csv` | Missing | `data/synthetic/netsuite/items.csv`, `data/synthetic/sap_hana/material_master.csv` |
+| `data/erp/warehouses.csv` | Missing | `data/synthetic/sap_hana/storage_locations.csv` |
+| `data/erp/inventory_transactions.csv` | Missing | `data/synthetic/sap_hana/inventory_movements.csv` |
+| `data/erp/fixed_assets.csv` | Missing | None found |
+| `data/erp/depreciation_schedules.csv` | Missing | None found |
+| `data/erp/approval_rules.json` | Missing | None found |
+| `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
+| `metadata/workflow_operations.json` | Missing | `data/synthetic/simulator_control/generation_cycles.jsonl` is related but not equivalent |
+
+## Data Model Recommendation
+
+Keep generated source extracts and committed ERP records separate:
+
+```text
+data/synthetic/*     generated source-system extracts
+data/erp/*           user/workflow committed ERP records
+metadata/*           platform audit and workflow operation logs
+```
+
+This avoids contaminating source-simulator behavior with product workflow state, and it allows tests to prove that previews are non-mutating and commits are auditable.

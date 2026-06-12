@@ -149,7 +149,11 @@ def check_forbidden_files(results: list[tuple[bool, str]]) -> None:
             continue
         if path.is_dir() and path.name in FORBIDDEN_DIR_NAMES:
             findings.append(path.relative_to(REPO_ROOT).as_posix())
-        if path.is_file() and path.name in FORBIDDEN_FILE_NAMES:
+        if path.is_file() and (
+            path.name in FORBIDDEN_FILE_NAMES
+            or path.name.startswith("Dockerfile.")
+            or path.name.startswith("docker-compose.")
+        ):
             findings.append(path.relative_to(REPO_ROOT).as_posix())
     record(results, not findings, f"no Docker/uv/Kubernetes artifacts remain ({', '.join(findings) if findings else 'ok'})")
 
