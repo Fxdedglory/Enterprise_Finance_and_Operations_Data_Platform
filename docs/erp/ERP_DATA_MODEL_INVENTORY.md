@@ -13,9 +13,9 @@ data/synthetic/exports/
 
 Current source data is generated and extraction-shaped. It includes source-system metadata fields such as source system, source table, source primary key, created/updated timestamps, deletion markers, batch IDs, schema version, and record hash.
 
-`data/erp/` exists as the root for future committed ERP workflow records.
+`data/erp/` exists as the root for committed ERP workflow records.
 
-`metadata/workflow_operations.json` exists as an empty JSON array and is the append-only workflow operation audit ledger.
+`metadata/workflow_operations.json` exists as the append-only workflow operation audit ledger.
 
 ## Standard Generated Metadata Fields
 
@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are not yet consistently present as operational workflow metadata because operational ERP records do not exist yet.
+Those fields are present on the ERP-03 Chart of Accounts operational file and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -147,17 +147,53 @@ This validation is source-data validation. It does not validate user workflow st
 | File | Status | Purpose |
 | --- | --- | --- |
 | `data/erp/.gitkeep` | Present | Keeps the operational ERP data root available in Git |
-| `metadata/workflow_operations.json` | Present | Empty JSON array for append-only ERP workflow audit events |
+| `metadata/workflow_operations.json` | Present | Append-only ERP workflow audit events |
 
-`app/backend/erp_workflow.py` provides JSON and CSV helpers for future operational records. No domain record CSVs have been created yet.
+`app/backend/erp_workflow.py` provides JSON and CSV helpers for operational records.
+
+## ERP-03-01 Chart of Accounts Operational File
+
+`data/erp/chart_of_accounts.csv` is the first committed ERP domain record file. It is maintained by `app/backend/erp_chart_of_accounts.py` and written only by confirmed commit endpoints.
+
+Fields:
+
+```text
+account_id
+account_code
+account_name
+account_type
+normal_balance
+parent_account_code
+is_posting_account
+status
+effective_date
+retired_date
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported account statuses:
+
+```text
+Draft
+Active
+Blocked
+Retired
+```
+
+Blocked and Retired accounts are persisted as non-posting accounts. `source_operation_id` links each committed account version to the corresponding event in `metadata/workflow_operations.json`.
 
 ## Target Operational ERP Files
 
-The roadmap domain files are not present yet.
+Most roadmap domain files are not present yet.
 
 | Target File | Status | Existing Source Analogue |
 | --- | --- | --- |
-| `data/erp/chart_of_accounts.csv` | Missing | `data/synthetic/netsuite/chart_of_accounts.csv` |
+| `data/erp/chart_of_accounts.csv` | Present | `data/synthetic/netsuite/chart_of_accounts.csv` |
 | `data/erp/journal_entries.csv` | Missing | `data/synthetic/netsuite/journal_entries.csv` |
 | `data/erp/journal_entry_lines.csv` | Missing | `data/synthetic/netsuite/journal_entry_lines.csv` |
 | `data/erp/fiscal_periods.csv` | Missing | `data/synthetic/netsuite/accounting_periods.csv` |

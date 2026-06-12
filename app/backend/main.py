@@ -13,13 +13,19 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
+from app.backend.erp_chart_of_accounts import (
+    ChartAccountCreateRequest,
+    ChartAccountStatusRequest,
+    ChartAccountUpdateRequest,
+    ChartOfAccountsService,
+)
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
 from scripts.export_source_batches import export_source_batches
@@ -429,6 +435,7 @@ def _domain_snapshot() -> dict[str, Any]:
 
 
 app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
+chart_accounts_service = ChartOfAccountsService()
 
 
 app.add_middleware(
@@ -928,6 +935,70 @@ def adls_smoke_upload(payload: AdlsSmokeUploadRequest) -> Any:
                 "error": str(exc),
             },
         )
+
+
+@app.get("/api/erp/gl/chart-of-accounts")
+def list_chart_accounts() -> dict[str, Any]:
+    accounts = chart_accounts_service.list_accounts()
+    return {"accounts": accounts, "count": len(accounts)}
+
+
+@app.post("/api/erp/gl/chart-of-accounts/preview")
+def preview_create_chart_account(request: ChartAccountCreateRequest) -> dict[str, Any]:
+    return chart_accounts_service.preview_create(request)
+
+
+@app.post("/api/erp/gl/chart-of-accounts/commit")
+def commit_create_chart_account(
+    request: ChartAccountCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return chart_accounts_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/chart-of-accounts/{account_id}/preview")
+def preview_update_chart_account(
+    account_id: str,
+    request: ChartAccountUpdateRequest,
+) -> dict[str, Any]:
+    return chart_accounts_service.preview_update(account_id, request)
+
+
+@app.post("/api/erp/gl/chart-of-accounts/{account_id}/commit")
+def commit_update_chart_account(
+    account_id: str,
+    request: ChartAccountUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return chart_accounts_service.commit_update(
+        account_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/chart-of-accounts/{account_id}/status/preview")
+def preview_chart_account_status_change(
+    account_id: str,
+    request: ChartAccountStatusRequest,
+) -> dict[str, Any]:
+    return chart_accounts_service.preview_status_change(account_id, request)
+
+
+@app.post("/api/erp/gl/chart-of-accounts/{account_id}/status/commit")
+def commit_chart_account_status_change(
+    account_id: str,
+    request: ChartAccountStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return chart_accounts_service.commit_status_change(
+        account_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
 
 
 @app.get("/api/samples/{source}/{entity}")

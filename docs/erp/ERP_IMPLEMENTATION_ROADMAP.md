@@ -26,16 +26,17 @@ Already present:
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
-- Placeholder pages for ERP Dashboard, General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
+- ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
+- ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 
 Not present yet:
 
-- ERP preview endpoints.
-- ERP commit endpoints requiring `X-Confirm-Generation: true`.
-- Modal-first ERP create/edit screens.
+- Journal entry workflow.
+- Fiscal period workflow.
+- AP, AR, Procurement, Inventory, Fixed Assets, Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
-- Domain workflows for GL, AP, AR, Procurement, Inventory, Fixed Assets, Reporting, or Close.
+- Audit log read/filter endpoint.
 
 ## Implementation Principles
 
@@ -102,40 +103,47 @@ Implemented:
 
 Still pending:
 
-- Modal workflow screens.
-- Domain API routes.
+- Modal workflow screens beyond General Ledger Chart of Accounts.
+- Domain API routes beyond General Ledger Chart of Accounts.
 - Audit log API read/filter endpoint.
 - ERP role matrix implementation.
 
 ## Sprint ERP-03: Chart of Accounts Workflow
 
-Goal: implement the first real domain workflow after the platform foundation is proven.
+Status: implemented as ERP-03-01. This is the first real domain workflow after the platform foundation.
 
-Why first:
-
-- The repo already has `data/synthetic/netsuite/chart_of_accounts.csv`.
-- The validation rules are clear and bounded.
-- It proves master-data create/edit/block/retire behavior before journal posting or subledger complexity.
-
-Build:
+Implemented:
 
 - `data/erp/chart_of_accounts.csv`.
-- Chart of Accounts list page.
-- Create/edit/block/retire modal workflows.
-- Preview endpoint.
-- Commit endpoint requiring `X-Confirm-Generation: true`.
-- Audit event for every committed account change.
+- `app/backend/erp_chart_of_accounts.py` service.
+- `GET /api/erp/gl/chart-of-accounts`.
+- Preview and commit endpoints for create, update, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- General Ledger page with Chart of Accounts table, create/edit/status modal, validation errors, preview state, and confirmed commit.
 
 Validation:
 
-- Account code is unique.
-- Parent account exists if supplied.
-- Retired accounts cannot receive new postings.
-- Posting accounts cannot have child accounts unless explicitly configured.
+- Account code is required and unique.
+- Account name, type, and normal balance are required.
+- Parent account code must exist if supplied.
+- Retired parent accounts are rejected.
+- Draft, Active, Blocked, and Retired statuses are supported.
+- Invalid status transitions are rejected.
+- Retired accounts cannot be reactivated by the current supported transition map.
+- Blocked and Retired accounts are not postable.
+- Preview paths do not mutate `data/erp/chart_of_accounts.csv`.
+
+Explicitly not implemented in ERP-03:
+
+- Journal entry posting.
+- Fiscal period open/close.
+- Subledger workflows.
+- Reporting workflows.
 
 ## Later Domain Sprints
 
-After workflow foundation and Chart of Accounts are stable:
+After workflow foundation, shell, and Chart of Accounts are stable:
 
 1. Fiscal periods and journal entry workflow.
 2. Trial balance and GL detail reporting.

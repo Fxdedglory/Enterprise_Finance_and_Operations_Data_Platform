@@ -1,21 +1,28 @@
 import {
   Activity,
   AlertTriangle,
+  Archive,
+  Ban,
   Boxes,
   CheckCircle2,
   CircleDollarSign,
   ClipboardCheck,
   ClipboardList,
   Database,
+  Edit3,
+  Eye,
   Factory,
   FileOutput,
   Gauge,
   HeartPulse,
   PackageSearch,
   Play,
+  Plus,
   RefreshCw,
+  Save,
   ShieldCheck,
   UsersRound,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -190,7 +197,7 @@ const erpDashboardModules = [
   {
     label: "General Ledger",
     description: "Accounts, fiscal periods, journal governance, and close controls.",
-    status: "Foundation ready",
+    status: "Chart of Accounts live",
     route: "General Ledger",
     icon: CircleDollarSign,
   },
@@ -247,9 +254,9 @@ const erpDashboardModules = [
 
 const erpPageConfig = {
   "General Ledger": {
-    description: "Control the financial book of record through governed accounts, journals, periods, and close readiness.",
+    description: "Maintain the Chart of Accounts through modal preview, confirmed commit, and workflow audit events.",
     statusCards: [
-      ["Chart of Accounts", "Pending", "Master-data workflow begins in the next domain sprint."],
+      ["Chart of Accounts", "Active", "Create, edit, and status-change workflows use ERP preview and audit controls."],
       ["Journal Entries", "Pending", "Draft, approval, post, reversal, and lock controls are not active yet."],
       ["Fiscal Periods", "Pending", "Open, soft-close, final-close, and override controls will be added later."],
     ],
@@ -312,12 +319,83 @@ const erpPageConfig = {
   },
 };
 
+const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"];
+const normalBalances = ["Debit", "Credit"];
+const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
+
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
   return response.json();
+}
+
+function defaultChartAccountForm(account = {}) {
+  return {
+    account_code: account.account_code ?? "",
+    account_name: account.account_name ?? "",
+    account_type: account.account_type ?? "Asset",
+    normal_balance: account.normal_balance ?? "Debit",
+    parent_account_code: account.parent_account_code ?? "",
+    is_posting_account: account.is_posting_account ?? true,
+    status: account.status ?? "Draft",
+    effective_date: account.effective_date || todayIso(),
+    retired_date: account.retired_date ?? "",
+    actor: account.updated_by || account.created_by || "erp.user@example.com",
+  };
+}
+
+function validationErrorsFromPayload(payload) {
+  const detailErrors = payload?.detail?.errors;
+  if (Array.isArray(detailErrors)) return detailErrors;
+  const validationErrors = payload?.validation?.errors;
+  if (Array.isArray(validationErrors)) return validationErrors;
+  const detail = payload?.detail;
+  if (detail?.message) {
+    return [{ field: "workflow", message: detail.message, code: detail.status ?? "error" }];
+  }
+  if (typeof detail === "string") {
+    return [{ field: "workflow", message: detail, code: "error" }];
+  }
+  return [];
+}
+
+function chartAccountRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+      retired_date: form.retired_date,
+    };
+  }
+  const common = {
+    account_name: form.account_name,
+    account_type: form.account_type,
+    normal_balance: form.normal_balance,
+    parent_account_code: form.parent_account_code,
+    is_posting_account: Boolean(form.is_posting_account),
+    effective_date: form.effective_date,
+    retired_date: form.retired_date,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    account_code: form.account_code,
+    status: form.status,
+    ...common,
+  };
+}
+
+function chartAccountWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/gl/chart-of-accounts";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.account.account_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.account.account_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
 }
 
 function sumCounts(counts) {
@@ -433,6 +511,13 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [chartAccounts, setChartAccounts] = useState([]);
+  const [chartAccountsLoading, setChartAccountsLoading] = useState(false);
+  const [chartAccountBusy, setChartAccountBusy] = useState(false);
+  const [chartAccountModal, setChartAccountModal] = useState(null);
+  const [chartAccountForm, setChartAccountForm] = useState(() => defaultChartAccountForm());
+  const [chartAccountPreview, setChartAccountPreview] = useState(null);
+  const [chartAccountErrors, setChartAccountErrors] = useState([]);
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -476,6 +561,21 @@ function App() {
     setSamples((current) => ({ ...current, ...normalizeRows(samplePayload) }));
   }, []);
 
+  const loadChartAccounts = useCallback(async () => {
+    setChartAccountsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/gl/chart-of-accounts");
+      setChartAccounts(payload.accounts ?? []);
+      setChartAccountErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Chart of Accounts unavailable";
+      setChartAccountErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setChartAccountsLoading(false);
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -511,6 +611,70 @@ function App() {
       setLoading(false);
     }
   }, [loadDashboardDetails]);
+
+  async function postChartAccountWorkflow(phase, { confirm = false } = {}) {
+    if (!chartAccountModal) return null;
+    const response = await fetch(apiUrl(chartAccountWorkflowPath(chartAccountModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(chartAccountRequestBody(chartAccountForm, chartAccountModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewChartAccountWorkflow() {
+    if (!chartAccountModal) return;
+    setChartAccountBusy(true);
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
+    try {
+      const payload = await postChartAccountWorkflow("preview");
+      setChartAccountPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setChartAccountErrors(errors);
+      setMessage(errors.length ? "Chart of Accounts validation needs attention" : "Chart of Accounts preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setChartAccountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setChartAccountBusy(false);
+    }
+  }
+
+  async function commitChartAccountWorkflow() {
+    if (!chartAccountModal || !chartAccountPreview?.validation?.valid) return;
+    setChartAccountBusy(true);
+    setChartAccountErrors([]);
+    try {
+      await postChartAccountWorkflow("commit", { confirm: true });
+      setMessage("Chart of Accounts workflow committed");
+      setChartAccountModal(null);
+      setChartAccountPreview(null);
+      setChartAccountForm(defaultChartAccountForm());
+      await loadChartAccounts();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setChartAccountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setChartAccountBusy(false);
+    }
+  }
 
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
@@ -554,6 +718,12 @@ function App() {
     });
   }, [active, loadSamplesForSection]);
 
+  useEffect(() => {
+    if (active === "General Ledger") {
+      loadChartAccounts();
+    }
+  }, [active, loadChartAccounts]);
+
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
   const activeDescription = sectionDescription(active);
@@ -577,6 +747,51 @@ function App() {
       window.history.pushState({}, "", targetUrl);
     }
     setActive(section);
+  }
+
+  function resetChartAccountModal() {
+    setChartAccountModal(null);
+    setChartAccountForm(defaultChartAccountForm());
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
+  }
+
+  function openChartAccountCreate() {
+    setChartAccountModal({ mode: "create", title: "Create Account" });
+    setChartAccountForm(defaultChartAccountForm());
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
+  }
+
+  function openChartAccountEdit(account) {
+    setChartAccountModal({ mode: "edit", title: "Edit Account", account });
+    setChartAccountForm(defaultChartAccountForm(account));
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
+  }
+
+  function openChartAccountStatus(account, targetStatus) {
+    setChartAccountModal({
+      mode: "status",
+      title: `${targetStatus} Account`,
+      account,
+      targetStatus,
+    });
+    setChartAccountForm(
+      defaultChartAccountForm({
+        ...account,
+        status: targetStatus,
+        retired_date: targetStatus === "Retired" ? account.retired_date || todayIso() : account.retired_date,
+      }),
+    );
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
+  }
+
+  function updateChartAccountForm(field, value) {
+    setChartAccountForm((current) => ({ ...current, [field]: value }));
+    setChartAccountPreview(null);
+    setChartAccountErrors([]);
   }
 
   return (
@@ -638,7 +853,9 @@ function App() {
               <strong>v{summary.version ?? "0.1.0"}</strong>
             </div>
             <div className="public-dashboard-note">
-              {isErpSection(active)
+              {active === "General Ledger"
+                ? "General Ledger: Chart of Accounts uses modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
             </div>
@@ -655,7 +872,27 @@ function App() {
 
         {active === "ERP Dashboard" && <ErpDashboardPage onNavigate={navigateToSection} />}
 
-        {erpPageConfig[active] && (
+        {active === "General Ledger" && (
+          <GeneralLedgerPage
+            accounts={chartAccounts}
+            busy={chartAccountBusy}
+            errors={chartAccountErrors}
+            form={chartAccountForm}
+            loading={chartAccountsLoading}
+            modal={chartAccountModal}
+            onCloseModal={resetChartAccountModal}
+            onCommit={commitChartAccountWorkflow}
+            onCreate={openChartAccountCreate}
+            onEdit={openChartAccountEdit}
+            onFormChange={updateChartAccountForm}
+            onPreview={previewChartAccountWorkflow}
+            onRefresh={loadChartAccounts}
+            onStatusChange={openChartAccountStatus}
+            preview={chartAccountPreview}
+          />
+        )}
+
+        {active !== "General Ledger" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -748,6 +985,415 @@ function ErpDashboardPage({ onNavigate }) {
         </Panel>
       </section>
     </>
+  );
+}
+
+function GeneralLedgerPage({
+  accounts,
+  busy,
+  errors,
+  form,
+  loading,
+  modal,
+  onCloseModal,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  onStatusChange,
+  preview,
+}) {
+  const sortedAccounts = [...accounts].sort((left, right) =>
+    String(left.account_code).localeCompare(String(right.account_code)),
+  );
+  const activeCount = accounts.filter((account) => account.status === "Active").length;
+  const blockedCount = accounts.filter((account) => account.status === "Blocked").length;
+  const retiredCount = accounts.filter((account) => account.status === "Retired").length;
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="General Ledger Chart of Accounts status">
+        <Metric label="Accounts" value={formatNumber(accounts.length)} tone="teal" />
+        <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
+        <Metric label="Blocked" value={formatNumber(blockedCount)} tone="amber" />
+        <Metric label="Retired" value={formatNumber(retiredCount)} tone="red" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Chart of Accounts" meta={loading ? "loading" : `${accounts.length} accounts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Govern account master data with non-mutating previews, confirmed commits, CSV persistence, and ERP workflow audit events.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+                <Plus size={16} />
+                <span>Create Account</span>
+              </button>
+            </div>
+          </div>
+
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+
+          {sortedAccounts.length ? (
+            <ChartAccountsTable
+              accounts={sortedAccounts}
+              busy={busy}
+              onEdit={onEdit}
+              onStatusChange={onStatusChange}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No General Ledger accounts exist yet. Create the first Chart of Accounts record to begin building the book of record.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Workflow Readiness" meta="ERP-03 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, and status changes preview validation and impact before writing."],
+              ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true and persist CSV updates."],
+              ["Audit", "Appending", "Each commit appends a General Ledger Chart of Accounts event."],
+            ]}
+          />
+        </Panel>
+      </section>
+
+      {modal && (
+        <ChartAccountModal
+          busy={busy}
+          errors={errors}
+          form={form}
+          modal={modal}
+          onClose={onCloseModal}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onPreview={onPreview}
+          preview={preview}
+        />
+      )}
+    </>
+  );
+}
+
+function ChartAccountsTable({ accounts, busy, onEdit, onStatusChange }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Normal balance</th>
+            <th>Parent</th>
+            <th>Posting</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {accounts.map((account) => (
+            <tr key={account.account_id}>
+              <td>{account.account_code}</td>
+              <td>{account.account_name}</td>
+              <td>{account.account_type}</td>
+              <td>{account.normal_balance}</td>
+              <td>{account.parent_account_code || "None"}</td>
+              <td>{account.is_posting_account ? "Yes" : "No"}</td>
+              <td>
+                <StatusBadge status={account.status} />
+              </td>
+              <td>{account.updated_at || account.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || account.status === "Retired"}
+                    onClick={() => onEdit(account)}
+                    title="Edit account"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {statusActionsFor(account).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(account, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function statusActionsFor(account) {
+  if (account.status === "Retired") return [];
+  if (account.status === "Draft") {
+    return [
+      { status: "Active", label: "Activate account", icon: CheckCircle2 },
+      { status: "Blocked", label: "Block account", icon: Ban },
+      { status: "Retired", label: "Retire account", icon: Archive },
+    ];
+  }
+  if (account.status === "Active") {
+    return [
+      { status: "Blocked", label: "Block account", icon: Ban },
+      { status: "Retired", label: "Retire account", icon: Archive },
+    ];
+  }
+  if (account.status === "Blocked") {
+    return [
+      { status: "Active", label: "Activate account", icon: CheckCircle2 },
+      { status: "Retired", label: "Retire account", icon: Archive },
+    ];
+  }
+  return [];
+}
+
+function StatusBadge({ status }) {
+  return <span className={`status-badge ${String(status).toLowerCase()}`}>{status}</span>;
+}
+
+function ChartAccountModal({
+  busy,
+  errors,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewAccount = preview?.preview?.account;
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Chart of Accounts</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.account.account_code} from {modal.account.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Status changes are previewed first and only persist after confirmed commit. Blocked and Retired accounts are never postable.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {modal.targetStatus === "Retired" && (
+              <label className="form-field">
+                <span>Retired date</span>
+                <input
+                  onChange={(event) => onFormChange("retired_date", event.target.value)}
+                  type="date"
+                  value={form.retired_date}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Account code</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("account_code", event.target.value)}
+                value={form.account_code}
+              />
+            </label>
+            <label className="form-field">
+              <span>Account name</span>
+              <input
+                onChange={(event) => onFormChange("account_name", event.target.value)}
+                value={form.account_name}
+              />
+            </label>
+            <label className="form-field">
+              <span>Account type</span>
+              <select
+                onChange={(event) => onFormChange("account_type", event.target.value)}
+                value={form.account_type}
+              >
+                {chartAccountTypes.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Normal balance</span>
+              <select
+                onChange={(event) => onFormChange("normal_balance", event.target.value)}
+                value={form.normal_balance}
+              >
+                {normalBalances.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Parent account code</span>
+              <input
+                onChange={(event) => onFormChange("parent_account_code", event.target.value)}
+                placeholder="Optional"
+                value={form.parent_account_code}
+              />
+            </label>
+            {modal.mode === "create" && (
+              <label className="form-field">
+                <span>Status</span>
+                <select
+                  onChange={(event) => onFormChange("status", event.target.value)}
+                  value={form.status}
+                >
+                  {chartAccountStatuses.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="form-field">
+              <span>Effective date</span>
+              <input
+                onChange={(event) => onFormChange("effective_date", event.target.value)}
+                type="date"
+                value={form.effective_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Retired date</span>
+              <input
+                onChange={(event) => onFormChange("retired_date", event.target.value)}
+                type="date"
+                value={form.retired_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={Boolean(form.is_posting_account)}
+                onChange={(event) => onFormChange("is_posting_account", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Posting account</span>
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewAccount && (
+          <div className="preview-summary">
+            <div>
+              <span>Account</span>
+              <strong>
+                {previewAccount.account_code} - {previewAccount.account_name}
+              </strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Posting</span>
+              <strong>{preview.preview.postable_after_commit ? "Yes" : "No"}</strong>
+            </div>
+            <div>
+              <span>Impact</span>
+              <strong>{preview.impact_summary.audit_event === "will_append_on_commit" ? "Audit event ready" : "No write"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ValidationErrors({ errors }) {
+  if (!errors.length) return null;
+  return (
+    <div className="validation-list" role="alert">
+      {errors.map((error, index) => (
+        <div key={`${error.field}-${error.code}-${index}`}>
+          <strong>{String(error.field || "workflow").replaceAll("_", " ")}</strong>
+          <span>{error.message}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

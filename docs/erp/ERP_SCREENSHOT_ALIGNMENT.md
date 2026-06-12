@@ -16,12 +16,13 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-02-01:
+Current UI after ERP-03-01:
 
 - Single-page React admin console.
 - Dark left sidebar.
 - Light workspace.
 - ERP Dashboard and transactional placeholder pages.
+- General Ledger page with active Chart of Accounts table, create/edit/status modal, validation display, preview summary, and confirmed commit controls.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
@@ -115,10 +116,10 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables exist | Domain records and reports | Partial |
-| Actions | Toolbar buttons and browser confirms | Modal-first workflows with preview | Missing |
-| Forms | No domain create/edit forms found | Modal forms per workflow | Missing |
-| Preview | No preview panels or preview routes | Preview before commit | Missing |
+| Tables | Generic sample data tables and GL Chart of Accounts table exist | Domain records and reports | Partial |
+| Actions | GL uses modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
+| Forms | Chart of Accounts create/edit/status modal exists | Modal forms per workflow | Partial |
+| Preview | Chart of Accounts preview summary exists | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
 | Visual assets | No screenshots/assets found | Approved screenshots/Figma should drive final alignment | Missing input |
@@ -141,7 +142,7 @@ The current UI is clean and enterprise-appropriate, but it reads more teal/charc
 
 ## Modal Workflow Requirements
 
-For each future workflow page, align the UI to this pattern:
+For each future workflow page, align the UI to the pattern now used by General Ledger Chart of Accounts:
 
 ```text
 List/table view
@@ -155,7 +156,7 @@ List/table view
 -> Audit event visible in Audit Log
 ```
 
-Avoid using browser `window.confirm` for ERP domain workflows. It is acceptable for the existing simulator controls until they are intentionally redesigned.
+Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts already uses an in-app modal preview and confirmed commit flow. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
 
 ## Screenshot Needs
 
@@ -171,11 +172,8 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03-01 added the first modal workflow on General Ledger. Future UI work should add:
 
-- Dedicated ERP route state.
-- Modal component.
-- Form field components.
-- Preview summary component.
+- Shared modal, form field, and preview summary components if a second workflow repeats the Chart of Accounts pattern.
 - Audit log table component.
 - Role/access state display only if it reflects real RBAC behavior.

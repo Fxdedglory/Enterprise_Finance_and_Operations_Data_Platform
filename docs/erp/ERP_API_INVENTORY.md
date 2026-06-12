@@ -4,11 +4,11 @@ Date: 2026-06-12
 
 ## API Summary
 
-The backend is a single FastAPI app in `app/backend/main.py`. Existing routes are simulator, generation, export, monitoring, validation, sample, and frontend-serving routes. No dedicated `/api/erp/...` workflow API namespace exists yet.
+The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. These utilities are ready for future `/api/erp/...` routes but do not create GL/AP/AR/Procurement/Inventory workflows by themselves.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03-01 now uses those utilities for General Ledger Chart of Accounts. GL journals, AP, AR, Procurement, Inventory, Fixed Assets, and Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. It did not add backend API routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03-01 added General Ledger Chart of Accounts backend workflow routes.
 
 ## Request Models
 
@@ -20,6 +20,9 @@ Current request models:
 | `IncrementalRequest` | `business_date`, `seed`, `confirm` | `POST /api/generation/incremental` |
 | `ExportRequest` | `batch_id`, `confirm` | `POST /api/exports/batches` |
 | `AdlsSmokeUploadRequest` | `confirm` | `POST /api/operations/adls-smoke-upload` |
+| `ChartAccountCreateRequest` | `account_code`, `account_name`, `account_type`, `normal_balance`, `parent_account_code`, `is_posting_account`, `status`, `effective_date`, `retired_date`, `actor` | `POST /api/erp/gl/chart-of-accounts/preview`, `POST /api/erp/gl/chart-of-accounts/commit` |
+| `ChartAccountUpdateRequest` | `account_name`, `account_type`, `normal_balance`, `parent_account_code`, `is_posting_account`, `effective_date`, `retired_date`, `actor` | `POST /api/erp/gl/chart-of-accounts/{account_id}/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/commit` |
+| `ChartAccountStatusRequest` | `status`, `actor`, `retired_date` | `POST /api/erp/gl/chart-of-accounts/{account_id}/status/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/commit` |
 
 ## Existing Routes
 
@@ -92,6 +95,20 @@ Current request models:
 | GET | `/` | Serve frontend root when built frontend exists |
 | GET | `/{full_path:path}` | Serve frontend SPA fallback |
 
+### ERP General Ledger Chart of Accounts
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/gl/chart-of-accounts` | List committed operational Chart of Accounts records | None |
+| POST | `/api/erp/gl/chart-of-accounts/preview` | Validate and preview account creation | None |
+| POST | `/api/erp/gl/chart-of-accounts/commit` | Commit account creation to `data/erp/chart_of_accounts.csv` and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/chart-of-accounts/{account_id}/preview` | Validate and preview account attribute update | None |
+| POST | `/api/erp/gl/chart-of-accounts/{account_id}/commit` | Commit account attribute update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/gl/chart-of-accounts/{account_id}/status/preview` | Validate and preview account status transition | None |
+| POST | `/api/erp/gl/chart-of-accounts/{account_id}/status/commit` | Commit account status transition and append audit | `X-Confirm-Generation: true` |
+
+Status support is limited to Draft, Active, Blocked, and Retired. Blocked and Retired accounts are treated as non-posting accounts. Retired accounts cannot be reactivated by the current supported transition map.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -115,6 +132,8 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
+The `/finance/general-ledger` route now renders the Chart of Accounts workflow instead of a placeholder. Other ERP module routes remain placeholder pages.
+
 ## Existing Confirmation Behavior
 
 The helper `_require_confirmation` returns HTTP 409 when the body-level confirmation flag is missing.
@@ -137,6 +156,8 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
+ERP Chart of Accounts commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+
 ## ERP-01-01 Workflow Utility Surface
 
 Implemented in `app/backend/erp_workflow.py`:
@@ -158,27 +179,28 @@ Implemented in `app/backend/erp_workflow.py`:
 | `read_erp_json` / `write_erp_json` | JSON-safe ERP persistence helpers with atomic replace writes |
 | `read_erp_csv` / `write_erp_csv` / `append_erp_csv_record` | CSV-safe ERP persistence helpers with atomic replace writes |
 
-## Missing ERP API Surface
+## Remaining ERP API Surface
 
-Recommended namespace:
+Implemented namespace:
 
 ```text
 /api/erp/*
 ```
 
-Future endpoints to add after the foundation:
+Future endpoints to add after GL-01:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/erp/audit/operations` | Read workflow operation audit events with filters |
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
-| POST | `/api/erp/gl/chart-of-accounts/preview` | Preview chart of accounts change |
-| POST | `/api/erp/gl/chart-of-accounts/commit` | Commit chart of accounts change |
+| POST | `/api/erp/gl/journals/preview` | Preview journal entry draft or posting workflow |
+| POST | `/api/erp/gl/journals/commit` | Commit journal workflow with confirmation header and audit |
+| POST | `/api/erp/gl/fiscal-periods/preview` | Preview fiscal period open/close action |
+| POST | `/api/erp/gl/fiscal-periods/commit` | Commit fiscal period action with confirmation header and audit |
 
 Remaining common backend primitives before broader domain expansion:
 
-- Status transition validators.
 - Current actor/auth integration.
 - Role/RBAC dependencies.
 - Audit log read/filter endpoint.
@@ -195,9 +217,19 @@ Implemented tests in `tests/test_erp_workflow_foundation.py`:
 - Operation IDs are unique across repeated commits.
 - JSON and CSV persistence helpers write safely.
 
-Still needed when domain routes are added:
+Implemented tests in `tests/test_erp_chart_of_accounts.py`:
 
-- Duplicate business keys fail.
-- Invalid status transitions fail.
+- Account create preview does not mutate data.
+- Account create commit requires `X-Confirm-Generation: true`.
+- Account create commit writes the CSV record.
+- Account create commit appends an audit event.
+- Duplicate account code is rejected.
+- Invalid parent account code is rejected.
+- Status change preview does not mutate data.
+- Status change commit updates status and audit event.
+- Invalid status transition is rejected.
+
+Still needed for future domain routes:
+
 - Unauthorized role cannot commit.
 - Audit log endpoint is read-only.

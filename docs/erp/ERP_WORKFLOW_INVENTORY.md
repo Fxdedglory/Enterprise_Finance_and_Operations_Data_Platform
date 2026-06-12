@@ -4,7 +4,7 @@ Date: 2026-06-12
 
 ## Current Workflow Surface
 
-The repository currently supports simulator operations, not transactional ERP workflows. Existing write operations are mostly generation, validation, export, and operational smoke-test controls.
+The repository supports simulator operations and the first transactional ERP workflow: General Ledger Chart of Accounts. Simulator write operations remain generation, validation, export, and operational smoke-test controls. The GL workflow uses modal preview, confirmed commit, CSV persistence, and workflow audit append.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -15,6 +15,9 @@ The repository currently supports simulator operations, not transactional ERP wo
 | Continuous start | Dashboard action button | `POST /api/generation/continuous/start` | Does not start a background process | Guarded response only | None beyond API response |
 | Continuous stop | Dashboard action button | `POST /api/generation/continuous/stop` | Requests stop through simulator control file | None | Generator status/control files |
 | ADLS smoke upload | API only in current UI inventory | `POST /api/operations/adls-smoke-upload` | Uploads tiny smoke batch when configured | Confirmation phrase | API response only |
+| Chart of Accounts list | General Ledger page | `GET /api/erp/gl/chart-of-accounts` | No | None | Reads `data/erp/chart_of_accounts.csv` |
+| Chart of Accounts preview | General Ledger modal | `POST /api/erp/gl/chart-of-accounts/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/preview`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/preview` | No | None | Standard preview response and preview hash |
+| Chart of Accounts commit | General Ledger modal | `POST /api/erp/gl/chart-of-accounts/commit`, `POST /api/erp/gl/chart-of-accounts/{account_id}/commit`, `POST /api/erp/gl/chart-of-accounts/{account_id}/status/commit` | Writes/updates account CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -28,7 +31,7 @@ The repository currently supports simulator operations, not transactional ERP wo
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. This is foundation code only; it does not implement Chart of Accounts or any GL/AP/AR/Procurement/Inventory workflow.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03-01 now uses it for Chart of Accounts while AP/AR/Procurement/Inventory workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -59,22 +62,41 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+
+## ERP-03-01 Chart of Accounts Status
+
+ERP-03-01 added the first transactional ERP domain workflow.
+
+Implemented behavior:
+
+- General Ledger page renders a Chart of Accounts table and empty state.
+- Create account modal supports form input, validation display, preview, and commit.
+- Edit account modal supports non-status account attribute changes.
+- Status actions support Draft, Active, Blocked, and Retired transition previews and commits.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Chart of Accounts audit event to `metadata/workflow_operations.json`.
+- Operational records persist to `data/erp/chart_of_accounts.csv`.
+
+Explicitly still pending:
+
+- Journal entries.
+- Fiscal periods.
+- Trial balance and GL reporting.
+- Audit Log read/filter API.
 
 ## Current Workflow Gaps
 
-- No modal form workflows.
-- No ERP domain preview endpoints yet.
-- No ERP domain commit endpoints yet.
-- No domain record writes under `data/erp` yet.
-- No status transition validation for ERP records.
+- Modal form workflows beyond General Ledger Chart of Accounts.
+- ERP domain preview and commit endpoints beyond GL-01.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`.
 - No role-aware workflow gates.
 
 ## Target ERP Workflow Status
 
 | Roadmap Workflow | Current Evidence | Status |
 | --- | --- | --- |
-| GL-01 Chart of Accounts Management | Generated source table exists as `data/synthetic/netsuite/chart_of_accounts.csv` | Not implemented as operational workflow |
+| GL-01 Chart of Accounts Management | `data/erp/chart_of_accounts.csv`, GL modal UI, preview/commit endpoints, audit append | Implemented |
 | GL-02 Journal Entry Workflow | Generated source tables exist and validation checks balanced transactions | Not implemented as operational workflow |
 | GL-03 Fiscal Period Open/Close | Generated `accounting_periods` and `fiscal_close_status` exist | Not implemented as operational workflow |
 | AP-01 Vendor Management | Generated `vendors.csv` exists | Not implemented as operational workflow |
@@ -135,9 +157,9 @@ request_summary
 result_summary
 ```
 
-## First Workflow Candidate
+## First Workflow Completed
 
-Chart of Accounts is the best first ERP workflow because:
+Chart of Accounts was implemented first because:
 
 - The generated source table already exists.
 - Required validation is modest and deterministic.
