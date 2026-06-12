@@ -16,26 +16,50 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI:
+Current UI after ERP-02-01:
 
 - Single-page React admin console.
 - Dark left sidebar.
 - Light workspace.
-- Dashboard, domain sample pages, exports page, and health page.
+- ERP Dashboard and transactional placeholder pages.
+- Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
 
 Current navigation:
 
 ```text
+ERP Home
+  ERP Dashboard
+
+Finance
+  General Ledger
+  Accounts Payable
+  Accounts Receivable
+  Fixed Assets
+
+Procurement
+  Procurement
+
+Inventory
+  Inventory
+
+Reporting
+  Financial Reporting
+
+Administration
+  ERP Administration
+  Audit Log
+
+Simulator
 Simulator Dashboard
 Customers
 Vendors
 Items
-Inventory
+Simulator Inventory
 Production Orders
-Finance
-Procurement
+Simulator Finance
+Simulator Procurement
 Quality
 Exports
 Simulator Health
@@ -90,13 +114,13 @@ Administration
 | Area | Existing UI | Roadmap Target | Alignment |
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
-| Navigation | Simulator/source-domain sections | ERP module hierarchy | Partial |
+| Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
 | Tables | Generic sample data tables exist | Domain records and reports | Partial |
 | Actions | Toolbar buttons and browser confirms | Modal-first workflows with preview | Missing |
 | Forms | No domain create/edit forms found | Modal forms per workflow | Missing |
 | Preview | No preview panels or preview routes | Preview before commit | Missing |
-| Audit visibility | Health/monitoring pages only | Filterable ERP audit log | Missing |
-| Admin | Simulator config/status only | Role-aware ERP Administration | Missing |
+| Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
+| Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
 | Visual assets | No screenshots/assets found | Approved screenshots/Figma should drive final alignment | Missing input |
 | Responsive base | CSS includes responsive shell/table patterns | All ERP pages should preserve layout on mobile/desktop | Partial |
 
@@ -147,9 +171,8 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical, but add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. Future UI work should add:
 
-- Nested or grouped ERP navigation.
 - Dedicated ERP route state.
 - Modal component.
 - Form field components.

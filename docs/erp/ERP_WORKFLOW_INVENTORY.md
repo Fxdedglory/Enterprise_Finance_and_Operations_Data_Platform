@@ -42,6 +42,25 @@ Implemented foundation behavior:
 - UTC timestamp normalization.
 - JSON and CSV persistence helpers with same-directory temp files and atomic replace.
 
+## ERP-02-01 Shell Status
+
+ERP-02-01 added the transactional platform shell and navigation without implementing domain workflows.
+
+Implemented shell pages:
+
+- ERP Dashboard
+- General Ledger
+- Accounts Payable
+- Accounts Receivable
+- Procurement
+- Inventory
+- Fixed Assets
+- Financial Reporting
+- ERP Administration
+- Audit Log
+
+Each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+
 ## Current Workflow Gaps
 
 - No modal form workflows.

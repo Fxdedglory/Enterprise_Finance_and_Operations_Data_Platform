@@ -25,6 +25,8 @@ Already present:
 - ERP-01-01 workflow/audit foundation utilities in `app/backend/erp_workflow.py`.
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
+- ERP-02-01 transactional platform shell and grouped navigation.
+- Placeholder pages for ERP Dashboard, General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
 
 Not present yet:
 
@@ -87,21 +89,23 @@ Remaining foundation-adjacent work before broad domain expansion:
 
 ## Sprint ERP-02: ERP Shell and Administration Skeleton
 
-Goal: align the UI and API surface to the target ERP product without implementing deep domain logic.
+Status: shell implemented as ERP-02-01. Administration remains placeholder-only.
 
-Build:
+Implemented:
 
 - ERP Home route.
 - Finance, Procurement, Inventory, Reporting, and Administration navigation groups.
-- Audit Log read-only page backed by `metadata/workflow_operations.json`.
-- Administration placeholder pages for approval rules, fiscal calendar, numbering sequences, roles, and workflow configuration.
-- Role matrix documentation.
+- ERP Dashboard with high-level module readiness cards.
+- Placeholder pages for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
+- Audit Log placeholder that acknowledges `metadata/workflow_operations.json` and the ERP-01 audit foundation.
+- Existing simulator dashboard, sample tables, exports, and health views preserved under a simulator navigation group.
 
-Tests:
+Still pending:
 
-- ERP shell renders expected navigation.
-- Audit log endpoint/page handles empty state.
-- Admin placeholders do not mutate data.
+- Modal workflow screens.
+- Domain API routes.
+- Audit log API read/filter endpoint.
+- ERP role matrix implementation.
 
 ## Sprint ERP-03: Chart of Accounts Workflow
 

@@ -45,14 +45,24 @@ function apiUrl(path) {
 }
 
 const sectionRoutes = {
+  "ERP Dashboard": "/erp-dashboard",
+  "General Ledger": "/finance/general-ledger",
+  "Accounts Payable": "/finance/accounts-payable",
+  "Accounts Receivable": "/finance/accounts-receivable",
+  Procurement: "/procurement",
+  Inventory: "/inventory",
+  "Fixed Assets": "/finance/fixed-assets",
+  "Financial Reporting": "/reporting",
+  "ERP Administration": "/administration",
+  "Audit Log": "/administration/audit-log",
   "Simulator Dashboard": "/dashboard",
   Customers: "/customers",
   Vendors: "/vendors",
   Items: "/items",
-  Inventory: "/inventory",
+  "Simulator Inventory": "/simulator/inventory",
   "Production Orders": "/production-orders",
-  Finance: "/finance",
-  Procurement: "/procurement",
+  "Simulator Finance": "/finance",
+  "Simulator Procurement": "/simulator/procurement",
   Quality: "/quality",
   Exports: "/exports",
   "Simulator Health": "/health",
@@ -72,18 +82,43 @@ const portfolioLinks = [
   { label: "Analytics", href: "/analytics" },
 ];
 
-const navItems = [
-  ["Simulator Dashboard", Gauge],
-  ["Customers", UsersRound],
-  ["Vendors", PackageSearch],
-  ["Items", Boxes],
-  ["Inventory", Boxes],
-  ["Production Orders", Factory],
-  ["Finance", CircleDollarSign],
-  ["Procurement", PackageSearch],
-  ["Quality", ClipboardCheck],
-  ["Exports", FileOutput],
-  ["Simulator Health", HeartPulse],
+const navGroups = [
+  { label: "ERP Home", items: [["ERP Dashboard", Gauge]] },
+  {
+    label: "Finance",
+    items: [
+      ["General Ledger", CircleDollarSign],
+      ["Accounts Payable", FileOutput],
+      ["Accounts Receivable", UsersRound],
+      ["Fixed Assets", Database],
+    ],
+  },
+  { label: "Procurement", items: [["Procurement", PackageSearch]] },
+  { label: "Inventory", items: [["Inventory", Boxes]] },
+  { label: "Reporting", items: [["Financial Reporting", ClipboardList]] },
+  {
+    label: "Administration",
+    items: [
+      ["ERP Administration", ShieldCheck],
+      ["Audit Log", ClipboardCheck],
+    ],
+  },
+  {
+    label: "Simulator",
+    items: [
+      ["Simulator Dashboard", Gauge],
+      ["Customers", UsersRound],
+      ["Vendors", PackageSearch],
+      ["Items", Boxes],
+      ["Simulator Inventory", Boxes],
+      ["Production Orders", Factory],
+      ["Simulator Finance", CircleDollarSign],
+      ["Simulator Procurement", PackageSearch],
+      ["Quality", ClipboardCheck],
+      ["Exports", FileOutput],
+      ["Simulator Health", HeartPulse],
+    ],
+  },
 ];
 
 const emptySummary = {
@@ -129,7 +164,7 @@ const sampleConfig = {
     ["Material Master", "sap", "material_master", ["material_id", "material_number", "material_description", "material_type", "product_family"]],
     ["Material Costs", "sap", "material_cost_records", ["material_cost_record_id", "material_id", "plant_id", "standard_cost", "actual_cost"]],
   ],
-  Inventory: [
+  "Simulator Inventory": [
     ["Inventory Movements", "sap", "inventory_movements", ["inventory_movement_id", "movement_type", "plant_id", "material_id", "quantity", "valuation_amount"]],
     ["Batches", "sap", "batches_lots", ["batch_id", "material_id", "plant_id", "batch_status", "release_status"]],
   ],
@@ -137,11 +172,11 @@ const sampleConfig = {
     ["Production Orders", "sap", "production_orders", ["production_order_id", "plant_id", "material_id", "order_status", "planned_quantity", "actual_good_quantity"]],
     ["Site Status", "sap", "site_operations_status", ["plant_id", "production_capacity_percent", "open_production_orders", "open_quality_events", "status_summary"]],
   ],
-  Finance: [
+  "Simulator Finance": [
     ["Invoices", "netsuite", "invoices", ["invoice_id", "customer_id", "invoice_status", "subtotal_amount", "total_amount"]],
     ["GL Lines", "netsuite", "transaction_lines", ["transaction_id", "account_id", "debit_amount", "credit_amount", "memo"]],
   ],
-  Procurement: [
+  "Simulator Procurement": [
     ["Purchase Orders", "netsuite", "purchase_orders", ["purchase_order_id", "vendor_id", "po_status", "total_amount", "receipt_plant_id"]],
     ["Vendor Bills", "netsuite", "vendor_bills", ["vendor_bill_id", "vendor_id", "purchase_order_id", "bill_status", "amount_remaining"]],
   ],
@@ -149,6 +184,132 @@ const sampleConfig = {
     ["Nonconformance Events", "sap", "nonconformance_events", ["event_number", "plant_id", "event_type", "severity", "event_status", "estimated_quality_cost"]],
     ["Inspection Lots", "sap", "inspection_lots", ["inspection_lot_id", "material_id", "batch_id", "inspection_status", "usage_decision"]],
   ],
+};
+
+const erpDashboardModules = [
+  {
+    label: "General Ledger",
+    description: "Accounts, fiscal periods, journal governance, and close controls.",
+    status: "Foundation ready",
+    route: "General Ledger",
+    icon: CircleDollarSign,
+  },
+  {
+    label: "AP",
+    description: "Vendor invoices, approvals, liabilities, and payment run controls.",
+    status: "Workflow pending",
+    route: "Accounts Payable",
+    icon: FileOutput,
+  },
+  {
+    label: "AR",
+    description: "Customer billing, receivables, cash application, and aging controls.",
+    status: "Workflow pending",
+    route: "Accounts Receivable",
+    icon: UsersRound,
+  },
+  {
+    label: "Procurement",
+    description: "Requisitions, purchase orders, receiving, and match readiness.",
+    status: "Workflow pending",
+    route: "Procurement",
+    icon: PackageSearch,
+  },
+  {
+    label: "Inventory",
+    description: "Item master, warehouses, transfers, cycle counts, and movement controls.",
+    status: "Workflow pending",
+    route: "Inventory",
+    icon: Boxes,
+  },
+  {
+    label: "Fixed Assets",
+    description: "Capitalization, depreciation, transfers, disposals, and asset register.",
+    status: "Workflow pending",
+    route: "Fixed Assets",
+    icon: Database,
+  },
+  {
+    label: "Reporting",
+    description: "Trial balance, aging, valuation, register, and statement packages.",
+    status: "Workflow pending",
+    route: "Financial Reporting",
+    icon: ClipboardList,
+  },
+  {
+    label: "Administration",
+    description: "Approval rules, numbering, workflow configuration, roles, and audit.",
+    status: "Foundation ready",
+    route: "ERP Administration",
+    icon: ShieldCheck,
+  },
+];
+
+const erpPageConfig = {
+  "General Ledger": {
+    description: "Control the financial book of record through governed accounts, journals, periods, and close readiness.",
+    statusCards: [
+      ["Chart of Accounts", "Pending", "Master-data workflow begins in the next domain sprint."],
+      ["Journal Entries", "Pending", "Draft, approval, post, reversal, and lock controls are not active yet."],
+      ["Fiscal Periods", "Pending", "Open, soft-close, final-close, and override controls will be added later."],
+    ],
+  },
+  "Accounts Payable": {
+    description: "Manage vendor obligations with invoice validation, approval, posting, and payment controls.",
+    statusCards: [
+      ["Vendor Controls", "Pending", "Vendor create/edit/hold/block workflows are not active yet."],
+      ["Invoice Approval", "Pending", "Duplicate checks, match status, and posting are planned for later sprints."],
+      ["Payment Runs", "Pending", "Batch preview, approval, and cash-impact commit controls are pending."],
+    ],
+  },
+  "Accounts Receivable": {
+    description: "Manage customers, invoices, cash application, balances, and credit-control readiness.",
+    statusCards: [
+      ["Customer Controls", "Pending", "Customer master-data workflows are not active yet."],
+      ["Customer Invoices", "Pending", "Invoice preview, posting, voiding, and balance updates are planned."],
+      ["Cash Receipts", "Pending", "Partial, full, and unapplied receipt application will be added later."],
+    ],
+  },
+  Procurement: {
+    description: "Coordinate requisitions, purchase orders, receiving, and invoice matching through governed workflows.",
+    statusCards: [
+      ["Requisitions", "Pending", "Request, submit, approve, reject, and convert controls are planned."],
+      ["Purchase Orders", "Pending", "Issue, revision, receipt, and close controls are not active yet."],
+      ["Receiving", "Pending", "Quantity tolerance and inventory-update workflows will be added later."],
+    ],
+  },
+  Inventory: {
+    description: "Prepare item, warehouse, movement, transfer, adjustment, and cycle count controls.",
+    statusCards: [
+      ["Item Master", "Pending", "Item create/edit/block workflows are planned after foundation hardening."],
+      ["Warehouses", "Pending", "Warehouse configuration and transaction eligibility are not active yet."],
+      ["Cycle Counts", "Pending", "Variance preview, approval, and adjustment commits are pending."],
+    ],
+  },
+  "Fixed Assets": {
+    description: "Prepare asset register, acquisition, depreciation, transfer, and disposal controls.",
+    statusCards: [
+      ["Asset Register", "Pending", "Asset acquisition and capitalization preview workflows are not active yet."],
+      ["Depreciation", "Pending", "Schedule generation and depreciation posting are planned."],
+      ["Disposal", "Pending", "Gain/loss preview and disposal audit controls are pending."],
+    ],
+  },
+  "Financial Reporting": {
+    description: "Prepare financial report packages that read committed and posted operational ERP records.",
+    statusCards: [
+      ["Trial Balance", "Pending", "Reports will exclude draft data once posting workflows exist."],
+      ["AP / AR Aging", "Pending", "Aging reports need invoice and cash/payment workflow records."],
+      ["Inventory / Assets", "Pending", "Valuation and asset reporting await committed subledger records."],
+    ],
+  },
+  "ERP Administration": {
+    description: "Configure approval rules, periods, numbering, posting controls, role permissions, and workflow settings.",
+    statusCards: [
+      ["Approval Rules", "Pending", "Rule preview and commit screens will use the ERP-01 audit foundation."],
+      ["Numbering", "Pending", "Sequence collision checks are planned for administration workflows."],
+      ["Roles", "Pending", "Role-aware action gates will be connected in a later hardening sprint."],
+    ],
+  },
 };
 
 async function getJson(path) {
@@ -212,12 +373,12 @@ function routePathFromLocation() {
 
 function sectionFromLocation() {
   const routePath = routePathFromLocation();
-  if (routePath === "/") return "Simulator Dashboard";
-  return routeToSection[routePath] ?? "Simulator Dashboard";
+  if (routePath === "/") return "ERP Dashboard";
+  return routeToSection[routePath] ?? "ERP Dashboard";
 }
 
 function urlForSection(section) {
-  return `${appBasePath()}${sectionRoutes[section] ?? sectionRoutes["Simulator Dashboard"]}`;
+  return `${appBasePath()}${sectionRoutes[section] ?? sectionRoutes["ERP Dashboard"]}`;
 }
 
 function domainSummaryKey(section) {
@@ -225,13 +386,28 @@ function domainSummaryKey(section) {
     Customers: "customers",
     Vendors: "vendors",
     Items: "inventory",
-    Inventory: "inventory",
+    "Simulator Inventory": "inventory",
     "Production Orders": "manufacturing",
-    Finance: "finance",
-    Procurement: "vendors",
+    "Simulator Finance": "finance",
+    "Simulator Procurement": "vendors",
     Quality: "quality",
   };
   return keys[section] ?? section.toLowerCase();
+}
+
+function isErpSection(section) {
+  return section === "ERP Dashboard" || section === "Audit Log" || Boolean(erpPageConfig[section]);
+}
+
+function sectionDescription(section) {
+  if (section === "ERP Dashboard") {
+    return "Transactional ERP workspace for governed preview, commit, and audit-ready workflows.";
+  }
+  if (section === "Audit Log") {
+    return "Readiness view for workflow operation events captured by the ERP-01 audit foundation.";
+  }
+  if (erpPageConfig[section]) return erpPageConfig[section].description;
+  return "Regenerative medicine manufacturing source system console";
 }
 
 function deferHydration(callback) {
@@ -266,7 +442,7 @@ function App() {
 
   useEffect(() => {
     if (routePathFromLocation() === "/") {
-      window.history.replaceState({}, "", urlForSection("Simulator Dashboard"));
+      window.history.replaceState({}, "", urlForSection("ERP Dashboard"));
     }
   }, []);
 
@@ -380,6 +556,8 @@ function App() {
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
+  const activeDescription = sectionDescription(active);
+  const activeMode = isErpSection(active) ? "Transactional ERP" : "ERP Simulator";
   const seedAction = {
     confirmMessage: "Seed generation replaces the active generated source files. Continue?",
     requiresConfirmation: true,
@@ -403,12 +581,12 @@ function App() {
 
   return (
     <main className="app-shell">
-      <aside className="sidebar" aria-label="Simulator sections">
+      <aside className="sidebar" aria-label="ERP platform sections">
         <div className="brand">
           <Database size={22} />
           <div>
-            <strong>ERP Simulator</strong>
-            <span>NetSuite + SAP HANA</span>
+            <strong>ERP Platform</strong>
+            <span>Transactions + Simulator</span>
           </div>
         </div>
         <div className="portfolio-nav" aria-label="Portfolio navigation">
@@ -423,18 +601,23 @@ function App() {
             </a>
           ))}
         </div>
-        <nav>
-          {navItems.map(([label, Icon]) => (
-            <button
-              className={active === label ? "nav-item active" : "nav-item"}
-              key={label}
-              onClick={() => navigateToSection(label)}
-              title={label}
-              type="button"
-            >
-              <Icon size={17} />
-              <span>{label}</span>
-            </button>
+        <nav className="section-nav">
+          {navGroups.map((group) => (
+            <div className="nav-group" key={group.label}>
+              <span className="nav-group-label">{group.label}</span>
+              {group.items.map(([label, Icon]) => (
+                <button
+                  className={active === label ? "nav-item active" : "nav-item"}
+                  key={label}
+                  onClick={() => navigateToSection(label)}
+                  title={label}
+                  type="button"
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
@@ -444,10 +627,10 @@ function App() {
           <div className="title-block">
             <div className="eyebrow">
               <ShieldCheck size={15} />
-              <span>ERP Simulator</span>
+              <span>{activeMode}</span>
             </div>
             <h1>{active}</h1>
-            <p>Regenerative medicine manufacturing source system console</p>
+            <p>{activeDescription}</p>
           </div>
           <div className="topbar-tools">
             <div className="toolbar-status" aria-label="Build and environment">
@@ -455,7 +638,9 @@ function App() {
               <strong>v{summary.version ?? "0.1.0"}</strong>
             </div>
             <div className="public-dashboard-note">
-              Public dashboard: source-system KPIs and operational views. Write actions are collapsed under Admin controls.
+              {isErpSection(active)
+                ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
+                : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
             </div>
           </div>
         </header>
@@ -467,6 +652,18 @@ function App() {
             message={error || "Refreshing row counts, generation runs, validation, and export manifests."}
           />
         )}
+
+        {active === "ERP Dashboard" && <ErpDashboardPage onNavigate={navigateToSection} />}
+
+        {erpPageConfig[active] && (
+          <ErpPlaceholderPage
+            description={erpPageConfig[active].description}
+            statusCards={erpPageConfig[active].statusCards}
+            title={active}
+          />
+        )}
+
+        {active === "Audit Log" && <AuditLogPlaceholder />}
 
         {active === "Simulator Dashboard" && (
           <Dashboard
@@ -511,6 +708,104 @@ function App() {
         )}
       </section>
     </main>
+  );
+}
+
+function ErpDashboardPage({ onNavigate }) {
+  return (
+    <>
+      <section className="erp-module-grid" aria-label="ERP module readiness">
+        {erpDashboardModules.map(({ description, icon: Icon, label, route, status }) => (
+          <button
+            className="erp-module-card"
+            key={label}
+            onClick={() => onNavigate(route)}
+            type="button"
+          >
+            <Icon size={20} />
+            <span>{label}</span>
+            <strong>{status}</strong>
+            <p>{description}</p>
+          </button>
+        ))}
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Workflow Foundation" meta="ERP-01 ready" wide>
+          <ReadinessCards
+            cards={[
+              ["Preview", "Ready", "Standard preview response shape and hash helpers are available."],
+              ["Commit", "Ready", "Commit helpers enforce X-Confirm-Generation: true before audit append."],
+              ["Audit", "Ready", "Workflow events append to metadata/workflow_operations.json."],
+              ["Domain Workflows", "Pending", "Transactional pages will be activated in later sprints."],
+            ]}
+          />
+        </Panel>
+        <Panel title="Transactional Empty State" meta="shell only">
+          <div className="empty-state tall">
+            ERP module pages are ready to host modal-first workflows. No GL, AP, AR, Procurement, Inventory, Fixed Assets, or Reporting transactions are enabled yet.
+          </div>
+        </Panel>
+      </section>
+    </>
+  );
+}
+
+function ErpPlaceholderPage({ description, statusCards, title }) {
+  return (
+    <section className="content-grid">
+      <Panel title={`${title} Readiness`} meta="transactional shell" wide>
+        <div className="module-intro">
+          <p>{description}</p>
+        </div>
+        <ReadinessCards cards={statusCards} />
+      </Panel>
+      <Panel title="Workflow Empty State" meta="future sprint">
+        <div className="empty-state tall">
+          Transactional workflows for this module will be added in later ERP sprints using modal forms, non-mutating previews, confirmed commits, and workflow audit events.
+        </div>
+      </Panel>
+    </section>
+  );
+}
+
+function AuditLogPlaceholder() {
+  return (
+    <section className="content-grid">
+      <Panel title="Audit Log Readiness" meta="metadata/workflow_operations.json" wide>
+        <div className="module-intro">
+          <p>
+            ERP-01 initialized the workflow operation ledger at metadata/workflow_operations.json. Future commit endpoints will append audit events after X-Confirm-Generation confirmation.
+          </p>
+        </div>
+        <ReadinessCards
+          cards={[
+            ["Ledger", "Ready", "metadata/workflow_operations.json exists and starts as an empty array."],
+            ["Event Shape", "Ready", "Operation ID, module, domain, workflow, actor, timestamp, preview hash, and summaries are standardized."],
+            ["Audit Page", "Placeholder", "Read and filter controls will be connected after ERP audit API routes are added."],
+          ]}
+        />
+      </Panel>
+      <Panel title="Audit Empty State" meta="no committed operations">
+        <div className="empty-state tall">
+          No transactional ERP workflow events are shown yet because domain commit endpoints have not been implemented.
+        </div>
+      </Panel>
+    </section>
+  );
+}
+
+function ReadinessCards({ cards }) {
+  return (
+    <div className="readiness-grid">
+      {cards.map(([title, status, description]) => (
+        <div className="readiness-card" key={title}>
+          <span>{title}</span>
+          <strong>{status}</strong>
+          <p>{description}</p>
+        </div>
+      ))}
+    </div>
   );
 }
 

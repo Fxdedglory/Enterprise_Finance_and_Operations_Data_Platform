@@ -8,6 +8,8 @@ The backend is a single FastAPI app in `app/backend/main.py`. Existing routes ar
 
 ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. These utilities are ready for future `/api/erp/...` routes but do not create GL/AP/AR/Procurement/Inventory workflows by themselves.
 
+ERP-02-01 added frontend-only ERP shell routes. It did not add backend API routes.
+
 ## Request Models
 
 Current request models:
@@ -89,6 +91,29 @@ Current request models:
 | GET | `/assets/{asset_path:path}` | Serve built frontend assets |
 | GET | `/` | Serve frontend root when built frontend exists |
 | GET | `/{full_path:path}` | Serve frontend SPA fallback |
+
+## ERP-02-01 Frontend Route Inventory
+
+Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
+
+| Route | Page |
+| --- | --- |
+| `/erp-dashboard` | ERP Dashboard |
+| `/finance/general-ledger` | General Ledger |
+| `/finance/accounts-payable` | Accounts Payable |
+| `/finance/accounts-receivable` | Accounts Receivable |
+| `/finance/fixed-assets` | Fixed Assets |
+| `/procurement` | Procurement |
+| `/inventory` | Inventory |
+| `/reporting` | Financial Reporting |
+| `/administration` | ERP Administration |
+| `/administration/audit-log` | Audit Log |
+| `/dashboard` | Simulator Dashboard |
+| `/simulator/inventory` | Simulator Inventory sample view |
+| `/simulator/procurement` | Simulator Procurement sample view |
+| `/finance` | Simulator Finance sample view |
+
+The backend SPA fallback serves these client-side routes when the built frontend is available.
 
 ## Existing Confirmation Behavior
 
