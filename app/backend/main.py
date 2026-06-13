@@ -20,6 +20,12 @@ from pydantic import BaseModel, Field
 
 from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
+from app.backend.erp_ap_invoices import (
+    APInvoiceActionRequest,
+    APInvoiceCreateRequest,
+    APInvoicesService,
+    APInvoiceUpdateRequest,
+)
 from app.backend.erp_chart_of_accounts import (
     ChartAccountCreateRequest,
     ChartAccountStatusRequest,
@@ -490,6 +496,13 @@ purchase_orders_service = PurchaseOrdersService(
     purchase_requisitions_service=purchase_requisitions_service,
 )
 receiving_service = ReceivingService(purchase_orders_service=purchase_orders_service)
+ap_invoices_service = APInvoicesService(
+    vendor_management_service=vendor_management_service,
+    purchase_orders_service=purchase_orders_service,
+    receiving_service=receiving_service,
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
 
 
 app.add_middleware(
@@ -1273,6 +1286,78 @@ def commit_ap_vendor_status_change(
 ) -> dict[str, Any]:
     return vendor_management_service.commit_status_change(
         vendor_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/ap/invoices")
+def list_ap_invoices() -> dict[str, Any]:
+    invoices = ap_invoices_service.list_ap_invoices()
+    return {"ap_invoices": invoices, "count": len(invoices)}
+
+
+@app.get("/api/erp/ap/invoices/{ap_invoice_id}")
+def get_ap_invoice(ap_invoice_id: str) -> dict[str, Any]:
+    return ap_invoices_service.get_ap_invoice(ap_invoice_id)
+
+
+@app.post("/api/erp/ap/invoices/preview")
+def preview_create_ap_invoice(request: APInvoiceCreateRequest) -> dict[str, Any]:
+    return ap_invoices_service.preview_create(request)
+
+
+@app.post("/api/erp/ap/invoices/commit")
+def commit_create_ap_invoice(
+    request: APInvoiceCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ap_invoices_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/invoices/{ap_invoice_id}/preview")
+def preview_update_ap_invoice(
+    ap_invoice_id: str,
+    request: APInvoiceUpdateRequest,
+) -> dict[str, Any]:
+    return ap_invoices_service.preview_update(ap_invoice_id, request)
+
+
+@app.post("/api/erp/ap/invoices/{ap_invoice_id}/commit")
+def commit_update_ap_invoice(
+    ap_invoice_id: str,
+    request: APInvoiceUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ap_invoices_service.commit_update(
+        ap_invoice_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/invoices/{ap_invoice_id}/{action_key}/preview")
+def preview_ap_invoice_action(
+    ap_invoice_id: str,
+    action_key: str,
+    request: APInvoiceActionRequest,
+) -> dict[str, Any]:
+    return ap_invoices_service.preview_action(ap_invoice_id, action_key, request)
+
+
+@app.post("/api/erp/ap/invoices/{ap_invoice_id}/{action_key}/commit")
+def commit_ap_invoice_action(
+    ap_invoice_id: str,
+    action_key: str,
+    request: APInvoiceActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ap_invoices_service.commit_action(
+        ap_invoice_id,
+        action_key,
         request,
         confirmation_header=x_confirm_generation,
     )

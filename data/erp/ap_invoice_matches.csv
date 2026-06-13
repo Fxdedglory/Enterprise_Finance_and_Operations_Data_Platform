@@ -1,0 +1,1 @@
+match_id,ap_invoice_id,po_id,receipt_id,po_line_id,receipt_line_id,quantity_ordered,quantity_received,quantity_previously_invoiced,quantity_invoiced,unit_price_po,unit_price_invoice,amount_matched,quantity_variance,price_variance,match_status,created_at,created_by,source_workflow,source_operation_id

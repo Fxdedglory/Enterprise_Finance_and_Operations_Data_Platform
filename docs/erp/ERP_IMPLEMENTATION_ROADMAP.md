@@ -36,12 +36,12 @@ Already present:
 - ERP-04-02 Procurement Purchase Requisitions workflow with header/line CSV persistence, approval threshold scaffold, modal preview, confirmed commit, audit append, and PO-conversion eligibility helper.
 - ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
 - ERP-04-04 Procurement Receiving workflow with receipt header/line CSV persistence, Issued/Partially Received PO eligibility, PO line received quantity updates, void reversal, receipt-backed matching helper, modal preview, confirmed commit, and audit append.
+- ERP-05-01 Accounts Payable AP Invoices workflow with Non-PO invoices, PO-backed receipt matching, match detail persistence, approval/post/void transitions, payment eligibility helper, modal preview, confirmed commit, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
-- AP invoice approval and payment run workflows.
-- AP invoice matching and payment runs.
+- Payment run and vendor payment workflows.
 - AR, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -221,7 +221,7 @@ Explicitly not implemented in ERP-03:
 
 ## Sprint ERP-04: Accounts Payable Foundations
 
-Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving implemented as ERP-04-04. AP invoice approval, invoice matching, and payment runs remain intentionally unimplemented.
+Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving implemented as ERP-04-04. AP Invoices are implemented in ERP-05-01. Payment runs remain intentionally unimplemented.
 
 ERP-04-01 implemented:
 
@@ -242,7 +242,7 @@ ERP-04-01 validation:
 - Default currency is normalized to uppercase and must be a three-letter code.
 - Contact email must be valid when supplied.
 - Supported statuses are Draft, Active, On Hold, Blocked, and Inactive.
-- Only Active vendors are eligible for future AP invoice and procurement transactions.
+- Only Active vendors are eligible for AP invoice and procurement transactions.
 - Invalid status transitions are rejected.
 - Inactive-to-Active reactivation is deferred to a future explicit workflow.
 - Banking reference changes are highlighted in audit request/result summaries.
@@ -250,7 +250,7 @@ ERP-04-01 validation:
 
 Explicitly not implemented in ERP-04-01:
 
-- AP invoices.
+- AP invoices, implemented later in ERP-05-01.
 - Payment runs.
 - Procurement workflows beyond requisitions and purchase orders.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
@@ -292,7 +292,7 @@ ERP-04-02 validation:
 Explicitly not implemented in ERP-04-02:
 
 - Receiving.
-- AP invoice matching.
+- AP invoice matching, implemented later in ERP-05-01.
 - Payment runs.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
@@ -308,7 +308,7 @@ ERP-04-03 implemented:
 - Procurement page with Purchase Orders table, direct create modal, create-from-requisition flow, edit/action modal, line-entry grid, live subtotal/tax/shipping/total, validation errors, preview state, and confirmed commit.
 - Conversion commit creates PO records and updates the source requisition to Converted to PO.
 - Receiving helper: `PurchaseOrdersService.is_purchase_order_receiving_eligible`.
-- Future AP Invoice Matching helper: `PurchaseOrdersService.is_purchase_order_invoice_matching_eligible`.
+- AP Invoice Matching helper: `PurchaseOrdersService.is_purchase_order_invoice_matching_eligible`.
 
 ERP-04-03 validation:
 
@@ -329,13 +329,13 @@ ERP-04-03 validation:
 - Only Draft POs may be edited.
 - Supported transitions are Draft to Pending Approval, Pending Approval to Approved or Rejected, Approved to Issued, Draft to Canceled, Rejected to Canceled, and Approved to Canceled.
 - Issued and Partially Received POs are eligible for Receiving. Receipt commits update PO line `quantity_received` and recalculate Partially Received or Received status.
-- Manual close, revisions, and AP invoice matching are reserved for future workflows.
+- Manual close and revisions are reserved for future workflows.
 - Partially Received, Received, Closed, and Canceled POs are immutable.
 - Preview paths do not mutate PO or requisition CSV data.
 
 Explicitly not implemented in ERP-04-03:
 
-- AP invoice matching and payment runs.
+- Payment runs and vendor payments.
 - PO revision and manual close workflows.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
@@ -345,7 +345,7 @@ ERP-04-04 implemented:
 - `data/erp/receipt_lines.csv`.
 - `app/backend/erp_receiving.py` service.
 - `GET /api/erp/procurement/receipts` and detail `GET /api/erp/procurement/receipts/{receipt_id}`.
-- `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` for future AP invoice matching.
+- `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` for AP invoice matching.
 - Preview and commit endpoints for create receipt and void receipt.
 - `X-Confirm-Generation: true` enforcement on all commit endpoints.
 - Audit events appended to `metadata/workflow_operations.json`.
@@ -371,23 +371,74 @@ ERP-04-04 validation:
 
 Explicitly not implemented in ERP-04-04:
 
-- AP invoice entry, invoice matching, and payment runs.
+- Payment runs and vendor payments.
 - Full Inventory item master or inventory transactions.
 - PO revision and manual close workflows.
 - AR, Fixed Assets, reporting package beyond Trial Balance, and close workflows.
 
+## Sprint ERP-05: Accounts Payable Invoices
+
+Status: AP Invoices and PO/Receipt Matching implemented as ERP-05-01. Payment Runs remain intentionally unimplemented.
+
+ERP-05-01 implemented:
+
+- `data/erp/ap_invoices.csv`.
+- `data/erp/ap_invoice_lines.csv`.
+- `data/erp/ap_invoice_matches.csv`.
+- `app/backend/erp_ap_invoices.py` service.
+- `GET /api/erp/ap/invoices` and detail `GET /api/erp/ap/invoices/{ap_invoice_id}`.
+- Preview and commit endpoints for create, Draft update, match, submit, approve, reject, post, and void.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Non-PO invoices with line-level GL distributions.
+- PO-backed invoices that validate against Active vendors, PO invoice-matching eligibility, receipt-backed quantities, and remaining uninvoiced received quantities.
+- Match detail persistence with quantity and price variance fields.
+- Accounting impact preview that summarizes AP liability credit and line/tax/shipping debit distributions; automated GL journal creation is deferred.
+- Payment eligibility helper: `APInvoicesService.is_invoice_payment_eligible`.
+- Accounts Payable page now includes Vendor Management and AP Invoices with invoice table, create/edit/action modal, matching preview, accounting impact preview, and status/match/payment visibility.
+
+ERP-05-01 validation:
+
+- Invoice number is required and unique.
+- Vendor is required and must be Active.
+- Vendor invoice number is required and unique per vendor.
+- Invoice type supports Non-PO and PO-Backed.
+- Invoice date and due date are required; due date cannot be before invoice date.
+- Currency is normalized to uppercase and must be a three-letter code.
+- At least one invoice line is required.
+- Quantity invoiced must be greater than zero.
+- Unit price, tax, and shipping must be greater than or equal to zero.
+- Line amount equals quantity invoiced multiplied by unit price.
+- Subtotal equals line totals; total equals subtotal plus tax and shipping.
+- Non-PO invoice lines require Active posting GL accounts.
+- Supplied GL account codes must reference Active posting accounts.
+- PO-backed invoices require an invoice-matching-eligible PO and matching vendor.
+- PO-backed invoice quantities cannot exceed received or remaining uninvoiced receipt quantities.
+- Matching preview shows quantity and price variance and does not mutate invoice, PO, receipt, or match CSV data.
+- Posting requires posting date and an Open fiscal period matching that date.
+- Posted, Voided, Payment Scheduled, and Paid invoices are immutable.
+
+Explicitly not implemented in ERP-05-01:
+
+- Payment runs and vendor payments.
+- Automated GL journal entry creation for AP invoice posting.
+- Posted invoice reversal or credit memo workflow.
+- AP aging report.
+- AR, Inventory item master/transactions, Fixed Assets, and financial close.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving are stable:
+After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, and AP Invoices are stable:
 
 1. GL detail reporting.
 2. Posted journal reversal workflow.
-3. AP invoice matching and payment run.
-4. Item master, warehouses, inventory transactions, cycle counts.
-5. Customer management, AR invoices, cash receipts, AR aging.
-6. Fixed assets, depreciation, transfers, disposals.
-7. Financial reporting package and close dashboard.
-8. ERP Administration, RBAC hardening, and analytics readiness.
+3. AP payment runs and vendor payments.
+4. AP aging report.
+5. Item master, warehouses, inventory transactions, cycle counts.
+6. Customer management, AR invoices, cash receipts, AR aging.
+7. Fixed assets, depreciation, transfers, disposals.
+8. Financial reporting package and close dashboard.
+9. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails
 

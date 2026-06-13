@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management file, and the ERP-04 Procurement Purchase Requisitions, Purchase Orders, and Receiving files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, and the ERP-05 AP Invoice operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -389,7 +389,7 @@ Blocked
 Inactive
 ```
 
-Only Active vendors are transaction eligible for future AP invoice, purchase order, and payment workflows. Draft, On Hold, Blocked, and Inactive vendors are not eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. `source_operation_id` links each committed vendor version to the corresponding event in `metadata/workflow_operations.json`.
+Only Active vendors are transaction eligible for AP invoice, purchase order, and future payment workflows. Draft, On Hold, Blocked, and Inactive vendors are not eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. `source_operation_id` links each committed vendor version to the corresponding event in `metadata/workflow_operations.json`.
 
 ## ERP-04-02 Purchase Requisitions Operational Files
 
@@ -555,7 +555,7 @@ Closed
 Canceled
 ```
 
-Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft and Rejected POs may be canceled. Issued and Partially Received POs are eligible for Receiving, and Issued, Partially Received, and Received POs are eligible for the future AP Invoice Matching helper. Partially Received, Received, Closed, and Canceled POs are immutable through the PO edit workflow. Conversion from an Approved requisition creates a Draft PO and stores source requisition/line IDs where available. PO vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. `quantity_received` initializes to zero and is updated by the Receiving workflow.
+Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft and Rejected POs may be canceled. Issued and Partially Received POs are eligible for Receiving, and Issued, Partially Received, and Received POs are eligible for AP Invoice Matching. Partially Received, Received, Closed, and Canceled POs are immutable through the PO edit workflow. Conversion from an Approved requisition creates a Draft PO and stores source requisition/line IDs where available. PO vendors validate against `data/erp/vendors.csv` through the Active-only vendor eligibility helper. Optional GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. `quantity_received` initializes to zero and is updated by the Receiving workflow.
 
 ## ERP-04-04 Receiving Operational Files
 
@@ -623,7 +623,146 @@ Posted
 Voided
 ```
 
-Receipt creation is allowed only for Issued or Partially Received purchase orders. Create commits append header/line records, update `data/erp/purchase_order_lines.csv` received quantities, and recalculate PO status to Issued, Partially Received, or Received. Void commits mark the receipt Voided, require a void reason, reverse the receipt-backed PO received quantities, and recalculate PO status. Receipt-backed quantities are exposed by `ReceivingService.get_receipt_backed_po_quantities` for future AP invoice matching.
+Receipt creation is allowed only for Issued or Partially Received purchase orders. Create commits append header/line records, update `data/erp/purchase_order_lines.csv` received quantities, and recalculate PO status to Issued, Partially Received, or Received. Void commits mark the receipt Voided, require a void reason, reverse the receipt-backed PO received quantities, and recalculate PO status. Receipt-backed quantities are exposed by `ReceivingService.get_receipt_backed_po_quantities` for AP invoice matching.
+
+## ERP-05-01 AP Invoices Operational Files
+
+`data/erp/ap_invoices.csv` is the operational Accounts Payable invoice header file. It is maintained by `app/backend/erp_ap_invoices.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+ap_invoice_id
+invoice_number
+vendor_id
+vendor_invoice_number
+invoice_type
+po_id
+receipt_id
+invoice_date
+due_date
+posting_date
+period_id
+payment_terms
+currency
+subtotal_amount
+tax_amount
+shipping_amount
+total_amount
+status
+match_status
+approval_status
+payment_status
+hold_reason
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/ap_invoice_lines.csv` is the operational AP invoice distribution and PO-matching line file.
+
+Line fields:
+
+```text
+ap_invoice_line_id
+ap_invoice_id
+po_line_id
+receipt_line_id
+line_number
+item_description
+category
+quantity_invoiced
+unit_price
+line_amount
+gl_account_code
+department
+project
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/ap_invoice_matches.csv` stores PO/receipt match snapshots generated by PO-backed invoice creation/update and finalized by the match action.
+
+Match fields:
+
+```text
+match_id
+ap_invoice_id
+po_id
+receipt_id
+po_line_id
+receipt_line_id
+quantity_ordered
+quantity_received
+quantity_previously_invoiced
+quantity_invoiced
+unit_price_po
+unit_price_invoice
+amount_matched
+quantity_variance
+price_variance
+match_status
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported invoice statuses:
+
+```text
+Draft
+Pending Match
+Match Exception
+Pending Approval
+Approved
+Posted
+Rejected
+Voided
+Payment Scheduled
+Paid
+```
+
+Supported match statuses:
+
+```text
+Not Required
+Pending Match
+Matched
+Match Exception
+```
+
+Supported payment statuses:
+
+```text
+Not Scheduled
+Payment Scheduled
+Paid
+```
+
+Payment Scheduled and Paid are reserved for future Payment Runs and are not exposed as user actions in ERP-05-01.
+
+Non-PO invoice lines require an Active posting GL account from `data/erp/chart_of_accounts.csv`. PO-backed invoice lines validate against invoice-matching eligible purchase orders, PO vendor, PO lines, and receipt-backed quantities from the Receiving workflow. Posting records status, posting date, period, and audit metadata, but does not create automated General Ledger journal entries yet. `source_operation_id` links each committed invoice, line, and match snapshot to the corresponding event in `metadata/workflow_operations.json`.
 
 ## Target Operational ERP Files
 
@@ -636,8 +775,9 @@ Most roadmap domain files are not present yet.
 | `data/erp/journal_entry_lines.csv` | Present | `data/synthetic/netsuite/journal_entry_lines.csv` |
 | `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
 | `data/erp/vendors.csv` | Present | `data/synthetic/netsuite/vendors.csv` |
-| `data/erp/ap_invoices.csv` | Missing | `data/synthetic/netsuite/vendor_bills.csv` |
-| `data/erp/ap_invoice_lines.csv` | Missing | `data/synthetic/netsuite/vendor_bill_lines.csv` |
+| `data/erp/ap_invoices.csv` | Present | `data/synthetic/netsuite/vendor_bills.csv` |
+| `data/erp/ap_invoice_lines.csv` | Present | `data/synthetic/netsuite/vendor_bill_lines.csv` |
+| `data/erp/ap_invoice_matches.csv` | Present | None found |
 | `data/erp/payment_runs.csv` | Missing | None found |
 | `data/erp/customers.csv` | Missing | `data/synthetic/netsuite/customers.csv` |
 | `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |

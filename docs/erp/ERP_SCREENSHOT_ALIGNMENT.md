@@ -16,14 +16,14 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-04-04:
+Current UI after ERP-05-01:
 
 - Single-page React admin console.
 - Dark left sidebar.
 - Light workspace.
 - ERP Dashboard and transactional placeholder pages.
 - General Ledger page with active Chart of Accounts, Fiscal Periods, and Journal Entries tables, create/edit/status modals, validation display, preview summary, and confirmed commit controls.
-- Accounts Payable page with active Vendor Management table, create/edit/status modal, validation display, preview summary, and confirmed commit controls.
+- Accounts Payable page with active Vendor Management and AP Invoices tables; vendor create/edit/status modal; AP invoice create/edit/action modal; line-entry grid; live invoice totals; PO-backed matching preview; accounting impact preview; validation display; and confirmed commit controls.
 - Procurement page with active Purchase Requisitions, Purchase Orders, and Receiving tables; create/edit/action/void modals; line-entry grids; receipt remaining quantity display; live totals; validation display; preview summary; confirmed commit controls; approved requisition to PO conversion; and PO received quantity visibility.
 - Financial Reporting page with active Trial Balance filters, report totals, balanced/out-of-balance indicator, and report table.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
@@ -119,10 +119,10 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, Receiving, and Trial Balance tables exist | Domain records and reports | Partial |
-| Actions | GL, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
-| Forms | GL, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving create/edit/status/void modals exist | Modal forms per workflow | Partial |
-| Preview | GL, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving preview summaries exist | Preview before commit | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Procurement Purchase Requisitions, Purchase Orders, Receiving, and Trial Balance tables exist | Domain records and reports | Partial |
+| Actions | GL, AP Vendor Management, AP Invoices, Purchase Requisitions, Purchase Orders, and Receiving use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
+| Forms | GL, AP Vendor Management, AP Invoices, Purchase Requisitions, Purchase Orders, and Receiving create/edit/status/action/void modals exist | Modal forms per workflow | Partial |
+| Preview | GL, AP Vendor Management, AP Invoices, Purchase Requisitions, Purchase Orders, and Receiving preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
 | Reporting | Trial Balance reads posted journals only and shows report-level balance state | Financial reporting package | Partial |
@@ -146,7 +146,7 @@ The current UI is clean and enterprise-appropriate, but it reads more teal/charc
 
 ## Modal Workflow Requirements
 
-For each future workflow page, align the UI to the pattern now used by General Ledger, AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving:
+For each future workflow page, align the UI to the pattern now used by General Ledger, AP Vendor Management, AP Invoices, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving:
 
 ```text
 List/table view
@@ -160,7 +160,7 @@ List/table view
 -> Audit event visible in Audit Log
 ```
 
-Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
+Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Purchase Requisitions, Purchase Orders, and Receiving already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
 
 ## Screenshot Needs
 
@@ -173,6 +173,7 @@ Before pixel-level alignment, obtain or create approved references for:
 - Journal Entry modal and balanced/unbalanced validation states.
 - Journal approval and posting action preview states.
 - AP Vendor Management table, create/edit modal, banking-reference change preview, and status-action preview states.
+- AP Invoices table, Non-PO create/edit modal, PO-backed create/edit modal, matching preview, Match Exception state, accounting impact preview, submit/approve/reject/post/void action preview states, and mobile line grid.
 - Purchase Requisition table, create/edit modal, line validation, approval threshold display, submit/approve/reject/cancel action preview states, and mobile line grid.
 - Purchase Order table, direct create modal, approved requisition conversion modal, line validation, subtotal/tax/shipping/total display, submit/approve/reject/issue/cancel action preview states, and mobile line grid.
 - Receiving table, create receipt modal, PO selector limited to receiving-eligible POs, receipt line grid, remaining quantity display, void receipt modal, validation states, and mobile line grid.
@@ -183,7 +184,7 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 added AP Invoices and PO/receipt matching on the Accounts Payable page. Future UI work should add:
 
 - Shared modal, form field, and preview summary components if another workflow repeats the General Ledger patterns.
 - Audit log table component.

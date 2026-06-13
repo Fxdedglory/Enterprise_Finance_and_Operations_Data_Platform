@@ -264,10 +264,10 @@ const erpPageConfig = {
     ],
   },
   "Accounts Payable": {
-    description: "Manage vendors through modal preview, confirmed commit, eligibility controls, and workflow audit events.",
+    description: "Manage vendors and supplier invoices through modal preview, confirmed commit, eligibility controls, PO/receipt matching, and workflow audit events.",
     statusCards: [
       ["Vendor Management", "Active", "Create, edit, hold, block, and inactive controls use ERP preview and audit controls."],
-      ["Invoice Approval", "Pending", "Duplicate checks, match status, and posting await the AP invoice workflow."],
+      ["AP Invoices", "Active", "Non-PO and PO-backed invoices support matching, approval, posting, and void controls."],
       ["Payment Runs", "Pending", "Batch preview, approval, and cash-impact commit controls remain future scope."],
     ],
   },
@@ -330,6 +330,7 @@ const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
 const vendorTypes = ["Supplier", "Service Provider", "Contractor", "Tax Authority", "Other"];
 const vendorPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -428,6 +429,53 @@ function defaultVendorForm(vendor = {}) {
     contact_phone: vendor.contact_phone ?? "",
     banking_reference: vendor.banking_reference ?? "",
     actor: vendor.updated_by || vendor.created_by || "erp.user@example.com",
+  };
+}
+
+function defaultApInvoiceLine(line = {}) {
+  const quantity = line.quantity_invoiced ?? line.quantity_received ?? "1";
+  const unitPrice = line.unit_price ?? "0.00";
+  return {
+    po_line_id: line.po_line_id ?? "",
+    receipt_line_id: line.receipt_line_id ?? "",
+    item_description: line.item_description ?? "",
+    category: line.category ?? "Services",
+    quantity_invoiced: quantity,
+    quantity_received: line.quantity_received ?? "0",
+    unit_price: unitPrice,
+    line_amount: line.line_amount ?? "",
+    gl_account_code: line.gl_account_code ?? "",
+    department: line.department ?? "",
+    project: line.project ?? "",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultApInvoiceForm(invoice = {}, sourceOrder = null) {
+  const sourceLines = Array.isArray(invoice.lines) && invoice.lines.length
+    ? invoice.lines
+    : Array.isArray(sourceOrder?.lines) && sourceOrder.lines.length
+    ? sourceOrder.lines.filter((line) => Number(line.quantity_received || 0) > 0)
+    : [{}];
+  return {
+    invoice_number: invoice.invoice_number ?? "",
+    vendor_id: invoice.vendor_id ?? sourceOrder?.vendor_id ?? "",
+    vendor_invoice_number: invoice.vendor_invoice_number ?? "",
+    invoice_type: invoice.invoice_type ?? (sourceOrder ? "PO-Backed" : "Non-PO"),
+    po_id: invoice.po_id ?? sourceOrder?.po_id ?? "",
+    receipt_id: invoice.receipt_id ?? "",
+    invoice_date: invoice.invoice_date || todayIso(),
+    due_date: invoice.due_date || todayIso(),
+    posting_date: invoice.posting_date || todayIso(),
+    period_id: invoice.period_id ?? "",
+    payment_terms: invoice.payment_terms ?? "Net 30",
+    currency: invoice.currency ?? "USD",
+    tax_amount: invoice.tax_amount ?? "0.00",
+    shipping_amount: invoice.shipping_amount ?? "0.00",
+    hold_reason: invoice.hold_reason ?? "",
+    actor: invoice.updated_by || invoice.created_by || "erp.user@example.com",
+    reason: "",
+    lines: sourceLines.map((line) => defaultApInvoiceLine(line)),
   };
 }
 
@@ -697,6 +745,82 @@ function vendorWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "status") {
     return `${basePath}/${modal.vendor.vendor_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function apInvoiceLineAmount(line) {
+  const quantity = Number(line.quantity_invoiced || 0);
+  const unitPrice = Number(line.unit_price || 0);
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitPrice)) return "0.00";
+  return (quantity * unitPrice).toFixed(2);
+}
+
+function apInvoiceTotals(form) {
+  const subtotal = form.lines.reduce((total, line) => total + Number(apInvoiceLineAmount(line)), 0);
+  const tax = Number(form.tax_amount || 0);
+  const shipping = Number(form.shipping_amount || 0);
+  return {
+    subtotal,
+    tax: Number.isFinite(tax) ? tax : 0,
+    shipping: Number.isFinite(shipping) ? shipping : 0,
+    total: subtotal + (Number.isFinite(tax) ? tax : 0) + (Number.isFinite(shipping) ? shipping : 0),
+  };
+}
+
+function apInvoiceRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+    };
+  }
+  const common = {
+    vendor_id: form.vendor_id,
+    vendor_invoice_number: form.vendor_invoice_number,
+    invoice_type: form.invoice_type,
+    po_id: form.invoice_type === "PO-Backed" ? form.po_id : "",
+    receipt_id: form.invoice_type === "PO-Backed" ? form.receipt_id : "",
+    invoice_date: form.invoice_date,
+    due_date: form.due_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    payment_terms: form.payment_terms,
+    currency: form.currency,
+    tax_amount: form.tax_amount,
+    shipping_amount: form.shipping_amount,
+    hold_reason: form.hold_reason,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      po_line_id: form.invoice_type === "PO-Backed" ? line.po_line_id : "",
+      receipt_line_id: form.invoice_type === "PO-Backed" ? line.receipt_line_id : "",
+      item_description: line.item_description,
+      category: line.category,
+      quantity_invoiced: line.quantity_invoiced,
+      unit_price: line.unit_price,
+      line_amount: apInvoiceLineAmount(line),
+      gl_account_code: line.gl_account_code,
+      department: line.department,
+      project: line.project,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    invoice_number: form.invoice_number,
+    ...common,
+  };
+}
+
+function apInvoiceWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ap/invoices";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.invoice.ap_invoice_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.invoice.ap_invoice_id}/${modal.action}/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -1112,6 +1236,13 @@ function App() {
   const [vendorForm, setVendorForm] = useState(() => defaultVendorForm());
   const [vendorPreview, setVendorPreview] = useState(null);
   const [vendorErrors, setVendorErrors] = useState([]);
+  const [apInvoices, setApInvoices] = useState([]);
+  const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
+  const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
+  const [apInvoiceModal, setApInvoiceModal] = useState(null);
+  const [apInvoiceForm, setApInvoiceForm] = useState(() => defaultApInvoiceForm());
+  const [apInvoicePreview, setApInvoicePreview] = useState(null);
+  const [apInvoiceErrors, setApInvoiceErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -1237,6 +1368,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setVendorsLoading(false);
+    }
+  }, []);
+
+  const loadApInvoices = useCallback(async () => {
+    setApInvoicesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ap/invoices");
+      setApInvoices(payload.ap_invoices ?? []);
+      setApInvoiceErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "AP Invoices unavailable";
+      setApInvoiceErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setApInvoicesLoading(false);
     }
   }, []);
 
@@ -1594,6 +1740,70 @@ function App() {
     }
   }
 
+  async function postApInvoiceWorkflow(phase, { confirm = false } = {}) {
+    if (!apInvoiceModal) return null;
+    const response = await fetch(apiUrl(apInvoiceWorkflowPath(apInvoiceModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(apInvoiceRequestBody(apInvoiceForm, apInvoiceModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewApInvoiceWorkflow() {
+    if (!apInvoiceModal) return;
+    setApInvoiceBusy(true);
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+    try {
+      const payload = await postApInvoiceWorkflow("preview");
+      setApInvoicePreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setApInvoiceErrors(errors);
+      setMessage(errors.length ? "AP Invoice validation needs attention" : "AP Invoice preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setApInvoiceErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setApInvoiceBusy(false);
+    }
+  }
+
+  async function commitApInvoiceWorkflow() {
+    if (!apInvoiceModal || !apInvoicePreview?.validation?.valid) return;
+    setApInvoiceBusy(true);
+    setApInvoiceErrors([]);
+    try {
+      await postApInvoiceWorkflow("commit", { confirm: true });
+      setMessage("AP Invoice workflow committed");
+      setApInvoiceModal(null);
+      setApInvoicePreview(null);
+      setApInvoiceForm(defaultApInvoiceForm());
+      await loadApInvoices();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setApInvoiceErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setApInvoiceBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -1842,11 +2052,11 @@ function App() {
 
   useEffect(() => {
     if (active === "Accounts Payable") {
-      loadVendors().catch((loadError) => {
-        setMessage(loadError instanceof Error ? loadError.message : "Vendor Management data unavailable");
+      Promise.all([loadVendors(), loadApInvoices(), loadPurchaseOrders(), loadReceipts(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Accounts Payable data unavailable");
       });
     }
-  }, [active, loadVendors]);
+  }, [active, loadApInvoices, loadChartAccounts, loadFiscalPeriods, loadPurchaseOrders, loadReceipts, loadVendors]);
 
   useEffect(() => {
     if (active === "Procurement") {
@@ -2093,6 +2303,140 @@ function App() {
     setVendorForm((current) => ({ ...current, [field]: value }));
     setVendorPreview(null);
     setVendorErrors([]);
+  }
+
+  function resetApInvoiceModal() {
+    setApInvoiceModal(null);
+    setApInvoiceForm(defaultApInvoiceForm());
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  function openApInvoiceCreate() {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setApInvoiceModal({ mode: "create", title: "Create AP Invoice" });
+    setApInvoiceForm(defaultApInvoiceForm({ period_id: openPeriod?.period_id ?? "" }));
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  async function openApInvoiceEdit(invoice) {
+    setApInvoiceBusy(true);
+    setApInvoiceErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/ap/invoices/${invoice.ap_invoice_id}`);
+      setApInvoiceModal({ mode: "edit", title: "Edit Draft AP Invoice", invoice: detail });
+      setApInvoiceForm(defaultApInvoiceForm(detail));
+      setApInvoicePreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "AP invoice detail unavailable";
+      setApInvoiceErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setApInvoiceBusy(false);
+    }
+  }
+
+  function openApInvoiceAction(invoice, action, targetStatus) {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setApInvoiceModal({
+      mode: "action",
+      title: apInvoiceActionTitle(action),
+      invoice,
+      action,
+      targetStatus,
+    });
+    setApInvoiceForm(
+      defaultApInvoiceForm({
+        ...invoice,
+        posting_date: invoice.posting_date || openPeriod?.start_date || todayIso(),
+        period_id: invoice.period_id || openPeriod?.period_id || "",
+      }),
+    );
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  async function selectApInvoicePurchaseOrder(poId) {
+    if (!poId) {
+      setApInvoiceForm((current) => ({ ...current, po_id: "", lines: [defaultApInvoiceLine()] }));
+      setApInvoicePreview(null);
+      setApInvoiceErrors([]);
+      return;
+    }
+    setApInvoiceBusy(true);
+    setApInvoiceErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/procurement/purchase-orders/${poId}`);
+      setApInvoiceModal((current) => (current ? { ...current, order: detail } : current));
+      setApInvoiceForm((current) => ({
+        ...defaultApInvoiceForm({ ...current, lines: [] }, detail),
+        invoice_number: current.invoice_number,
+        vendor_invoice_number: current.vendor_invoice_number,
+        invoice_date: current.invoice_date,
+        due_date: current.due_date,
+        posting_date: current.posting_date,
+        period_id: current.period_id,
+        tax_amount: current.tax_amount,
+        shipping_amount: current.shipping_amount,
+        hold_reason: current.hold_reason,
+        actor: current.actor,
+      }));
+      setApInvoicePreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Purchase order detail unavailable";
+      setApInvoiceErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setApInvoiceBusy(false);
+    }
+  }
+
+  function updateApInvoiceForm(field, value) {
+    if (field === "po_id") {
+      selectApInvoicePurchaseOrder(value);
+      return;
+    }
+    if (field === "invoice_type" && value === "Non-PO") {
+      setApInvoiceForm((current) => ({
+        ...current,
+        invoice_type: value,
+        po_id: "",
+        receipt_id: "",
+        lines: [defaultApInvoiceLine()],
+      }));
+    } else {
+      setApInvoiceForm((current) => ({ ...current, [field]: value }));
+    }
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  function updateApInvoiceLine(index, field, value) {
+    setApInvoiceForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  function addApInvoiceLine() {
+    setApInvoiceForm((current) => ({
+      ...current,
+      lines: [...current.lines, defaultApInvoiceLine()],
+    }));
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
+  }
+
+  function removeApInvoiceLine(index) {
+    setApInvoiceForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setApInvoicePreview(null);
+    setApInvoiceErrors([]);
   }
 
   function resetPurchaseRequisitionModal() {
@@ -2461,7 +2805,7 @@ function App() {
               {active === "General Ledger"
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Accounts Payable"
-                ? "Accounts Payable: vendors use modal preview, confirmed commit, CSV persistence, Active-only eligibility, and workflow audit append."
+                ? "Accounts Payable: vendors and AP invoices use modal preview, confirmed commit, CSV persistence, matching controls, and workflow audit append."
                 : active === "Procurement"
                 ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : isErpSection(active)
@@ -2564,6 +2908,28 @@ function App() {
             onStatusChange={openVendorStatus}
             preview={vendorPreview}
             vendors={vendors}
+            accounts={chartAccounts}
+            apInvoiceBusy={apInvoiceBusy}
+            apInvoiceErrors={apInvoiceErrors}
+            apInvoiceForm={apInvoiceForm}
+            apInvoiceLoading={apInvoicesLoading}
+            apInvoiceModal={apInvoiceModal}
+            apInvoicePreview={apInvoicePreview}
+            apInvoices={apInvoices}
+            fiscalPeriods={fiscalPeriods}
+            onAddApInvoiceLine={addApInvoiceLine}
+            onApInvoiceAction={openApInvoiceAction}
+            onApInvoiceFormChange={updateApInvoiceForm}
+            onApInvoiceLineChange={updateApInvoiceLine}
+            onCloseApInvoiceModal={resetApInvoiceModal}
+            onCommitApInvoice={commitApInvoiceWorkflow}
+            onCreateApInvoice={openApInvoiceCreate}
+            onEditApInvoice={openApInvoiceEdit}
+            onPreviewApInvoice={previewApInvoiceWorkflow}
+            onRefreshApInvoices={loadApInvoices}
+            onRemoveApInvoiceLine={removeApInvoiceLine}
+            orders={purchaseOrders}
+            receipts={receipts}
           />
         )}
 
@@ -2993,29 +3359,60 @@ function GeneralLedgerPage({
 }
 
 function AccountsPayablePage({
+  accounts,
+  apInvoiceBusy,
+  apInvoiceErrors,
+  apInvoiceForm,
+  apInvoiceLoading,
+  apInvoiceModal,
+  apInvoicePreview,
+  apInvoices,
   busy,
   errors,
+  fiscalPeriods,
   form,
   loading,
   modal,
+  onAddApInvoiceLine,
+  onApInvoiceAction,
+  onApInvoiceFormChange,
+  onApInvoiceLineChange,
   onCloseModal,
+  onCloseApInvoiceModal,
   onCommit,
+  onCommitApInvoice,
   onCreate,
+  onCreateApInvoice,
   onEdit,
+  onEditApInvoice,
   onFormChange,
   onPreview,
+  onPreviewApInvoice,
   onRefresh,
+  onRefreshApInvoices,
+  onRemoveApInvoiceLine,
   onStatusChange,
+  orders,
   preview,
+  receipts,
   vendors,
 }) {
   const sortedVendors = [...vendors].sort((left, right) =>
     String(left.vendor_number).localeCompare(String(right.vendor_number)),
   );
+  const sortedInvoices = [...apInvoices].sort((left, right) =>
+    String(right.invoice_date).localeCompare(String(left.invoice_date)) ||
+    String(right.invoice_number).localeCompare(String(left.invoice_number)),
+  );
   const activeCount = vendors.filter((vendor) => vendor.status === "Active").length;
   const onHoldCount = vendors.filter((vendor) => vendor.status === "On Hold").length;
   const blockedCount = vendors.filter((vendor) => vendor.status === "Blocked").length;
-  const inactiveCount = vendors.filter((vendor) => vendor.status === "Inactive").length;
+  const pendingApprovalCount = apInvoices.filter((invoice) => invoice.status === "Pending Approval").length;
+  const matchExceptionCount = apInvoices.filter((invoice) => invoice.match_status === "Match Exception").length;
+  const postedOpenAmount = apInvoices
+    .filter((invoice) => invoice.status === "Posted" && invoice.payment_status !== "Paid")
+    .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
+  const matchingEligibleOrders = orders.filter((order) => order.invoice_matching_eligible);
 
   return (
     <>
@@ -3024,7 +3421,10 @@ function AccountsPayablePage({
         <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
         <Metric label="On hold" value={formatNumber(onHoldCount)} tone="amber" />
         <Metric label="Blocked" value={formatNumber(blockedCount)} tone="red" />
-        <Metric label="Inactive" value={formatNumber(inactiveCount)} tone="violet" />
+        <Metric label="AP invoices" value={formatNumber(apInvoices.length)} tone="teal" />
+        <Metric label="Pending approval" value={formatNumber(pendingApprovalCount)} tone="amber" />
+        <Metric label="Match exceptions" value={formatNumber(matchExceptionCount)} tone="red" />
+        <Metric label="Open liability" value={formatMoney(postedOpenAmount)} tone="violet" />
       </section>
 
       <section className="content-grid">
@@ -3066,12 +3466,66 @@ function AccountsPayablePage({
             cards={[
               ["Preview", "Active", "Vendor create, edit, and status changes validate before writing CSV data."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before persistence."],
-              ["Eligibility", "Active only", "Future AP invoice and PO workflows can transact only with Active vendors."],
+              ["Eligibility", "Active only", "AP invoice and PO workflows can transact only with Active vendors."],
               ["Audit", "Appending", "Each vendor commit appends an Accounts Payable workflow operation event."],
             ]}
           />
           <div className="status-detail">
             <strong>Inactive vendor reactivation remains a future explicit workflow.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="AP Invoices" meta={apInvoiceLoading ? "loading" : `${apInvoices.length} invoices`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Enter Non-PO and PO-backed supplier invoices, preview matching against receipt-backed quantities, route approvals, post liabilities, and preserve payment-run eligibility for a later sprint.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={apInvoiceBusy} onClick={onRefreshApInvoices} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={apInvoiceBusy || activeCount === 0}
+                onClick={onCreateApInvoice}
+                type="button"
+              >
+                <CircleDollarSign size={16} />
+                <span>Create AP Invoice</span>
+              </button>
+            </div>
+          </div>
+
+          {apInvoiceErrors.length > 0 && !apInvoiceModal && <ValidationErrors errors={apInvoiceErrors} />}
+
+          {sortedInvoices.length ? (
+            <ApInvoicesTable
+              busy={apInvoiceBusy}
+              invoices={sortedInvoices}
+              onAction={onApInvoiceAction}
+              onEdit={onEditApInvoice}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No AP invoices exist yet. Create a Non-PO invoice or match a supplier invoice to a received purchase order.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Invoice Controls" meta="ERP-05 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, match, submit, approve, reject, post, and void actions validate before writing."],
+              ["Matching", "Receipt backed", "PO-backed invoices compare vendor, PO line, received quantity, uninvoiced quantity, and price."],
+              ["Posting", "Controlled", "Posting requires an open fiscal period and keeps GL journal automation as a near-term follow-up."],
+              ["Payment", "Prepared", "Posted, unheld, unpaid invoices expose eligibility for future Payment Runs."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Payment runs, vendor payments, and AP aging remain future workflows.</strong>
           </div>
         </Panel>
       </section>
@@ -3089,8 +3543,146 @@ function AccountsPayablePage({
           preview={preview}
         />
       )}
+      {apInvoiceModal && (
+        <ApInvoiceModal
+          accounts={accounts}
+          busy={apInvoiceBusy}
+          errors={apInvoiceErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={apInvoiceForm}
+          matchingEligibleOrders={matchingEligibleOrders}
+          modal={apInvoiceModal}
+          onAddLine={onAddApInvoiceLine}
+          onClose={onCloseApInvoiceModal}
+          onCommit={onCommitApInvoice}
+          onFormChange={onApInvoiceFormChange}
+          onLineChange={onApInvoiceLineChange}
+          onPreview={onPreviewApInvoice}
+          onRemoveLine={onRemoveApInvoiceLine}
+          preview={apInvoicePreview}
+          receipts={receipts}
+          vendors={vendors}
+        />
+      )}
     </>
   );
+}
+
+function ApInvoicesTable({ busy, invoices, onAction, onEdit }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Vendor</th>
+            <th>Type</th>
+            <th>Dates</th>
+            <th>Total</th>
+            <th>Match</th>
+            <th>Approval</th>
+            <th>Payment</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoices.map((invoice) => (
+            <tr key={invoice.ap_invoice_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{invoice.invoice_number}</span>
+                  <small>{invoice.vendor_invoice_number}</small>
+                </div>
+              </td>
+              <td>{invoice.vendor_id}</td>
+              <td>{invoice.invoice_type}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{invoice.invoice_date}</span>
+                  <small>Due {invoice.due_date}</small>
+                </div>
+              </td>
+              <td>{formatMoney(invoice.total_amount)}</td>
+              <td>
+                <StatusBadge status={invoice.match_status} />
+              </td>
+              <td>{invoice.approval_status}</td>
+              <td>{invoice.payment_status}</td>
+              <td>
+                <StatusBadge status={invoice.status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || invoice.status !== "Draft"}
+                    onClick={() => onEdit(invoice)}
+                    title="Edit draft AP invoice"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {apInvoiceActionsFor(invoice).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(invoice, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function apInvoiceActionsFor(invoice) {
+  if (invoice.status === "Draft") {
+    return [
+      { action: "submit", status: invoice.invoice_type === "PO-Backed" ? "Pending Match" : "Pending Approval", label: "Submit AP invoice", icon: Play },
+      { action: "void", status: "Voided", label: "Void draft AP invoice", icon: Archive },
+    ];
+  }
+  if (invoice.status === "Pending Match" || invoice.status === "Match Exception") {
+    return [
+      { action: "match", status: "Pending Approval", label: "Match AP invoice", icon: ClipboardCheck },
+      { action: "reject", status: "Rejected", label: "Reject AP invoice", icon: Ban },
+    ];
+  }
+  if (invoice.status === "Pending Approval") {
+    return [
+      { action: "approve", status: "Approved", label: "Approve AP invoice", icon: CheckCircle2 },
+      { action: "reject", status: "Rejected", label: "Reject AP invoice", icon: Ban },
+    ];
+  }
+  if (invoice.status === "Approved") {
+    return [{ action: "post", status: "Posted", label: "Post AP invoice", icon: FileOutput }];
+  }
+  if (invoice.status === "Rejected") {
+    return [{ action: "void", status: "Voided", label: "Void rejected AP invoice", icon: Archive }];
+  }
+  return [];
+}
+
+function apInvoiceActionTitle(action) {
+  const titles = {
+    submit: "Submit AP Invoice",
+    match: "Match AP Invoice",
+    approve: "Approve AP Invoice",
+    reject: "Reject AP Invoice",
+    post: "Post AP Invoice",
+    void: "Void AP Invoice",
+  };
+  return titles[action] ?? "AP Invoice Action";
 }
 
 function VendorsTable({ busy, onEdit, onStatusChange, vendors }) {
@@ -4973,6 +5565,500 @@ function JournalEntryModal({
             <div>
               <span>Lines</span>
               <strong>{formatNumber(previewLines.length)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ApInvoiceModal({
+  accounts,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  matchingEligibleOrders,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+  receipts,
+  vendors,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewInvoice = preview?.preview?.invoice;
+  const previewLines = preview?.preview?.lines ?? [];
+  const previewMatches = preview?.preview?.matches ?? [];
+  const accountingImpact = preview?.preview?.accounting_impact;
+  const totals = apInvoiceTotals(form);
+  const activeVendors = vendors.filter((vendor) => vendor.status === "Active");
+  const activeVendorIds = new Set(activeVendors.map((vendor) => vendor.vendor_id));
+  const accountOptions = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+  const accountCodes = new Set(accountOptions.map((account) => account.account_code));
+  const selectedOrder = modal.order ?? matchingEligibleOrders.find((order) => order.po_id === form.po_id);
+  const selectorOrders = selectedOrder && !matchingEligibleOrders.some((order) => order.po_id === selectedOrder.po_id)
+    ? [selectedOrder, ...matchingEligibleOrders]
+    : matchingEligibleOrders;
+  const receiptOptions = receipts.filter((receipt) => receipt.po_id === form.po_id && receipt.status === "Posted");
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+  const isAction = modal.mode === "action";
+  const isPoBacked = form.invoice_type === "PO-Backed";
+  const needsReason = isAction && ["reject", "void"].includes(modal.action);
+  const needsPosting = isAction && modal.action === "post";
+  const showMatchSummary = isAction && modal.action === "match";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>AP Invoices</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.invoice.invoice_number} from {modal.invoice.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              AP invoice actions are previewed before commit. Matching exceptions block approval and payment runs remain a future workflow.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {needsPosting && (
+              <div className="form-grid">
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input
+                    onChange={(event) => onFormChange("posting_date", event.target.value)}
+                    type="date"
+                    value={form.posting_date}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select
+                    onChange={(event) => onFormChange("period_id", event.target.value)}
+                    value={form.period_id}
+                  >
+                    <option value="">Select open period</option>
+                    {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
+                      <option value={form.period_id}>{form.period_id}</option>
+                    )}
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.fiscal_year} P{period.period_number} - {period.period_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {needsReason && (
+              <label className="form-field">
+                <span>Reason</span>
+                <input
+                  onChange={(event) => onFormChange("reason", event.target.value)}
+                  value={form.reason}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Invoice number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("invoice_number", event.target.value)}
+                  value={form.invoice_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Vendor invoice</span>
+                <input
+                  onChange={(event) => onFormChange("vendor_invoice_number", event.target.value)}
+                  value={form.vendor_invoice_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Vendor</span>
+                <select
+                  onChange={(event) => onFormChange("vendor_id", event.target.value)}
+                  value={form.vendor_id}
+                >
+                  <option value="">Select vendor</option>
+                  {form.vendor_id && !activeVendorIds.has(form.vendor_id) && (
+                    <option value={form.vendor_id}>{form.vendor_id}</option>
+                  )}
+                  {activeVendors.map((vendor) => (
+                    <option key={vendor.vendor_id} value={vendor.vendor_id}>
+                      {vendor.vendor_number} - {vendor.vendor_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Invoice type</span>
+                <select
+                  onChange={(event) => onFormChange("invoice_type", event.target.value)}
+                  value={form.invoice_type}
+                >
+                  {apInvoiceTypes.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {isPoBacked && (
+                <>
+                  <label className="form-field">
+                    <span>Purchase order</span>
+                    <select
+                      disabled={busy}
+                      onChange={(event) => onFormChange("po_id", event.target.value)}
+                      value={form.po_id}
+                    >
+                      <option value="">Select PO</option>
+                      {selectorOrders.map((order) => (
+                        <option key={order.po_id} value={order.po_id}>
+                          {order.po_number} - {order.vendor_id} - received {formatNumber(order.quantity_received_total ?? 0)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="form-field">
+                    <span>Receipt</span>
+                    <select
+                      onChange={(event) => onFormChange("receipt_id", event.target.value)}
+                      value={form.receipt_id}
+                    >
+                      <option value="">Any posted receipt</option>
+                      {receiptOptions.map((receipt) => (
+                        <option key={receipt.receipt_id} value={receipt.receipt_id}>
+                          {receipt.receipt_number} - qty {formatNumber(receipt.total_quantity_received ?? 0)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              <label className="form-field">
+                <span>Invoice date</span>
+                <input
+                  onChange={(event) => onFormChange("invoice_date", event.target.value)}
+                  type="date"
+                  value={form.invoice_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Due date</span>
+                <input
+                  onChange={(event) => onFormChange("due_date", event.target.value)}
+                  type="date"
+                  value={form.due_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Payment terms</span>
+                <select
+                  onChange={(event) => onFormChange("payment_terms", event.target.value)}
+                  value={form.payment_terms}
+                >
+                  {!vendorPaymentTerms.includes(form.payment_terms) && <option value={form.payment_terms}>{form.payment_terms}</option>}
+                  {vendorPaymentTerms.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Currency</span>
+                <select
+                  onChange={(event) => onFormChange("currency", event.target.value)}
+                  value={form.currency}
+                >
+                  {!vendorCurrencies.includes(form.currency) && <option value={form.currency}>{form.currency}</option>}
+                  {vendorCurrencies.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Tax</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("tax_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.tax_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Shipping</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("shipping_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.shipping_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Hold reason</span>
+                <input
+                  onChange={(event) => onFormChange("hold_reason", event.target.value)}
+                  value={form.hold_reason}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Invoice Lines</span>
+                  <strong>{isPoBacked ? "PO-backed lines compare invoice quantity and price to received PO quantities" : "Non-PO lines require active posting GL accounts"}</strong>
+                </div>
+                <button className="control-button compact" disabled={busy || isPoBacked} onClick={onAddLine} type="button">
+                  <Plus size={16} />
+                  <span>Add Line</span>
+                </button>
+              </div>
+              <div className="ap-invoice-line-grid header" aria-hidden="true">
+                <span>Description</span>
+                <span>Category</span>
+                <span>PO line</span>
+                <span>Received</span>
+                <span>Qty</span>
+                <span>Unit price</span>
+                <span>Amount</span>
+                <span>GL account</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="ap-invoice-line-grid" key={`ap-invoice-line-${index + 1}`}>
+                  <input
+                    aria-label={`AP invoice line ${index + 1} description`}
+                    onChange={(event) => onLineChange(index, "item_description", event.target.value)}
+                    value={line.item_description}
+                  />
+                  <select
+                    aria-label={`AP invoice line ${index + 1} category`}
+                    onChange={(event) => onLineChange(index, "category", event.target.value)}
+                    value={line.category}
+                  >
+                    {!requisitionCategories.includes(line.category) && <option value={line.category}>{line.category}</option>}
+                    {requisitionCategories.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`AP invoice line ${index + 1} PO line`}
+                    disabled={!isPoBacked}
+                    onChange={(event) => onLineChange(index, "po_line_id", event.target.value)}
+                    value={line.po_line_id}
+                  >
+                    <option value="">None</option>
+                    {selectedOrder?.lines?.map((poLine) => (
+                      <option key={poLine.po_line_id} value={poLine.po_line_id}>
+                        {poLine.line_number} - {poLine.item_description}
+                      </option>
+                    ))}
+                  </select>
+                  <output aria-label={`AP invoice line ${index + 1} received quantity`}>
+                    {formatNumber(line.quantity_received || selectedOrder?.lines?.find((item) => item.po_line_id === line.po_line_id)?.quantity_received || 0)}
+                  </output>
+                  <input
+                    aria-label={`AP invoice line ${index + 1} quantity`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity_invoiced", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity_invoiced}
+                  />
+                  <input
+                    aria-label={`AP invoice line ${index + 1} unit price`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "unit_price", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.unit_price}
+                  />
+                  <output aria-label={`AP invoice line ${index + 1} amount`}>{formatMoney(apInvoiceLineAmount(line))}</output>
+                  <select
+                    aria-label={`AP invoice line ${index + 1} GL account`}
+                    onChange={(event) => onLineChange(index, "gl_account_code", event.target.value)}
+                    value={line.gl_account_code}
+                  >
+                    <option value="">Optional</option>
+                    {line.gl_account_code && !accountCodes.has(line.gl_account_code) && (
+                      <option value={line.gl_account_code}>{line.gl_account_code}</option>
+                    )}
+                    {accountOptions.map((account) => (
+                      <option key={account.account_id} value={account.account_code}>
+                        {account.account_code} - {account.account_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`AP invoice line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy || form.lines.length <= 1}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="journal-totals balanced">
+              <div>
+                <span>Subtotal</span>
+                <strong>{formatMoney(totals.subtotal)}</strong>
+              </div>
+              <div>
+                <span>Tax + shipping</span>
+                <strong>{formatMoney(totals.tax + totals.shipping)}</strong>
+              </div>
+              <div>
+                <span>Total</span>
+                <strong>{formatMoney(totals.total)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewInvoice && (
+          <div className="preview-summary">
+            <div>
+              <span>Invoice</span>
+              <strong>{previewInvoice.invoice_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Match</span>
+              <strong>{previewInvoice.match_status}</strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong>{formatMoney(previewInvoice.total_amount)}</strong>
+            </div>
+            <div>
+              <span>Payment</span>
+              <strong>{previewInvoice.payment_status}</strong>
+            </div>
+            <div>
+              <span>Lines</span>
+              <strong>{formatNumber(previewLines.length)}</strong>
+            </div>
+          </div>
+        )}
+
+        {showMatchSummary && previewMatches.length > 0 && (
+          <div className="preview-summary">
+            <div>
+              <span>Matched lines</span>
+              <strong>{formatNumber(previewMatches.filter((match) => match.match_status === "Matched").length)}</strong>
+            </div>
+            <div>
+              <span>Exceptions</span>
+              <strong>{formatNumber(previewMatches.filter((match) => match.match_status === "Match Exception").length)}</strong>
+            </div>
+            <div>
+              <span>Quantity variance</span>
+              <strong>{formatNumber(previewMatches.reduce((total, match) => total + Number(match.quantity_variance || 0), 0))}</strong>
+            </div>
+            <div>
+              <span>Price variance</span>
+              <strong>{formatMoney(previewMatches.reduce((total, match) => total + Number(match.price_variance || 0), 0))}</strong>
+            </div>
+          </div>
+        )}
+
+        {accountingImpact && (
+          <div className="preview-summary">
+            <div>
+              <span>Accounting</span>
+              <strong>{accountingImpact.journal_creation === "not_implemented" ? "Preview only" : "Ready"}</strong>
+            </div>
+            <div>
+              <span>Debit rows</span>
+              <strong>{formatNumber(accountingImpact.debits?.length ?? 0)}</strong>
+            </div>
+            <div>
+              <span>AP credit</span>
+              <strong>{formatMoney(accountingImpact.credit?.credit ?? 0)}</strong>
             </div>
           </div>
         )}
