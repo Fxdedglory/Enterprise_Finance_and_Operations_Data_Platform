@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master, Warehouse, and Transaction operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -1038,6 +1038,107 @@ Stock balances are derived, not stored in a separate balance table. `InventoryTr
 
 Inventory value in stock balances is derived from transaction line unit cost and total cost. `InventoryTransactionsService.inventory_valuation_input_summary` provides a standard-cost-only summary for future valuation reporting by combining current stock quantities with Item Master standard cost. ERP-06-02 does not create automated General Ledger journal entries for inventory movement accounting.
 
+## ERP-06-03 Inventory Cycle Count Operational Files
+
+`data/erp/cycle_counts.csv` is the operational Inventory cycle count header file. It is maintained by `app/backend/erp_cycle_counts.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+cycle_count_id
+count_number
+count_type
+warehouse_id
+warehouse_code
+count_date
+status
+variance_threshold_quantity
+variance_threshold_value
+total_line_count
+total_system_quantity
+total_counted_quantity
+total_variance_quantity
+total_variance_value
+adjustment_transaction_id
+notes
+started_at
+started_by
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+canceled_at
+canceled_by
+cancel_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/cycle_count_lines.csv` is the operational Inventory cycle count line file.
+
+Line fields:
+
+```text
+cycle_count_line_id
+cycle_count_id
+line_number
+item_id
+item_number
+item_name
+warehouse_id
+warehouse_code
+system_quantity
+counted_quantity
+variance_quantity
+unit_cost
+variance_value
+variance_reason_code
+memo
+adjustment_transaction_line_id
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported count types:
+
+```text
+Cycle
+Full
+Spot
+ABC
+```
+
+Supported cycle count statuses:
+
+```text
+Draft
+Counting
+Pending Review
+Approved
+Posted
+Rejected
+Canceled
+```
+
+Cycle Counts read Active inventory-tracked items from `data/erp/items.csv`, Active warehouses from `data/erp/warehouses.csv`, and posted stock balances derived from `data/erp/inventory_transactions.csv` and `data/erp/inventory_transaction_lines.csv`. System quantity is captured from the posted stock balance helper at create/start time. Variance quantity is counted quantity minus system quantity. Variance value is variance quantity multiplied by Item Master standard cost.
+
+Approved counts can post variances by creating a posted Inventory Transaction of type Adjustment. Positive variances create Increase adjustment lines. Negative variances create Decrease adjustment lines. The count header stores `adjustment_transaction_id`, and count lines store `adjustment_transaction_line_id` where an adjustment line was created. Zero-variance counts can move to Posted without adjustment transaction linkage.
+
+`CycleCountsService.cycle_count_variance_history`, `open_cycle_count_summary`, and `posted_adjustment_linkage_summary` expose reporting-ready read helpers without creating Inventory Valuation reports in ERP-06-03.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.
@@ -1068,6 +1169,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/warehouses.csv` | Present | `data/synthetic/sap_hana/storage_locations.csv` |
 | `data/erp/inventory_transactions.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/inventory_transaction_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
+| `data/erp/cycle_counts.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
+| `data/erp/cycle_count_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/fixed_assets.csv` | Missing | None found |
 | `data/erp/depreciation_schedules.csv` | Missing | None found |
 | `data/erp/approval_rules.json` | Missing | None found |

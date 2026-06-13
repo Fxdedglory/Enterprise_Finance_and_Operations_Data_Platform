@@ -340,6 +340,7 @@ const warehouseTypes = ["Main", "Distribution", "Production", "Quarantine", "Ser
 const warehouseStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
 const inventoryTransactionTypes = ["Receipt", "Issue", "Transfer", "Adjustment"];
 const adjustmentDirections = ["Increase", "Decrease"];
+const cycleCountTypes = ["Cycle", "Full", "Spot", "ABC"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -594,6 +595,46 @@ function defaultInventoryTransactionForm(transaction = {}) {
     actor: transaction.updated_by || transaction.created_by || transaction.posted_by || "inventory.manager@example.com",
     void_reason: "",
     lines: sourceLines.map((line) => defaultInventoryTransactionLine(line)),
+  };
+}
+
+function defaultCycleCountLine(line = {}, item = null, warehouse = null, stockBalances = []) {
+  const source = item ?? line;
+  const warehouseId = line.warehouse_id ?? warehouse?.warehouse_id ?? "";
+  const balance = stockBalances.find(
+    (candidate) => candidate.item_id === (source.item_id ?? line.item_id) && candidate.warehouse_id === warehouseId,
+  );
+  return {
+    cycle_count_line_id: line.cycle_count_line_id ?? "",
+    item_id: line.item_id ?? source.item_id ?? "",
+    item_number: line.item_number ?? source.item_number ?? "",
+    item_name: line.item_name ?? source.item_name ?? "",
+    warehouse_id: warehouseId,
+    warehouse_code: line.warehouse_code ?? warehouse?.warehouse_code ?? "",
+    system_quantity: line.system_quantity ?? balance?.quantity_on_hand ?? "0",
+    counted_quantity: line.counted_quantity ?? "",
+    variance_quantity: line.variance_quantity ?? "",
+    unit_cost: line.unit_cost ?? source.standard_cost ?? "0.00",
+    variance_value: line.variance_value ?? "",
+    variance_reason_code: line.variance_reason_code ?? "",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultCycleCountForm(cycleCount = {}) {
+  const sourceLines = Array.isArray(cycleCount.lines) && cycleCount.lines.length ? cycleCount.lines : [];
+  return {
+    count_number: cycleCount.count_number ?? "",
+    count_type: cycleCount.count_type ?? "Cycle",
+    warehouse_id: cycleCount.warehouse_id ?? "",
+    warehouse_code: cycleCount.warehouse_code ?? "",
+    count_date: cycleCount.count_date || todayIso(),
+    variance_threshold_quantity: cycleCount.variance_threshold_quantity ?? "0",
+    variance_threshold_value: cycleCount.variance_threshold_value ?? "0.00",
+    notes: cycleCount.notes ?? "",
+    actor: cycleCount.updated_by || cycleCount.created_by || cycleCount.started_by || "inventory.manager@example.com",
+    reason: cycleCount.rejection_reason || cycleCount.cancel_reason || "",
+    lines: sourceLines.map((line) => defaultCycleCountLine(line)),
   };
 }
 
@@ -1144,6 +1185,96 @@ function inventoryTransactionWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function cycleCountLineVariance(line) {
+  if (line.counted_quantity === "") return "";
+  const counted = Number(line.counted_quantity || 0);
+  const systemQuantity = Number(line.system_quantity || 0);
+  if (!Number.isFinite(counted) || !Number.isFinite(systemQuantity)) return "";
+  return counted - systemQuantity;
+}
+
+function cycleCountLineVarianceValue(line) {
+  const variance = cycleCountLineVariance(line);
+  const unitCost = Number(line.unit_cost || 0);
+  if (variance === "" || !Number.isFinite(unitCost)) return "";
+  return (variance * unitCost).toFixed(2);
+}
+
+function cycleCountTotals(form) {
+  return form.lines.reduce(
+    (totals, line) => {
+      const variance = cycleCountLineVariance(line);
+      const varianceValue = cycleCountLineVarianceValue(line);
+      return {
+        systemQuantity: totals.systemQuantity + Number(line.system_quantity || 0),
+        countedQuantity:
+          line.counted_quantity === "" ? totals.countedQuantity : totals.countedQuantity + Number(line.counted_quantity || 0),
+        varianceQuantity: totals.varianceQuantity + (variance === "" ? 0 : Number(variance)),
+        varianceValue: totals.varianceValue + (varianceValue === "" ? 0 : Number(varianceValue)),
+      };
+    },
+    { systemQuantity: 0, countedQuantity: 0, varianceQuantity: 0, varianceValue: 0 },
+  );
+}
+
+function cycleCountRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+    };
+  }
+  if (modal?.mode === "results") {
+    return {
+      actor: form.actor,
+      lines: form.lines.map((line) => ({
+        cycle_count_line_id: line.cycle_count_line_id,
+        item_id: line.item_id,
+        item_number: line.item_number,
+        counted_quantity: line.counted_quantity,
+        variance_reason_code: line.variance_reason_code,
+        memo: line.memo,
+      })),
+    };
+  }
+  const common = {
+    count_type: form.count_type,
+    warehouse_id: form.warehouse_id,
+    warehouse_code: form.warehouse_code,
+    count_date: form.count_date,
+    variance_threshold_quantity: form.variance_threshold_quantity,
+    variance_threshold_value: form.variance_threshold_value,
+    notes: form.notes,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      item_id: line.item_id,
+      item_number: line.item_number,
+      counted_quantity: line.counted_quantity,
+      variance_reason_code: line.variance_reason_code,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    count_number: form.count_number,
+    ...common,
+  };
+}
+
+function cycleCountWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/inventory/cycle-counts";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.cycleCount.cycle_count_id}/${phase}`;
+  }
+  if (modal?.mode === "results") {
+    return `${basePath}/${modal.cycleCount.cycle_count_id}/results/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.cycleCount.cycle_count_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function requisitionLineAmount(line) {
   const quantity = Number(line.quantity || 0);
   const unitPrice = Number(line.unit_price || 0);
@@ -1588,6 +1719,13 @@ function App() {
   const [inventoryTransactionsLoading, setInventoryTransactionsLoading] = useState(false);
   const [stockBalances, setStockBalances] = useState([]);
   const [stockBalancesLoading, setStockBalancesLoading] = useState(false);
+  const [cycleCounts, setCycleCounts] = useState([]);
+  const [cycleCountsLoading, setCycleCountsLoading] = useState(false);
+  const [cycleCountBusy, setCycleCountBusy] = useState(false);
+  const [cycleCountModal, setCycleCountModal] = useState(null);
+  const [cycleCountForm, setCycleCountForm] = useState(() => defaultCycleCountForm());
+  const [cycleCountPreview, setCycleCountPreview] = useState(null);
+  const [cycleCountErrors, setCycleCountErrors] = useState([]);
   const [inventoryTransactionBusy, setInventoryTransactionBusy] = useState(false);
   const [inventoryTransactionModal, setInventoryTransactionModal] = useState(null);
   const [inventoryTransactionForm, setInventoryTransactionForm] = useState(() => defaultInventoryTransactionForm());
@@ -1819,6 +1957,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setStockBalancesLoading(false);
+    }
+  }, []);
+
+  const loadCycleCounts = useCallback(async () => {
+    setCycleCountsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/inventory/cycle-counts");
+      setCycleCounts(payload.cycle_counts ?? []);
+      setCycleCountErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cycle Counts unavailable";
+      setCycleCountErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCycleCountsLoading(false);
     }
   }, []);
 
@@ -2500,6 +2653,70 @@ function App() {
     }
   }
 
+  async function postCycleCountWorkflow(phase, { confirm = false } = {}) {
+    if (!cycleCountModal) return null;
+    const response = await fetch(apiUrl(cycleCountWorkflowPath(cycleCountModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(cycleCountRequestBody(cycleCountForm, cycleCountModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewCycleCountWorkflow() {
+    if (!cycleCountModal) return;
+    setCycleCountBusy(true);
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+    try {
+      const payload = await postCycleCountWorkflow("preview");
+      setCycleCountPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setCycleCountErrors(errors);
+      setMessage(errors.length ? "Cycle Count validation needs attention" : "Cycle Count preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setCycleCountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCycleCountBusy(false);
+    }
+  }
+
+  async function commitCycleCountWorkflow() {
+    if (!cycleCountModal || !cycleCountPreview?.validation?.valid) return;
+    setCycleCountBusy(true);
+    setCycleCountErrors([]);
+    try {
+      await postCycleCountWorkflow("commit", { confirm: true });
+      setMessage("Cycle Count workflow committed");
+      setCycleCountModal(null);
+      setCycleCountPreview(null);
+      setCycleCountForm(defaultCycleCountForm());
+      await Promise.all([loadCycleCounts(), loadInventoryTransactions(), loadStockBalances()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setCycleCountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCycleCountBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -2788,12 +3005,21 @@ function App() {
         loadWarehouses(),
         loadInventoryTransactions(),
         loadStockBalances(),
+        loadCycleCounts(),
         loadChartAccounts(),
       ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Inventory data unavailable");
       });
     }
-  }, [active, loadChartAccounts, loadInventoryItems, loadInventoryTransactions, loadStockBalances, loadWarehouses]);
+  }, [
+    active,
+    loadChartAccounts,
+    loadCycleCounts,
+    loadInventoryItems,
+    loadInventoryTransactions,
+    loadStockBalances,
+    loadWarehouses,
+  ]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -3466,6 +3692,169 @@ function App() {
     setInventoryTransactionErrors([]);
   }
 
+  function resetCycleCountModal() {
+    setCycleCountModal(null);
+    setCycleCountForm(defaultCycleCountForm());
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  function openCycleCountCreate() {
+    const firstWarehouse = warehouses.find((warehouse) => warehouse.status === "Active");
+    const firstItem = inventoryItems.find((item) => item.status === "Active" && item.track_inventory);
+    setCycleCountModal({ mode: "create", title: "Create Cycle Count" });
+    setCycleCountForm(
+      defaultCycleCountForm({
+        warehouse_id: firstWarehouse?.warehouse_id ?? "",
+        warehouse_code: firstWarehouse?.warehouse_code ?? "",
+        lines: firstItem ? [defaultCycleCountLine({}, firstItem, firstWarehouse, stockBalances)] : [],
+      }),
+    );
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  async function openCycleCountEdit(cycleCount) {
+    setCycleCountBusy(true);
+    setCycleCountErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/inventory/cycle-counts/${cycleCount.cycle_count_id}`);
+      setCycleCountModal({ mode: "edit", title: "Edit Cycle Count", cycleCount });
+      setCycleCountForm(defaultCycleCountForm({ ...detail.cycle_count, lines: detail.lines ?? [] }));
+      setCycleCountPreview(null);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cycle count detail unavailable";
+      setCycleCountErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCycleCountBusy(false);
+    }
+  }
+
+  async function openCycleCountResults(cycleCount) {
+    setCycleCountBusy(true);
+    setCycleCountErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/inventory/cycle-counts/${cycleCount.cycle_count_id}`);
+      setCycleCountModal({ mode: "results", title: "Enter Count Results", cycleCount });
+      setCycleCountForm(defaultCycleCountForm({ ...detail.cycle_count, lines: detail.lines ?? [] }));
+      setCycleCountPreview(null);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cycle count detail unavailable";
+      setCycleCountErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCycleCountBusy(false);
+    }
+  }
+
+  function openCycleCountAction(cycleCount, action) {
+    const titles = {
+      start: "Start Cycle Count",
+      submit: "Submit Cycle Count",
+      approve: "Approve Cycle Count",
+      reject: "Reject Cycle Count",
+      "post-adjustments": "Post Count Adjustments",
+      cancel: "Cancel Cycle Count",
+    };
+    setCycleCountModal({
+      mode: "action",
+      title: titles[action] ?? "Cycle Count Action",
+      cycleCount,
+      action,
+    });
+    setCycleCountForm(defaultCycleCountForm(cycleCount));
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  function updateCycleCountForm(field, value) {
+    setCycleCountForm((current) => {
+      if (field === "warehouse_id") {
+        const warehouse = warehouses.find((candidate) => candidate.warehouse_id === value);
+        return {
+          ...current,
+          warehouse_id: value,
+          warehouse_code: warehouse?.warehouse_code ?? "",
+          lines: current.lines.map((line) =>
+            defaultCycleCountLine(
+              {
+                ...line,
+                warehouse_id: value,
+                warehouse_code: warehouse?.warehouse_code ?? "",
+                system_quantity: undefined,
+                variance_quantity: undefined,
+                variance_value: undefined,
+              },
+              inventoryItems.find((item) => item.item_id === line.item_id),
+              warehouse,
+              stockBalances,
+            ),
+          ),
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  function addCycleCountLine() {
+    const selectedIds = new Set(cycleCountForm.lines.map((line) => line.item_id));
+    const firstItem = inventoryItems.find(
+      (item) => item.status === "Active" && item.track_inventory && !selectedIds.has(item.item_id),
+    );
+    const warehouse = warehouses.find((candidate) => candidate.warehouse_id === cycleCountForm.warehouse_id);
+    setCycleCountForm((current) => ({
+      ...current,
+      lines: firstItem
+        ? [...current.lines, defaultCycleCountLine({}, firstItem, warehouse, stockBalances)]
+        : [...current.lines, defaultCycleCountLine({}, null, warehouse, stockBalances)],
+    }));
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  function updateCycleCountLine(index, field, value) {
+    setCycleCountForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        if (field === "item_id") {
+          const item = inventoryItems.find((candidate) => candidate.item_id === value);
+          const warehouse = warehouses.find((candidate) => candidate.warehouse_id === current.warehouse_id);
+          return defaultCycleCountLine(
+            {
+              ...line,
+              item_id: value,
+              item_number: item?.item_number ?? "",
+              item_name: item?.item_name ?? "",
+              unit_cost: item?.standard_cost ?? line.unit_cost,
+              system_quantity: undefined,
+              variance_quantity: undefined,
+              variance_value: undefined,
+            },
+            item,
+            warehouse,
+            stockBalances,
+          );
+        }
+        return { ...line, [field]: value };
+      }),
+    }));
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
+  function removeCycleCountLine(index) {
+    setCycleCountForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setCycleCountPreview(null);
+    setCycleCountErrors([]);
+  }
+
   function resetPurchaseRequisitionModal() {
     setPurchaseRequisitionModal(null);
     setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
@@ -4044,6 +4433,13 @@ function App() {
         {active === "Inventory" && (
           <InventoryPage
             accounts={chartAccounts}
+            cycleCountBusy={cycleCountBusy}
+            cycleCountErrors={cycleCountErrors}
+            cycleCountForm={cycleCountForm}
+            cycleCountLoading={cycleCountsLoading}
+            cycleCountModal={cycleCountModal}
+            cycleCountPreview={cycleCountPreview}
+            cycleCounts={cycleCounts}
             itemBusy={inventoryItemBusy}
             itemErrors={inventoryItemErrors}
             itemForm={inventoryItemForm}
@@ -4051,31 +4447,43 @@ function App() {
             itemModal={inventoryItemModal}
             itemPreview={inventoryItemPreview}
             items={inventoryItems}
+            onAddCycleCountLine={addCycleCountLine}
             onAddInventoryTransactionLine={addInventoryTransactionLine}
+            onCloseCycleCountModal={resetCycleCountModal}
             onCloseInventoryTransactionModal={resetInventoryTransactionModal}
             onCloseItemModal={resetInventoryItemModal}
             onCloseWarehouseModal={resetWarehouseModal}
+            onCommitCycleCount={commitCycleCountWorkflow}
             onCommitInventoryTransaction={commitInventoryTransactionWorkflow}
             onCommitItem={commitInventoryItemWorkflow}
             onCommitWarehouse={commitWarehouseWorkflow}
+            onCreateCycleCount={openCycleCountCreate}
             onCreateInventoryTransaction={openInventoryTransactionCreate}
             onCreateItem={openInventoryItemCreate}
             onCreateWarehouse={openWarehouseCreate}
+            onCycleCountAction={openCycleCountAction}
+            onCycleCountFormChange={updateCycleCountForm}
+            onCycleCountLineChange={updateCycleCountLine}
             onEditInventoryTransaction={openInventoryTransactionEdit}
+            onEditCycleCount={openCycleCountEdit}
             onEditItem={openInventoryItemEdit}
             onEditWarehouse={openWarehouseEdit}
+            onEnterCycleCountResults={openCycleCountResults}
             onInventoryTransactionAction={openInventoryTransactionAction}
             onInventoryTransactionFormChange={updateInventoryTransactionForm}
             onInventoryTransactionLineChange={updateInventoryTransactionLine}
             onItemFormChange={updateInventoryItemForm}
             onItemStatusChange={openInventoryItemStatus}
+            onPreviewCycleCount={previewCycleCountWorkflow}
             onPreviewInventoryTransaction={previewInventoryTransactionWorkflow}
             onPreviewItem={previewInventoryItemWorkflow}
             onPreviewWarehouse={previewWarehouseWorkflow}
+            onRefreshCycleCounts={loadCycleCounts}
             onRefreshInventoryTransactions={loadInventoryTransactions}
             onRefreshItems={loadInventoryItems}
             onRefreshStockBalances={loadStockBalances}
             onRefreshWarehouses={loadWarehouses}
+            onRemoveCycleCountLine={removeCycleCountLine}
             onRemoveInventoryTransactionLine={removeInventoryTransactionLine}
             onWarehouseFormChange={updateWarehouseForm}
             onWarehouseStatusChange={openWarehouseStatus}
@@ -4889,6 +5297,13 @@ function paymentRunActionTitle(action) {
 
 function InventoryPage({
   accounts,
+  cycleCountBusy,
+  cycleCountErrors,
+  cycleCountForm,
+  cycleCountLoading,
+  cycleCountModal,
+  cycleCountPreview,
+  cycleCounts,
   itemBusy,
   itemErrors,
   itemForm,
@@ -4896,31 +5311,43 @@ function InventoryPage({
   itemModal,
   itemPreview,
   items,
+  onAddCycleCountLine,
   onAddInventoryTransactionLine,
+  onCloseCycleCountModal,
   onCloseInventoryTransactionModal,
   onCloseItemModal,
   onCloseWarehouseModal,
+  onCommitCycleCount,
   onCommitInventoryTransaction,
   onCommitItem,
   onCommitWarehouse,
+  onCreateCycleCount,
   onCreateInventoryTransaction,
   onCreateItem,
   onCreateWarehouse,
+  onCycleCountAction,
+  onCycleCountFormChange,
+  onCycleCountLineChange,
+  onEditCycleCount,
   onEditInventoryTransaction,
   onEditItem,
   onEditWarehouse,
+  onEnterCycleCountResults,
   onInventoryTransactionAction,
   onInventoryTransactionFormChange,
   onInventoryTransactionLineChange,
   onItemFormChange,
   onItemStatusChange,
+  onPreviewCycleCount,
   onPreviewInventoryTransaction,
   onPreviewItem,
   onPreviewWarehouse,
+  onRefreshCycleCounts,
   onRefreshInventoryTransactions,
   onRefreshItems,
   onRefreshStockBalances,
   onRefreshWarehouses,
+  onRemoveCycleCountLine,
   onRemoveInventoryTransactionLine,
   onWarehouseFormChange,
   onWarehouseStatusChange,
@@ -4951,6 +5378,10 @@ function InventoryPage({
     String(right.transaction_date).localeCompare(String(left.transaction_date)) ||
     String(right.transaction_number).localeCompare(String(left.transaction_number)),
   );
+  const sortedCycleCounts = [...cycleCounts].sort((left, right) =>
+    String(right.count_date).localeCompare(String(left.count_date)) ||
+    String(right.count_number).localeCompare(String(left.count_number)),
+  );
   const sortedBalances = [...stockBalances].sort((left, right) =>
     String(left.item_number).localeCompare(String(right.item_number)) ||
     String(left.warehouse_code).localeCompare(String(right.warehouse_code)),
@@ -4960,6 +5391,9 @@ function InventoryPage({
   const activeWarehouses = warehouses.filter((warehouse) => warehouse.status === "Active").length;
   const negativeStockWarehouses = warehouses.filter((warehouse) => warehouse.allow_negative_stock).length;
   const postedTransactions = transactions.filter((transaction) => transaction.status === "Posted").length;
+  const openCycleCounts = cycleCounts.filter((count) =>
+    ["Draft", "Counting", "Pending Review", "Approved", "Rejected"].includes(count.status),
+  ).length;
   const quantityOnHand = stockBalances.reduce((sum, balance) => sum + Number(balance.quantity_on_hand || 0), 0);
 
   return (
@@ -4971,6 +5405,7 @@ function InventoryPage({
         <Metric label="Warehouses" value={formatNumber(warehouses.length)} tone="teal" />
         <Metric label="Active warehouses" value={formatNumber(activeWarehouses)} tone="green" />
         <Metric label="Posted txns" value={formatNumber(postedTransactions)} tone="green" />
+        <Metric label="Open counts" value={formatNumber(openCycleCounts)} tone="violet" />
         <Metric label="Qty on hand" value={formatNumber(quantityOnHand)} tone="amber" />
       </section>
 
@@ -5004,6 +5439,40 @@ function InventoryPage({
           ) : (
             <div className="empty-state tall">
               No inventory transactions exist yet. Create a Draft transaction, preview it, then post it to affect stock balances.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Cycle Counts" meta={cycleCountLoading ? "loading" : `${cycleCounts.length} counts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Compare counted quantities with posted stock balances, route variances for approval, and post controlled adjustment transactions.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cycleCountBusy} onClick={onRefreshCycleCounts} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={cycleCountBusy} onClick={onCreateCycleCount} type="button">
+                <Plus size={16} />
+                <span>Create Cycle Count</span>
+              </button>
+            </div>
+          </div>
+
+          {cycleCountErrors.length > 0 && !cycleCountModal && <ValidationErrors errors={cycleCountErrors} />}
+
+          {sortedCycleCounts.length ? (
+            <CycleCountsTable
+              busy={cycleCountBusy}
+              cycleCounts={sortedCycleCounts}
+              onAction={onCycleCountAction}
+              onEdit={onEditCycleCount}
+              onResults={onEnterCycleCountResults}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No cycle counts exist yet. Create a Draft count, start counting, submit results, then approve and post variances.
             </div>
           )}
         </Panel>
@@ -5139,6 +5608,25 @@ function InventoryPage({
           onPreview={onPreviewInventoryTransaction}
           onRemoveLine={onRemoveInventoryTransactionLine}
           preview={transactionPreview}
+          stockBalances={stockBalances}
+          warehouses={warehouses}
+        />
+      )}
+      {cycleCountModal && (
+        <CycleCountModal
+          busy={cycleCountBusy}
+          errors={cycleCountErrors}
+          form={cycleCountForm}
+          items={items}
+          modal={cycleCountModal}
+          onAddLine={onAddCycleCountLine}
+          onClose={onCloseCycleCountModal}
+          onCommit={onCommitCycleCount}
+          onFormChange={onCycleCountFormChange}
+          onLineChange={onCycleCountLineChange}
+          onPreview={onPreviewCycleCount}
+          onRemoveLine={onRemoveCycleCountLine}
+          preview={cycleCountPreview}
           stockBalances={stockBalances}
           warehouses={warehouses}
         />
@@ -5279,6 +5767,473 @@ function StockBalancesTable({ balances }) {
       </table>
     </div>
   );
+}
+
+function CycleCountsTable({ busy, cycleCounts, onAction, onEdit, onResults }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Count</th>
+            <th>Warehouse</th>
+            <th>Date</th>
+            <th>Lines</th>
+            <th>Variance</th>
+            <th>Adjustment</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cycleCounts.map((count) => (
+            <tr key={count.cycle_count_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{count.count_number}</span>
+                  <small>{count.count_type}</small>
+                </div>
+              </td>
+              <td>{count.warehouse_code || count.warehouse_id}</td>
+              <td>{count.count_date}</td>
+              <td>{formatNumber(count.total_line_count || count.line_count)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatNumber(count.total_variance_quantity)}</span>
+                  <small>{formatMoney(count.total_variance_value)}</small>
+                </div>
+              </td>
+              <td>{count.adjustment_transaction_id || "None"}</td>
+              <td>
+                <StatusBadge status={count.status} />
+              </td>
+              <td>{count.updated_at || count.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || count.status !== "Draft"}
+                    onClick={() => onEdit(count)}
+                    title="Edit draft cycle count"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={busy || count.status !== "Counting"}
+                    onClick={() => onResults(count)}
+                    title="Enter count results"
+                    type="button"
+                  >
+                    <ClipboardList size={15} />
+                  </button>
+                  {cycleCountActionsFor(count).map(({ action, icon: Icon, label }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(count, action)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function cycleCountActionsFor(count) {
+  if (count.status === "Draft") {
+    return [
+      { action: "start", label: "Start cycle count", icon: Play },
+      { action: "cancel", label: "Cancel cycle count", icon: Ban },
+    ];
+  }
+  if (count.status === "Counting") {
+    return [
+      { action: "submit", label: "Submit cycle count", icon: ClipboardCheck },
+      { action: "cancel", label: "Cancel cycle count", icon: Ban },
+    ];
+  }
+  if (count.status === "Pending Review") {
+    return [
+      { action: "approve", label: "Approve cycle count", icon: CheckCircle2 },
+      { action: "reject", label: "Reject cycle count", icon: Ban },
+    ];
+  }
+  if (count.status === "Approved") {
+    return [{ action: "post-adjustments", label: "Post count adjustments", icon: Save }];
+  }
+  if (count.status === "Rejected") {
+    return [{ action: "cancel", label: "Cancel rejected cycle count", icon: Ban }];
+  }
+  return [];
+}
+
+function CycleCountModal({
+  busy,
+  errors,
+  form,
+  items,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+  stockBalances,
+  warehouses,
+}) {
+  const canCommit = preview?.validation?.valid;
+  const previewCount = preview?.preview?.cycle_count;
+  const totals = cycleCountTotals(form);
+  const activeTrackedItems = items.filter((item) => item.status === "Active" && item.track_inventory);
+  const activeWarehouses = warehouses.filter((warehouse) => warehouse.status === "Active");
+  const selectedWarehouse = warehouses.find((warehouse) => warehouse.warehouse_id === form.warehouse_id);
+  const isAction = modal.mode === "action";
+  const isResults = modal.mode === "results";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Inventory / Cycle Counts</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested action</span>
+            <strong>
+              {modal.cycleCount.count_number} / {cycleCountActionLabel(modal.action)}
+            </strong>
+            <p>{cycleCountActionDescription(modal.action)}</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {(modal.action === "reject" || modal.action === "cancel") && (
+              <label className="form-field">
+                <span>{modal.action === "reject" ? "Rejection reason" : "Cancel reason"}</span>
+                <input onChange={(event) => onFormChange("reason", event.target.value)} value={form.reason} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Count number</span>
+                <input
+                  disabled={modal.mode === "edit" || isResults}
+                  onChange={(event) => onFormChange("count_number", event.target.value)}
+                  value={form.count_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Count type</span>
+                <select
+                  disabled={isResults}
+                  onChange={(event) => onFormChange("count_type", event.target.value)}
+                  value={form.count_type}
+                >
+                  {cycleCountTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Warehouse</span>
+                <select
+                  disabled={isResults}
+                  onChange={(event) => onFormChange("warehouse_id", event.target.value)}
+                  value={form.warehouse_id}
+                >
+                  <option value="">Select warehouse</option>
+                  {form.warehouse_id && !activeWarehouses.some((warehouse) => warehouse.warehouse_id === form.warehouse_id) && (
+                    <option value={form.warehouse_id}>{form.warehouse_code || form.warehouse_id}</option>
+                  )}
+                  {activeWarehouses.map((warehouse) => (
+                    <option key={warehouse.warehouse_id} value={warehouse.warehouse_id}>
+                      {warehouse.warehouse_code} - {warehouse.warehouse_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Count date</span>
+                <input
+                  disabled={isResults}
+                  onChange={(event) => onFormChange("count_date", event.target.value)}
+                  type="date"
+                  value={form.count_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Quantity threshold</span>
+                <input
+                  disabled={isResults}
+                  onChange={(event) => onFormChange("variance_threshold_quantity", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.variance_threshold_quantity}
+                />
+              </label>
+              <label className="form-field">
+                <span>Value threshold</span>
+                <input
+                  disabled={isResults}
+                  onChange={(event) => onFormChange("variance_threshold_value", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.variance_threshold_value}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input disabled={isResults} onChange={(event) => onFormChange("notes", event.target.value)} value={form.notes} />
+              </label>
+              <label className="form-field span-2">
+                <span>Actor</span>
+                <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+              </label>
+            </div>
+
+            <CycleCountLinesEditor
+              activeTrackedItems={activeTrackedItems}
+              form={form}
+              mode={modal.mode}
+              onAddLine={onAddLine}
+              onLineChange={onLineChange}
+              onRemoveLine={onRemoveLine}
+              selectedWarehouse={selectedWarehouse}
+              stockBalances={stockBalances}
+            />
+
+            <div className="preview-summary">
+              <div>
+                <span>Lines</span>
+                <strong>{formatNumber(form.lines.length)}</strong>
+              </div>
+              <div>
+                <span>System qty</span>
+                <strong>{formatNumber(totals.systemQuantity)}</strong>
+              </div>
+              <div>
+                <span>Counted qty</span>
+                <strong>{formatNumber(totals.countedQuantity)}</strong>
+              </div>
+              <div>
+                <span>Variance value</span>
+                <strong>{formatMoney(totals.varianceValue)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewCount && (
+          <div className="preview-summary">
+            <div>
+              <span>Count</span>
+              <strong>{previewCount.count_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Variance qty</span>
+              <strong>{formatNumber(previewCount.total_variance_quantity)}</strong>
+            </div>
+            <div>
+              <span>Variance value</span>
+              <strong>{formatMoney(previewCount.total_variance_value)}</strong>
+            </div>
+          </div>
+        )}
+
+        {preview?.preview?.adjustment_effect?.length > 0 && (
+          <div className="status-detail">
+            <strong>Previewed adjustment effect:</strong>
+            <span>
+              {preview.preview.adjustment_effect
+                .map((effect) => `${effect.item_number} ${effect.quantity_delta} at ${effect.warehouse_code}`)
+                .join("; ")}
+            </span>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function CycleCountLinesEditor({
+  activeTrackedItems,
+  form,
+  mode,
+  onAddLine,
+  onLineChange,
+  onRemoveLine,
+  selectedWarehouse,
+}) {
+  const isResults = mode === "results";
+  return (
+    <div className="line-editor">
+      <div className="line-editor-heading">
+        <strong>Count Lines</strong>
+        {!isResults && (
+          <button className="control-button compact" onClick={onAddLine} type="button">
+            <Plus size={16} />
+            <span>Add Line</span>
+          </button>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>System qty</th>
+              <th>Counted qty</th>
+              <th>Variance qty</th>
+              <th>Variance value</th>
+              <th>Reason</th>
+              <th>Memo</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {form.lines.map((line, index) => {
+              const variance = cycleCountLineVariance(line);
+              const varianceValue = cycleCountLineVarianceValue(line);
+              return (
+                <tr key={`${index}-${line.cycle_count_line_id || line.item_id || "new"}`}>
+                  <td>
+                    <select
+                      disabled={isResults}
+                      onChange={(event) => onLineChange(index, "item_id", event.target.value)}
+                      value={line.item_id}
+                    >
+                      <option value="">Select item</option>
+                      {line.item_id && !activeTrackedItems.some((item) => item.item_id === line.item_id) && (
+                        <option value={line.item_id}>{line.item_number || line.item_id}</option>
+                      )}
+                      {activeTrackedItems.map((item) => (
+                        <option key={item.item_id} value={item.item_id}>
+                          {item.item_number} - {item.item_name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <div className="stacked-cell">
+                      <span>{formatNumber(line.system_quantity)}</span>
+                      <small>{selectedWarehouse?.warehouse_code || line.warehouse_code || "warehouse"}</small>
+                    </div>
+                  </td>
+                  <td>
+                    <input
+                      min="0"
+                      onChange={(event) => onLineChange(index, "counted_quantity", event.target.value)}
+                      step="0.01"
+                      type="number"
+                      value={line.counted_quantity}
+                    />
+                  </td>
+                  <td>{variance === "" ? "Pending" : formatNumber(variance)}</td>
+                  <td>{varianceValue === "" ? "Pending" : formatMoney(varianceValue)}</td>
+                  <td>
+                    <input
+                      onChange={(event) => onLineChange(index, "variance_reason_code", event.target.value)}
+                      value={line.variance_reason_code}
+                    />
+                  </td>
+                  <td>
+                    <input onChange={(event) => onLineChange(index, "memo", event.target.value)} value={line.memo} />
+                  </td>
+                  <td>
+                    <button
+                      className="icon-button"
+                      disabled={isResults || form.lines.length <= 1}
+                      onClick={() => onRemoveLine(index)}
+                      title="Remove line"
+                      type="button"
+                    >
+                      <X size={15} />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function cycleCountActionLabel(action) {
+  const labels = {
+    start: "Start",
+    submit: "Submit",
+    approve: "Approve",
+    reject: "Reject",
+    "post-adjustments": "Post Adjustments",
+    cancel: "Cancel",
+  };
+  return labels[action] ?? "Action";
+}
+
+function cycleCountActionDescription(action) {
+  const descriptions = {
+    start: "Starting refreshes system quantities from posted stock balances and opens result entry.",
+    submit: "Submitting moves the count to review after all counted quantities and variance reasons are present.",
+    approve: "Approving releases the count for controlled adjustment posting.",
+    reject: "Rejecting records the review reason and prevents posting until a future recount workflow is added.",
+    "post-adjustments": "Posting creates a posted inventory adjustment transaction when variances exist.",
+    cancel: "Canceling closes the count without posting inventory adjustments.",
+  };
+  return descriptions[action] ?? "Preview the workflow action before committing it.";
 }
 
 function inventoryTransactionActionsFor(transaction) {

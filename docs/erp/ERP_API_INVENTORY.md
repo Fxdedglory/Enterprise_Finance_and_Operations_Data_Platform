@@ -6,7 +6,7 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, and standard-cost valuation input helpers. Cash Management, bank reconciliation, AR, Inventory receiving integration/valuation reports/cycle counts, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, and Cycle Counts with approved adjustment posting. Cash Management, bank reconciliation, AR, Inventory receiving integration/valuation reports, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
 ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, and Stock Balance backend routes.
 
@@ -52,6 +52,11 @@ Current request models:
 | `InventoryTransactionCreateRequest` | `transaction_number`, `transaction_type`, `transaction_date`, `source_document_type`, `source_document_id`, `reason_code`, `memo`, `lines`, `actor` | `POST /api/erp/inventory/transactions/preview`, `POST /api/erp/inventory/transactions/commit` |
 | `InventoryTransactionUpdateRequest` | `transaction_type`, `transaction_date`, `source_document_type`, `source_document_id`, `reason_code`, `memo`, `lines`, `actor` | `POST /api/erp/inventory/transactions/{inventory_transaction_id}/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/commit` |
 | `InventoryTransactionActionRequest` | `actor`, `void_reason` | `POST /api/erp/inventory/transactions/{inventory_transaction_id}/post/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/post/commit`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/void/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/void/commit` |
+| `CycleCountLineRequest` | `item_id`, `item_number`, `counted_quantity`, `variance_reason_code`, `memo` | Nested in Cycle Count create and update requests |
+| `CycleCountCreateRequest` | `count_number`, `count_type`, `warehouse_id`, `warehouse_code`, `count_date`, variance thresholds, `notes`, `lines`, `actor` | `POST /api/erp/inventory/cycle-counts/preview`, `POST /api/erp/inventory/cycle-counts/commit` |
+| `CycleCountUpdateRequest` | `count_type`, `warehouse_id`, `warehouse_code`, `count_date`, variance thresholds, `notes`, `lines`, `actor` | `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/preview`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/commit` |
+| `CycleCountResultsRequest` | `actor`, result `lines` with count line/item reference, `counted_quantity`, `variance_reason_code`, `memo` | `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/results/preview`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/results/commit` |
+| `CycleCountActionRequest` | `actor`, `reason` | `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/{action_key}/preview`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/{action_key}/commit` |
 | `PurchaseRequisitionLineRequest` | `item_description`, `category`, `quantity`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in purchase requisition create and update requests |
 | `PurchaseRequisitionCreateRequest` | `requisition_number`, `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/commit` |
 | `PurchaseRequisitionUpdateRequest` | `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit` |
@@ -421,6 +426,33 @@ Warehouse type support is limited to Main, Regional, Production, Distribution, a
 
 Transaction type support is limited to Receipt, Issue, Transfer, and Adjustment. Status support is limited to Draft, Posted, and Voided. Draft transactions may be edited and posted. Posted transactions may be voided but not edited or posted again. Voided transactions are immutable. Stock balances are derived from Posted lines only; Draft and Voided transactions do not affect quantity on hand. The service exposes helper methods for current stock balance, stock availability, transaction history, and standard-cost valuation input. ERP-06-02 does not create automated General Ledger inventory journals.
 
+### ERP Inventory Cycle Counts
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/inventory/cycle-counts` | List committed cycle count headers with line and variance counts | None |
+| GET | `/api/erp/inventory/cycle-counts/{cycle_count_id}` | Read one cycle count header with lines | None |
+| POST | `/api/erp/inventory/cycle-counts/preview` | Validate and preview cycle count creation | None |
+| POST | `/api/erp/inventory/cycle-counts/commit` | Commit Draft cycle count header/lines to operational CSVs and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/preview` | Validate and preview Draft cycle count update | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/commit` | Commit Draft cycle count update and replace lines | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/start/preview` | Validate and preview moving Draft to Counting and refreshing system quantities | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/start/commit` | Commit start transition and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/results/preview` | Validate and preview counted quantity and variance updates | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/results/commit` | Commit counted quantity and variance fields while remaining in Counting | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/submit/preview` | Validate and preview submitting Counting to Pending Review | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/submit/commit` | Commit submit transition and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/approve/preview` | Validate and preview approving Pending Review count | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/approve/commit` | Commit approval and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/reject/preview` | Validate and preview rejecting Pending Review count | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/reject/commit` | Commit rejection reason and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/post-adjustments/preview` | Validate and preview approved variance adjustment effects | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/post-adjustments/commit` | Post approved variances through Inventory Transaction Adjustment where needed, mark count Posted, and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/preview` | Validate and preview canceling Draft, Counting, or Rejected count | None |
+| POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/commit` | Commit cancellation and append audit | `X-Confirm-Generation: true` |
+
+Cycle count type support is limited to Cycle, Full, Spot, and ABC. Status support is limited to Draft, Counting, Pending Review, Approved, Posted, Rejected, and Canceled. System quantities derive from posted stock balances. Variance posting creates a posted Inventory Transaction of type Adjustment when approved counts have non-zero variances. Zero-variance counts can post without creating adjustment transaction records. ERP-06-03 does not implement receiving-to-inventory integration, inventory valuation reports, or automated General Ledger inventory journals.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -444,7 +476,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, and Stock Balances instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -468,7 +500,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, and Inventory Transactions commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, and Cycle Counts commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -499,7 +531,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, and Inventory Transactions:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -510,7 +542,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 | POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
-| POST | `/api/erp/inventory/cycle-counts/preview` | Validate and preview future cycle count workflow |
 | GET | `/api/erp/reports/inventory-valuation` | Read future inventory valuation report |
 
 Remaining common backend primitives before broader domain expansion:
@@ -730,6 +761,31 @@ Implemented tests in `tests/test_erp_inventory_transactions.py`:
 - Invalid post/void transitions are rejected.
 - Empty stock balance endpoint returns HTTP 200 with an empty list.
 - Inventory valuation input helper returns expected standard-cost value.
+
+Implemented tests in `tests/test_erp_cycle_counts.py`:
+
+- Cycle count create preview does not mutate data.
+- Cycle count create commit requires `X-Confirm-Generation: true`.
+- Cycle count create commit writes header and line CSV records and appends an audit event.
+- Duplicate count number is rejected.
+- Invalid, Blocked, Inactive, and Retired warehouses are rejected.
+- Invalid, Blocked, Inactive, Retired, and non-inventory-tracked items are rejected.
+- Duplicate item lines are rejected.
+- System quantity is derived from posted stock balances.
+- Counted quantity cannot be negative.
+- Variance quantity and variance value calculate correctly.
+- Variance reason is required for non-zero variance.
+- Start and results commits update status, variance fields, and audit events.
+- Results preview does not mutate cycle count data.
+- Submit rejects incomplete counted quantities.
+- Submit, approve, and reject commits update status and audit events.
+- Reject commit persists rejection reason.
+- Post adjustments commit creates a posted Inventory Adjustment transaction when variance exists.
+- Post adjustments commit updates stock balances through posted adjustment behavior.
+- Zero-variance posting is handled without adjustment transaction creation.
+- Posted cycle counts are immutable.
+- Invalid status transitions are rejected.
+- Cycle count variance history helper returns expected results.
 
 Implemented tests in `tests/test_erp_receiving.py`:
 

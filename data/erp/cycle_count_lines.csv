@@ -1,0 +1,1 @@
+cycle_count_line_id,cycle_count_id,line_number,item_id,item_number,item_name,warehouse_id,warehouse_code,system_quantity,counted_quantity,variance_quantity,unit_cost,variance_value,variance_reason_code,memo,adjustment_transaction_line_id,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

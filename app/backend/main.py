@@ -32,6 +32,13 @@ from app.backend.erp_chart_of_accounts import (
     ChartAccountUpdateRequest,
     ChartOfAccountsService,
 )
+from app.backend.erp_cycle_counts import (
+    CycleCountActionRequest,
+    CycleCountCreateRequest,
+    CycleCountResultsRequest,
+    CycleCountsService,
+    CycleCountUpdateRequest,
+)
 from app.backend.erp_fiscal_periods import (
     FiscalPeriodCreateRequest,
     FiscalPeriodsService,
@@ -534,6 +541,11 @@ warehouses_service = WarehousesService()
 inventory_transactions_service = InventoryTransactionsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
+)
+cycle_counts_service = CycleCountsService(
+    items_service=inventory_items_service,
+    warehouses_service=warehouses_service,
+    inventory_transactions_service=inventory_transactions_service,
 )
 
 
@@ -1851,6 +1863,201 @@ def get_inventory_stock_balance(
     if balance is None:
         raise HTTPException(status_code=404, detail="Item or warehouse not found for stock balance lookup.")
     return {"stock_balance": balance}
+
+
+@app.get("/api/erp/inventory/cycle-counts")
+def list_cycle_counts() -> dict[str, Any]:
+    cycle_counts = cycle_counts_service.list_cycle_counts()
+    return {"cycle_counts": cycle_counts, "count": len(cycle_counts)}
+
+
+@app.get("/api/erp/inventory/cycle-counts/{cycle_count_id}")
+def get_cycle_count_detail(cycle_count_id: str) -> dict[str, Any]:
+    return cycle_counts_service.get_cycle_count_detail(cycle_count_id)
+
+
+@app.post("/api/erp/inventory/cycle-counts/preview")
+def preview_create_cycle_count(request: CycleCountCreateRequest) -> dict[str, Any]:
+    return cycle_counts_service.preview_create(request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/commit")
+def commit_create_cycle_count(
+    request: CycleCountCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/preview")
+def preview_update_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountUpdateRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_update(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/commit")
+def commit_update_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_update(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/start/preview")
+def preview_start_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_start(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/start/commit")
+def commit_start_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_start(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/results/preview")
+def preview_cycle_count_results(
+    cycle_count_id: str,
+    request: CycleCountResultsRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_results(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/results/commit")
+def commit_cycle_count_results(
+    cycle_count_id: str,
+    request: CycleCountResultsRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_results(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/submit/preview")
+def preview_submit_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_submit(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/submit/commit")
+def commit_submit_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_submit(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/approve/preview")
+def preview_approve_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_approve(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/approve/commit")
+def commit_approve_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_approve(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/reject/preview")
+def preview_reject_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_reject(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/reject/commit")
+def commit_reject_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_reject(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/post-adjustments/preview")
+def preview_post_cycle_count_adjustments(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_post_adjustments(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/post-adjustments/commit")
+def commit_post_cycle_count_adjustments(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_post_adjustments(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/preview")
+def preview_cancel_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+) -> dict[str, Any]:
+    return cycle_counts_service.preview_cancel(cycle_count_id, request)
+
+
+@app.post("/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/commit")
+def commit_cancel_cycle_count(
+    cycle_count_id: str,
+    request: CycleCountActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cycle_counts_service.commit_cancel(
+        cycle_count_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
 
 
 @app.post("/api/erp/inventory/transactions/preview")

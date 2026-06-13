@@ -40,12 +40,13 @@ Already present:
 - ERP-05-02 Accounts Payable Payment Runs workflow with eligible Posted invoice selection, header/line CSV persistence, submit/approve/reject/schedule/paid/cancel/void transitions, invoice payment status updates, future Cash Management obligation helper, modal preview, confirmed commit, and audit append.
 - ERP-06-01 Inventory Item Master and Warehouses workflows with modal preview, confirmed commit, CSV persistence, transaction-eligibility helpers, and audit append.
 - ERP-06-02 Inventory Transactions workflow with receipt, issue, transfer, adjustment, post, void, derived stock balances, valuation input helper, modal preview, confirmed commit, CSV persistence, and audit append.
+- ERP-06-03 Inventory Cycle Counts workflow with stock-balance-derived system quantities, count result entry, submit/approve/reject/cancel/post-adjustments transitions, adjustment transaction posting for approved variances, CSV persistence, modal preview, confirmed commit, audit append, and reporting helper surfaces.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR, Inventory receiving integration/valuation reports/cycle counts, Fixed Assets, broader Reporting, and Close workflows.
+- AR, Inventory receiving integration/valuation reports, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -472,7 +473,7 @@ Explicitly not implemented in ERP-05-02:
 
 ## Sprint ERP-06: Inventory Foundations
 
-Status: Item Master and Warehouses implemented as ERP-06-01. Inventory Transactions implemented as ERP-06-02. Inventory valuation postings/reports, receiving-to-inventory movement integration, cycle counts, reservations, and lot/batch/serial tracking remain unimplemented.
+Status: Item Master and Warehouses implemented as ERP-06-01. Inventory Transactions implemented as ERP-06-02. Cycle Counts implemented as ERP-06-03. Inventory valuation postings/reports, receiving-to-inventory movement integration, reservations, and lot/batch/serial tracking remain unimplemented.
 
 ERP-06-01 implemented:
 
@@ -565,6 +566,50 @@ Explicitly not implemented in ERP-06-02:
 - Automated General Ledger journal entry creation for inventory movements.
 - Lot, batch, serial, reservation, or allocation workflows.
 
+ERP-06-03 implemented:
+
+- `data/erp/cycle_counts.csv`.
+- `data/erp/cycle_count_lines.csv`.
+- `app/backend/erp_cycle_counts.py` service.
+- `GET /api/erp/inventory/cycle-counts` and detail `GET /api/erp/inventory/cycle-counts/{cycle_count_id}`.
+- Preview and commit endpoints for create, Draft update, start, enter results, submit, approve, reject, post adjustments, and cancel.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Cycle, Full, Spot, and ABC count types.
+- Draft, Counting, Pending Review, Approved, Posted, Rejected, and Canceled statuses.
+- System quantities derived from posted stock balances at create/start time.
+- Variance quantity and value calculation from counted quantity, system quantity, and Item Master standard cost.
+- Approved variance posting creates and posts an Inventory Transaction of type Adjustment where variances exist.
+- Zero-variance approved counts can be posted without creating an adjustment transaction.
+- Inventory page with Cycle Counts table, create/edit/results/action modal, line-entry grid, live variance summary, status badges, validation display, preview state, and confirmed commit.
+- Reusable helpers for cycle count variance history, open cycle count summary, and posted adjustment linkage summary.
+
+ERP-06-03 validation:
+
+- Count number is required and unique.
+- Count type, warehouse, count date, and at least one line are required.
+- Warehouses must exist and be Active.
+- Counted items must exist, be Active, and be inventory-tracked.
+- Blocked, Inactive, Retired, and non-inventory-tracked items are rejected.
+- Duplicate item lines for the same warehouse are rejected.
+- Counted quantity may remain blank in Draft or Counting, but is required before submit.
+- Counted quantity cannot be negative.
+- Variance quantity must equal counted quantity minus system quantity.
+- Variance value must equal variance quantity multiplied by unit cost.
+- Variance reason code is required when variance quantity is non-zero.
+- Supported transitions are Draft to Counting, Counting to Pending Review or Canceled, Pending Review to Approved or Rejected, Approved to Posted, and Rejected to Canceled.
+- Rejected-to-Counting recount behavior is documented as future work and is not implemented.
+- Posted and Canceled counts are immutable.
+- Preview paths do not mutate cycle count CSV files, inventory transaction CSV files, stock balances, or audit files.
+
+Explicitly not implemented in ERP-06-03:
+
+- Procurement Receiving auto-creation of inventory transactions.
+- Inventory valuation reports.
+- Automated General Ledger journal entry creation for count adjustments.
+- Recount workflow from Rejected back to Counting.
+- Lot, batch, serial, reservation, or allocation workflows.
+
 ## Later Domain Sprints
 
 After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, and AP Invoices are stable:
@@ -573,7 +618,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 2. Posted journal reversal workflow.
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
-5. Receiving-to-inventory integration, cycle counts, inventory valuation reporting, and lot/batch/serial controls.
+5. Receiving-to-inventory integration, inventory valuation reporting, and lot/batch/serial controls.
 6. Customer management, AR invoices, cash receipts, AR aging.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.
