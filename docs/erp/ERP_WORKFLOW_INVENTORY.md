@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, and Receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, and Inventory Warehouses. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, and Warehouses use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -46,6 +46,12 @@ The repository supports simulator operations, General Ledger transactional workf
 | Receiving matching helper | API/helper surface | `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` | No | None | Reads posted receipt lines and PO lines for AP invoice matching |
 | Receiving preview | Procurement modal | `POST /api/erp/procurement/receipts/preview`, `POST /api/erp/procurement/receipts/{receipt_id}/void/preview` | No | None | Standard preview response and preview hash |
 | Receiving commit | Procurement modal | `POST /api/erp/procurement/receipts/commit`, `POST /api/erp/procurement/receipts/{receipt_id}/void/commit` | Writes/updates receipt header/line CSV records and updates PO line received quantities/status | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Item Master list | Inventory page | `GET /api/erp/inventory/items` | No | None | Reads `data/erp/items.csv` |
+| Item Master preview | Inventory modal | `POST /api/erp/inventory/items/preview`, `POST /api/erp/inventory/items/{item_id}/preview`, `POST /api/erp/inventory/items/{item_id}/status/preview` | No | None | Standard preview response and preview hash |
+| Item Master commit | Inventory modal | `POST /api/erp/inventory/items/commit`, `POST /api/erp/inventory/items/{item_id}/commit`, `POST /api/erp/inventory/items/{item_id}/status/commit` | Writes/updates item CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Warehouses list | Inventory page | `GET /api/erp/inventory/warehouses` | No | None | Reads `data/erp/warehouses.csv` |
+| Warehouses preview | Inventory modal | `POST /api/erp/inventory/warehouses/preview`, `POST /api/erp/inventory/warehouses/{warehouse_id}/preview`, `POST /api/erp/inventory/warehouses/{warehouse_id}/status/preview` | No | None | Standard preview response and preview hash |
+| Warehouses commit | Inventory modal | `POST /api/erp/inventory/warehouses/commit`, `POST /api/erp/inventory/warehouses/{warehouse_id}/commit`, `POST /api/erp/inventory/warehouses/{warehouse_id}/status/commit` | Writes/updates warehouse CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -59,7 +65,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving, and ERP-05 uses it for AP Invoices and Payment Runs. AR, Inventory, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, and ERP-06 uses it for Inventory Item Master and Warehouses. AR, Inventory transactions/valuation/cycle counts, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -90,7 +96,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Procurement, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master and Warehouses. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -405,11 +411,62 @@ Validation and transition behavior:
 - Rejected-to-Draft resubmission, paid payment reversals, bank posting, and payment file generation are future workflows.
 - Preview paths do not mutate payment run, payment run line, AP invoice, or audit files.
 
+## ERP-06-01 Inventory Item Master and Warehouses Status
+
+ERP-06-01 added the first Inventory master-data workflows.
+
+Implemented behavior:
+
+- Inventory page renders Item Master and Warehouses sections instead of a placeholder.
+- Item Master table shows item number, name, type, category, UOM, track-inventory flag, valuation method, standard cost, status, and create/edit/status actions.
+- Item modal supports create, Draft edit, status action, validation display, preview, and commit.
+- Warehouse table shows warehouse code, name, type, site, country, negative-stock flag, status, and create/edit/status actions.
+- Warehouse modal supports create, Draft edit, status action, validation display, preview, and commit.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every item commit appends an Item Master audit event to `metadata/workflow_operations.json`.
+- Every warehouse commit appends a Warehouses audit event to `metadata/workflow_operations.json`.
+- Operational item records persist to `data/erp/items.csv`.
+- Operational warehouse records persist to `data/erp/warehouses.csv`.
+- Item helper surfaces expose Active-only transaction eligibility, tracked-item checks, and standard cost lookup for future inventory transactions and valuation.
+- Warehouse helper surface exposes Active-only transaction eligibility for future inventory transactions.
+
+Validation and transition behavior:
+
+- Item number is required and unique.
+- Item name, item type, category, and UOM are required.
+- Item type supports Inventory, Non-Inventory, Service, and Consumable.
+- Tracked items require Standard Cost, Average Cost, or FIFO valuation method.
+- Active tracked items require standard cost and valuation method.
+- Standard cost must be non-negative when supplied.
+- Optional item GL account codes must reference Active posting Chart of Accounts records.
+- Draft items can become Active or Inactive.
+- Active items can become Blocked, Inactive, or Retired.
+- Blocked items can return to Active or become Inactive.
+- Inactive items can become Retired.
+- Retired items are terminal in the current workflow.
+- Warehouse code is required and unique.
+- Warehouse name, warehouse type, site code, and country are required.
+- Warehouse type supports Main, Regional, Production, Distribution, and Virtual.
+- Draft warehouses can become Active or Inactive.
+- Active warehouses can become Blocked, Inactive, or Retired.
+- Blocked warehouses can return to Active or become Inactive.
+- Inactive warehouses can become Retired.
+- Retired warehouses are terminal in the current workflow.
+- Preview paths do not mutate item, warehouse, or audit files.
+
+Explicitly still pending:
+
+- Inventory transactions, on-hand balances, transfers, adjustments, reservations, and cycle counts.
+- Receiving integration that creates inventory movements.
+- Inventory valuation reports and automated General Ledger inventory postings.
+- Lot, batch, and serial tracking workflows.
+- Audit Log read/filter API.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Purchase Orders, and Receiving.
-- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, and Receiving.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, and `receipt_lines.csv`.
+- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, and Warehouses.
+- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, and Warehouses.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, and `warehouses.csv`.
 - Reporting APIs beyond Trial Balance.
 - No role-aware workflow gates.
 
@@ -429,9 +486,10 @@ Validation and transition behavior:
 | PR-01 Purchase Requisition | `data/erp/requisitions.csv`, `data/erp/requisition_lines.csv`, Procurement modal UI, preview/commit endpoints, approval scaffold, PO eligibility helper, audit append | Implemented |
 | PO-01 Purchase Order | `data/erp/purchase_orders.csv`, `data/erp/purchase_order_lines.csv`, Procurement modal UI, preview/commit endpoints, requisition conversion, issue transition, receiving/matching helpers, audit append | Implemented |
 | REC-01 Receiving | `data/erp/receipts.csv`, `data/erp/receipt_lines.csv`, Procurement Receiving UI, preview/commit/void endpoints, PO quantity updates, audit append | Implemented |
-| INV-01 Item Master | NetSuite `items` and SAP `material_master` exist | Not implemented as operational workflow |
-| INV-02 Inventory Transaction | SAP `inventory_movements` exists | Not implemented as operational workflow |
-| INV-03 Cycle Count | No cycle count workflow/table found | Missing |
+| INV-01 Item Master | `data/erp/items.csv`, Inventory modal UI, preview/commit endpoints, Active-only eligibility helper, standard cost helper, audit append | Implemented |
+| INV-02 Warehouses | `data/erp/warehouses.csv`, Inventory modal UI, preview/commit endpoints, Active-only eligibility helper, audit append | Implemented |
+| INV-03 Inventory Transaction | SAP `inventory_movements` exists | Not implemented as operational workflow |
+| INV-04 Cycle Count | No cycle count workflow/table found | Missing |
 | FA-01 Asset Acquisition | No fixed asset table found | Missing |
 | FA-02 Depreciation Schedule | No depreciation schedule table found | Missing |
 | FA-03 Asset Transfer/Disposal | No fixed asset lifecycle records found | Missing |

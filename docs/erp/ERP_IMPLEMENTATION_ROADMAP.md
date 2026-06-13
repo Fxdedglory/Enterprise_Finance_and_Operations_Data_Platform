@@ -38,12 +38,13 @@ Already present:
 - ERP-04-04 Procurement Receiving workflow with receipt header/line CSV persistence, Issued/Partially Received PO eligibility, PO line received quantity updates, void reversal, receipt-backed matching helper, modal preview, confirmed commit, and audit append.
 - ERP-05-01 Accounts Payable AP Invoices workflow with Non-PO invoices, PO-backed receipt matching, match detail persistence, approval/post/void transitions, payment eligibility helper, modal preview, confirmed commit, and audit append.
 - ERP-05-02 Accounts Payable Payment Runs workflow with eligible Posted invoice selection, header/line CSV persistence, submit/approve/reject/schedule/paid/cancel/void transitions, invoice payment status updates, future Cash Management obligation helper, modal preview, confirmed commit, and audit append.
+- ERP-06-01 Inventory Item Master and Warehouses workflows with modal preview, confirmed commit, CSV persistence, transaction-eligibility helpers, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR, Inventory, Fixed Assets, broader Reporting, and Close workflows.
+- AR, Inventory transactions/valuation/cycle counts, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -373,7 +374,7 @@ ERP-04-04 validation:
 Explicitly not implemented in ERP-04-04:
 
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
-- Full Inventory item master or inventory transactions.
+- Inventory Item Master and Warehouses, implemented later in ERP-06-01, and inventory transactions.
 - PO revision and manual close workflows.
 - AR, Fixed Assets, reporting package beyond Trial Balance, and close workflows.
 
@@ -425,7 +426,7 @@ Explicitly not implemented in ERP-05-01:
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
-- AR, Inventory item master/transactions, Fixed Assets, and financial close.
+- AR, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
 
 ERP-05-02 implemented:
 
@@ -468,6 +469,54 @@ Explicitly not implemented in ERP-05-02:
 - Rejected payment run resubmission to Draft.
 - AP aging report.
 
+## Sprint ERP-06: Inventory Foundations
+
+Status: Item Master and Warehouses implemented as ERP-06-01. Inventory transactions, valuation postings/reports, receiving-to-inventory movement integration, transfers, adjustments, cycle counts, and lot/batch/serial tracking remain unimplemented.
+
+ERP-06-01 implemented:
+
+- `data/erp/items.csv`.
+- `data/erp/warehouses.csv`.
+- `app/backend/erp_inventory.py` service.
+- `GET /api/erp/inventory/items`.
+- Preview and commit endpoints for item create, Draft update, and status change.
+- `GET /api/erp/inventory/warehouses`.
+- Preview and commit endpoints for warehouse create, Draft update, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Inventory page with Item Master and Warehouses tables, create/edit/status modals, validation errors, preview state, and confirmed commit.
+- Item helper surfaces for transaction eligibility, inventory tracking, and standard cost lookup.
+- Warehouse helper surface for transaction eligibility.
+
+ERP-06-01 validation:
+
+- Item number is required and unique.
+- Item name, item type, category, and unit of measure are required.
+- Item type supports Inventory, Non-Inventory, Service, and Consumable.
+- Track-inventory values must be boolean-compatible.
+- Standard cost must be non-negative when supplied.
+- Tracked items require a supported valuation method: Standard Cost, Average Cost, or FIFO.
+- Active tracked items require standard cost and valuation method.
+- Optional item GL account codes must reference Active posting Chart of Accounts records.
+- Item statuses support Draft, Active, Blocked, Inactive, and Retired.
+- Blocked, Inactive, and Retired items are not transaction eligible.
+- Warehouse code is required and unique.
+- Warehouse name, warehouse type, site code, and country are required.
+- Warehouse type supports Main, Regional, Production, Distribution, and Virtual.
+- Allow-negative-stock values must be boolean-compatible.
+- Warehouse statuses support Draft, Active, Blocked, Inactive, and Retired.
+- Blocked, Inactive, and Retired warehouses are not transaction eligible.
+- Invalid item and warehouse status transitions are rejected.
+- Preview paths do not mutate `data/erp/items.csv`, `data/erp/warehouses.csv`, or audit files.
+
+Explicitly not implemented in ERP-06-01:
+
+- Inventory transactions or on-hand balance records.
+- Inventory valuation reports or GL inventory postings.
+- Receiving integration that creates inventory movements.
+- Transfers, adjustments, cycle counts, physical counts, or reservations.
+- Lot, batch, or serial tracking workflows.
+
 ## Later Domain Sprints
 
 After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, and AP Invoices are stable:
@@ -476,7 +525,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 2. Posted journal reversal workflow.
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
-5. Item master, warehouses, inventory transactions, cycle counts.
+5. Inventory transactions, receiving integration, cycle counts, and valuation.
 6. Customer management, AR invoices, cash receipts, AR aging.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.

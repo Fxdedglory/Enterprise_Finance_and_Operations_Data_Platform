@@ -38,6 +38,16 @@ from app.backend.erp_fiscal_periods import (
     FiscalPeriodStatusRequest,
     FiscalPeriodUpdateRequest,
 )
+from app.backend.erp_inventory import (
+    InventoryItemCreateRequest,
+    InventoryItemsService,
+    InventoryItemStatusRequest,
+    InventoryItemUpdateRequest,
+    WarehouseCreateRequest,
+    WarehousesService,
+    WarehouseStatusRequest,
+    WarehouseUpdateRequest,
+)
 from app.backend.erp_journal_entries import (
     JournalEntriesService,
     JournalEntryActionRequest,
@@ -513,6 +523,8 @@ payment_runs_service = PaymentRunsService(
     ap_invoices_service=ap_invoices_service,
     vendor_management_service=vendor_management_service,
 )
+inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
+warehouses_service = WarehousesService()
 
 
 app.add_middleware(
@@ -1667,6 +1679,134 @@ def commit_void_receipt(
 ) -> dict[str, Any]:
     return receiving_service.commit_void(
         receipt_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/inventory/items")
+def list_inventory_items() -> dict[str, Any]:
+    items = inventory_items_service.list_items()
+    return {"items": items, "count": len(items)}
+
+
+@app.post("/api/erp/inventory/items/preview")
+def preview_create_inventory_item(request: InventoryItemCreateRequest) -> dict[str, Any]:
+    return inventory_items_service.preview_create(request)
+
+
+@app.post("/api/erp/inventory/items/commit")
+def commit_create_inventory_item(
+    request: InventoryItemCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_items_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/items/{item_id}/preview")
+def preview_update_inventory_item(
+    item_id: str,
+    request: InventoryItemUpdateRequest,
+) -> dict[str, Any]:
+    return inventory_items_service.preview_update(item_id, request)
+
+
+@app.post("/api/erp/inventory/items/{item_id}/commit")
+def commit_update_inventory_item(
+    item_id: str,
+    request: InventoryItemUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_items_service.commit_update(
+        item_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/items/{item_id}/status/preview")
+def preview_inventory_item_status_change(
+    item_id: str,
+    request: InventoryItemStatusRequest,
+) -> dict[str, Any]:
+    return inventory_items_service.preview_status_change(item_id, request)
+
+
+@app.post("/api/erp/inventory/items/{item_id}/status/commit")
+def commit_inventory_item_status_change(
+    item_id: str,
+    request: InventoryItemStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_items_service.commit_status_change(
+        item_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/inventory/warehouses")
+def list_inventory_warehouses() -> dict[str, Any]:
+    warehouses = warehouses_service.list_warehouses()
+    return {"warehouses": warehouses, "count": len(warehouses)}
+
+
+@app.post("/api/erp/inventory/warehouses/preview")
+def preview_create_warehouse(request: WarehouseCreateRequest) -> dict[str, Any]:
+    return warehouses_service.preview_create(request)
+
+
+@app.post("/api/erp/inventory/warehouses/commit")
+def commit_create_warehouse(
+    request: WarehouseCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return warehouses_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/warehouses/{warehouse_id}/preview")
+def preview_update_warehouse(
+    warehouse_id: str,
+    request: WarehouseUpdateRequest,
+) -> dict[str, Any]:
+    return warehouses_service.preview_update(warehouse_id, request)
+
+
+@app.post("/api/erp/inventory/warehouses/{warehouse_id}/commit")
+def commit_update_warehouse(
+    warehouse_id: str,
+    request: WarehouseUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return warehouses_service.commit_update(
+        warehouse_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/warehouses/{warehouse_id}/status/preview")
+def preview_warehouse_status_change(
+    warehouse_id: str,
+    request: WarehouseStatusRequest,
+) -> dict[str, Any]:
+    return warehouses_service.preview_status_change(warehouse_id, request)
+
+
+@app.post("/api/erp/inventory/warehouses/{warehouse_id}/status/commit")
+def commit_warehouse_status_change(
+    warehouse_id: str,
+    request: WarehouseStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return warehouses_service.commit_status_change(
+        warehouse_id,
         request,
         confirmation_header=x_confirm_generation,
     )

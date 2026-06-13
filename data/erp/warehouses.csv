@@ -1,0 +1,1 @@
+warehouse_id,warehouse_code,warehouse_name,warehouse_type,site_code,status,manager,address_line1,address_line2,city,state,postal_code,country,allow_negative_stock,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

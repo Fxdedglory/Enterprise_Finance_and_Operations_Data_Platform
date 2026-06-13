@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, and the ERP-05 AP Invoice and Payment Run operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master and Warehouse operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -851,9 +851,117 @@ Payment Runs select eligible AP invoices through the ERP-05-01 AP invoice paymen
 
 The future Cash Management integration can read Scheduled and Paid obligations through `PaymentRunsService.list_cash_management_obligations` and `GET /api/erp/ap/payment-runs/cash-management-obligations`. ERP-05-02 does not create bank ledger records, bank account master data, bank reconciliation records, payment files, remittance advice, or automated General Ledger payment journals. `source_operation_id` links each committed payment run header and line to the corresponding event in `metadata/workflow_operations.json`.
 
+## ERP-06-01 Inventory Operational Files
+
+`data/erp/items.csv` is the operational Inventory item master file. It is maintained by `app/backend/erp_inventory.py` and written only by confirmed commit endpoints.
+
+Item fields:
+
+```text
+item_id
+item_number
+item_name
+item_type
+category
+uom
+track_inventory
+standard_cost
+valuation_method
+default_purchase_account_code
+inventory_asset_account_code
+cogs_account_code
+status
+effective_date
+retired_date
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported item types:
+
+```text
+Inventory
+Non-Inventory
+Service
+Consumable
+```
+
+Supported item valuation methods:
+
+```text
+Standard Cost
+Average Cost
+FIFO
+```
+
+Supported item statuses:
+
+```text
+Draft
+Active
+Blocked
+Inactive
+Retired
+```
+
+Tracked items require a valuation method. Active tracked items require both valuation method and standard cost. Optional item GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. Only Active items are transaction eligible for future inventory movement workflows. Blocked, Inactive, and Retired items are not transaction eligible. `InventoryItemsService.is_inventory_tracked_item` and `InventoryItemsService.standard_cost_for_item` expose item controls for later inventory transactions and valuation without implementing those movements in ERP-06-01.
+
+`data/erp/warehouses.csv` is the operational Inventory warehouse master file. It is maintained by `app/backend/erp_inventory.py` and written only by confirmed commit endpoints.
+
+Warehouse fields:
+
+```text
+warehouse_id
+warehouse_code
+warehouse_name
+warehouse_type
+site_code
+status
+manager
+address_line1
+address_line2
+city
+state
+postal_code
+country
+allow_negative_stock
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported warehouse types:
+
+```text
+Main
+Regional
+Production
+Distribution
+Virtual
+```
+
+Supported warehouse statuses:
+
+```text
+Draft
+Active
+Blocked
+Inactive
+Retired
+```
+
+Only Active warehouses are transaction eligible for future inventory movement workflows. Blocked, Inactive, and Retired warehouses are not transaction eligible. `WarehousesService.is_warehouse_transaction_eligible` exposes that gate without implementing transactions or on-hand balances in ERP-06-01.
+
 ## Target Operational ERP Files
 
-Most roadmap domain files are not present yet.
+Some roadmap domain files are not present yet.
 
 | Target File | Status | Existing Source Analogue |
 | --- | --- | --- |
@@ -877,8 +985,8 @@ Most roadmap domain files are not present yet.
 | `data/erp/purchase_order_lines.csv` | Present | `data/synthetic/netsuite/purchase_order_lines.csv` |
 | `data/erp/receipts.csv` | Present | `data/synthetic/sap_hana/goods_receipts.csv` |
 | `data/erp/receipt_lines.csv` | Present | `data/synthetic/sap_hana/goods_receipts.csv` |
-| `data/erp/items.csv` | Missing | `data/synthetic/netsuite/items.csv`, `data/synthetic/sap_hana/material_master.csv` |
-| `data/erp/warehouses.csv` | Missing | `data/synthetic/sap_hana/storage_locations.csv` |
+| `data/erp/items.csv` | Present | `data/synthetic/netsuite/items.csv`, `data/synthetic/sap_hana/material_master.csv` |
+| `data/erp/warehouses.csv` | Present | `data/synthetic/sap_hana/storage_locations.csv` |
 | `data/erp/inventory_transactions.csv` | Missing | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/fixed_assets.csv` | Missing | None found |
 | `data/erp/depreciation_schedules.csv` | Missing | None found |
