@@ -234,7 +234,7 @@ const erpDashboardModules = [
   {
     label: "Fixed Assets",
     description: "Capitalization, depreciation, transfers, disposals, and asset register.",
-    status: "Workflow pending",
+    status: "Asset workflow live",
     route: "Fixed Assets",
     icon: Database,
   },
@@ -297,11 +297,12 @@ const erpPageConfig = {
     ],
   },
   "Fixed Assets": {
-    description: "Prepare asset register, acquisition, depreciation, transfer, and disposal controls.",
+    description: "Maintain the asset register and acquire fixed assets through modal preview, capitalization validation, confirmed commit, and workflow audit events.",
     statusCards: [
-      ["Asset Register", "Pending", "Asset acquisition and capitalization preview workflows are not active yet."],
-      ["Depreciation", "Pending", "Schedule generation and depreciation posting are planned."],
-      ["Disposal", "Pending", "Gain/loss preview and disposal audit controls are pending."],
+      ["Asset Register", "Active", "Create and edit Draft asset acquisitions with non-mutating previews and confirmed commits."],
+      ["Capitalization", "Active", "Capitalization validates placed-in-service dates, open fiscal periods, and GL account references."],
+      ["Depreciation", "Pending", "Straight Line eligibility is captured; schedule generation and posting are planned."],
+      ["Disposal", "Pending", "Gain/loss preview and disposal accounting controls remain future work."],
     ],
   },
   "Financial Reporting": {
@@ -348,6 +349,10 @@ const warehouseStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
 const inventoryTransactionTypes = ["Receipt", "Issue", "Transfer", "Adjustment"];
 const adjustmentDirections = ["Increase", "Decrease"];
 const cycleCountTypes = ["Cycle", "Full", "Spot", "ABC"];
+const fixedAssetTypes = ["Equipment", "Vehicle", "Furniture", "Building", "Leasehold Improvement", "Software", "Other"];
+const fixedAssetDepreciationMethods = ["Straight Line", "None"];
+const fixedAssetStatuses = ["Draft", "Active", "Impaired", "Retired", "Disposed"];
+const fixedAssetCapitalizationStatuses = ["Draft", "Capitalized", "Not Capitalized"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -702,6 +707,44 @@ function defaultWarehouseForm(warehouse = {}) {
     country: warehouse.country ?? "US",
     allow_negative_stock: warehouse.allow_negative_stock ?? false,
     actor: warehouse.updated_by || warehouse.created_by || "warehouse.manager@example.com",
+  };
+}
+
+function defaultFixedAssetForm(asset = {}) {
+  return {
+    asset_id: asset.asset_id ?? "",
+    asset_number: asset.asset_number ?? "",
+    asset_name: asset.asset_name ?? "",
+    asset_category: asset.asset_category ?? "",
+    asset_type: asset.asset_type ?? "Equipment",
+    description: asset.description ?? "",
+    acquisition_date: asset.acquisition_date || todayIso(),
+    placed_in_service_date: asset.placed_in_service_date ?? "",
+    posting_date: asset.posting_date || "",
+    period_id: asset.period_id ?? "",
+    acquisition_cost: asset.acquisition_cost ?? "0.00",
+    salvage_value: asset.salvage_value ?? "0.00",
+    useful_life_months: asset.useful_life_months ?? "60",
+    depreciation_method: asset.depreciation_method ?? "Straight Line",
+    depreciation_start_date: asset.depreciation_start_date ?? "",
+    location: asset.location ?? "",
+    department: asset.department ?? "",
+    custodian: asset.custodian ?? "",
+    vendor_id: asset.vendor_id ?? "",
+    ap_invoice_id: asset.ap_invoice_id ?? "",
+    po_id: asset.po_id ?? "",
+    serial_number: asset.serial_number ?? "",
+    manufacturer: asset.manufacturer ?? "",
+    model: asset.model ?? "",
+    asset_account_code: asset.asset_account_code ?? "",
+    accumulated_depreciation_account_code: asset.accumulated_depreciation_account_code ?? "",
+    depreciation_expense_account_code: asset.depreciation_expense_account_code ?? "",
+    gain_loss_account_code: asset.gain_loss_account_code ?? "",
+    notes: asset.notes ?? "",
+    status: asset.status ?? "Draft",
+    capitalization_status: asset.capitalization_status ?? "Draft",
+    retired_date: asset.retired_at ?? "",
+    actor: asset.updated_by || asset.created_by || asset.capitalized_by || "fixed.assets@example.com",
   };
 }
 
@@ -1570,6 +1613,87 @@ function warehouseWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function fixedAssetBookAmounts(form) {
+  const acquisitionCost = Number(form.acquisition_cost || 0);
+  const salvageValue = Number(form.salvage_value || 0);
+  const safeCost = Number.isFinite(acquisitionCost) ? acquisitionCost : 0;
+  const safeSalvage = Number.isFinite(salvageValue) ? salvageValue : 0;
+  return {
+    acquisitionCost: safeCost,
+    salvageValue: safeSalvage,
+    depreciableBasis: Math.max(safeCost - safeSalvage, 0),
+    accumulatedDepreciation: 0,
+    netBookValue: safeCost,
+  };
+}
+
+function fixedAssetRequestBody(form, modal) {
+  if (modal?.mode === "capitalize") {
+    return {
+      actor: form.actor,
+      placed_in_service_date: form.placed_in_service_date,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+    };
+  }
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+      retired_date: form.retired_date,
+    };
+  }
+  const common = {
+    asset_name: form.asset_name,
+    asset_category: form.asset_category,
+    asset_type: form.asset_type,
+    description: form.description,
+    acquisition_date: form.acquisition_date,
+    placed_in_service_date: form.placed_in_service_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    acquisition_cost: form.acquisition_cost,
+    salvage_value: form.salvage_value,
+    useful_life_months: form.useful_life_months,
+    depreciation_method: form.depreciation_method,
+    depreciation_start_date: form.depreciation_start_date,
+    location: form.location,
+    department: form.department,
+    custodian: form.custodian,
+    vendor_id: form.vendor_id,
+    ap_invoice_id: form.ap_invoice_id,
+    po_id: form.po_id,
+    serial_number: form.serial_number,
+    manufacturer: form.manufacturer,
+    model: form.model,
+    asset_account_code: form.asset_account_code,
+    accumulated_depreciation_account_code: form.accumulated_depreciation_account_code,
+    depreciation_expense_account_code: form.depreciation_expense_account_code,
+    gain_loss_account_code: form.gain_loss_account_code,
+    notes: form.notes,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    asset_number: form.asset_number,
+    ...common,
+  };
+}
+
+function fixedAssetWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/fa/fixed-assets";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.asset.asset_id}/${phase}`;
+  }
+  if (modal?.mode === "capitalize") {
+    return `${basePath}/${modal.asset.asset_id}/capitalize/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.asset.asset_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function inventoryTransactionLineTotal(line) {
   const quantity = Number(line.quantity || 0);
   const unitCost = Number(line.unit_cost || 0);
@@ -2206,6 +2330,13 @@ function App() {
   const [inventoryTransactionForm, setInventoryTransactionForm] = useState(() => defaultInventoryTransactionForm());
   const [inventoryTransactionPreview, setInventoryTransactionPreview] = useState(null);
   const [inventoryTransactionErrors, setInventoryTransactionErrors] = useState([]);
+  const [fixedAssets, setFixedAssets] = useState([]);
+  const [fixedAssetsLoading, setFixedAssetsLoading] = useState(false);
+  const [fixedAssetBusy, setFixedAssetBusy] = useState(false);
+  const [fixedAssetModal, setFixedAssetModal] = useState(null);
+  const [fixedAssetForm, setFixedAssetForm] = useState(() => defaultFixedAssetForm());
+  const [fixedAssetPreview, setFixedAssetPreview] = useState(null);
+  const [fixedAssetErrors, setFixedAssetErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -2516,6 +2647,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCycleCountsLoading(false);
+    }
+  }, []);
+
+  const loadFixedAssets = useCallback(async () => {
+    setFixedAssetsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/fa/fixed-assets");
+      setFixedAssets(payload.fixed_assets ?? []);
+      setFixedAssetErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Fixed Assets unavailable";
+      setFixedAssetErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetsLoading(false);
     }
   }, []);
 
@@ -3509,6 +3655,70 @@ function App() {
     }
   }
 
+  async function postFixedAssetWorkflow(phase, { confirm = false } = {}) {
+    if (!fixedAssetModal) return null;
+    const response = await fetch(apiUrl(fixedAssetWorkflowPath(fixedAssetModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(fixedAssetRequestBody(fixedAssetForm, fixedAssetModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewFixedAssetWorkflow() {
+    if (!fixedAssetModal) return;
+    setFixedAssetBusy(true);
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+    try {
+      const payload = await postFixedAssetWorkflow("preview");
+      setFixedAssetPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setFixedAssetErrors(errors);
+      setMessage(errors.length ? "Fixed Asset validation needs attention" : "Fixed Asset preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setFixedAssetErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFixedAssetBusy(false);
+    }
+  }
+
+  async function commitFixedAssetWorkflow() {
+    if (!fixedAssetModal || !fixedAssetPreview?.validation?.valid) return;
+    setFixedAssetBusy(true);
+    setFixedAssetErrors([]);
+    try {
+      await postFixedAssetWorkflow("commit", { confirm: true });
+      setMessage("Fixed Asset workflow committed");
+      setFixedAssetModal(null);
+      setFixedAssetPreview(null);
+      setFixedAssetForm(defaultFixedAssetForm());
+      await loadFixedAssets();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setFixedAssetErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFixedAssetBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -3835,6 +4045,14 @@ function App() {
     loadStockBalances,
     loadWarehouses,
   ]);
+
+  useEffect(() => {
+    if (active === "Fixed Assets") {
+      Promise.all([loadFixedAssets(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Fixed Assets data unavailable");
+      });
+    }
+  }, [active, loadChartAccounts, loadFiscalPeriods, loadFixedAssets]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -4749,6 +4967,74 @@ function App() {
     setInventoryTransactionErrors([]);
   }
 
+  function resetFixedAssetModal() {
+    setFixedAssetModal(null);
+    setFixedAssetForm(defaultFixedAssetForm());
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
+  function openFixedAssetCreate() {
+    setFixedAssetModal({ mode: "create", title: "Create Asset" });
+    setFixedAssetForm(defaultFixedAssetForm());
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
+  function openFixedAssetEdit(asset) {
+    setFixedAssetModal({ mode: "edit", title: "Edit Asset", asset });
+    setFixedAssetForm(defaultFixedAssetForm(asset));
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
+  function openFixedAssetCapitalize(asset) {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setFixedAssetModal({ mode: "capitalize", title: "Capitalize Asset", asset });
+    setFixedAssetForm(
+      defaultFixedAssetForm({
+        ...asset,
+        placed_in_service_date: asset.placed_in_service_date || todayIso(),
+        posting_date: asset.posting_date || openPeriod?.start_date || todayIso(),
+        period_id: asset.period_id || openPeriod?.period_id || "",
+      }),
+    );
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
+  function openFixedAssetStatus(asset, targetStatus) {
+    setFixedAssetModal({
+      mode: "status",
+      title: `${targetStatus} Asset`,
+      asset,
+      targetStatus,
+    });
+    setFixedAssetForm(
+      defaultFixedAssetForm({
+        ...asset,
+        status: targetStatus,
+        retired_at: targetStatus === "Retired" ? asset.retired_at || todayIso() : asset.retired_at,
+      }),
+    );
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
+  function updateFixedAssetForm(field, value) {
+    setFixedAssetForm((current) => {
+      if (field === "depreciation_method" && value === "None") {
+        return { ...current, depreciation_method: value, useful_life_months: "", depreciation_start_date: "" };
+      }
+      if (field === "depreciation_method" && current.useful_life_months === "") {
+        return { ...current, depreciation_method: value, useful_life_months: "60" };
+      }
+      return { ...current, [field]: value };
+    });
+    setFixedAssetPreview(null);
+    setFixedAssetErrors([]);
+  }
+
   function resetCycleCountModal() {
     setCycleCountModal(null);
     setCycleCountForm(defaultCycleCountForm());
@@ -5313,6 +5599,8 @@ function App() {
                 ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Inventory"
                 ? "Inventory: item master, warehouses, and inventory transactions use modal preview, confirmed commit, CSV persistence, stock balances, and workflow audit append."
+                : active === "Fixed Assets"
+                ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
                 : active === "Financial Reporting"
                 ? "Financial Reporting: Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports read posted ERP records without workflow audit append."
                 : isErpSection(active)
@@ -5677,7 +5965,30 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && erpPageConfig[active] && (
+        {active === "Fixed Assets" && (
+          <FixedAssetsPage
+            accounts={chartAccounts}
+            assets={fixedAssets}
+            busy={fixedAssetBusy}
+            errors={fixedAssetErrors}
+            fiscalPeriods={fiscalPeriods}
+            form={fixedAssetForm}
+            loading={fixedAssetsLoading}
+            modal={fixedAssetModal}
+            onCapitalize={openFixedAssetCapitalize}
+            onCloseModal={resetFixedAssetModal}
+            onCommit={commitFixedAssetWorkflow}
+            onCreate={openFixedAssetCreate}
+            onEdit={openFixedAssetEdit}
+            onFormChange={updateFixedAssetForm}
+            onPreview={previewFixedAssetWorkflow}
+            onRefresh={loadFixedAssets}
+            onStatusChange={openFixedAssetStatus}
+            preview={fixedAssetPreview}
+          />
+        )}
+
+        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -5765,7 +6076,7 @@ function ErpDashboardPage({ onNavigate }) {
         </Panel>
         <Panel title="Transactional Empty State" meta="shell only">
           <div className="empty-state tall">
-            ERP module pages are ready to host modal-first workflows. General Ledger, AP Vendor Management, and Procurement Purchase Requisitions are active; AR, Inventory, Fixed Assets, and subledger workflows remain staged for later sprints.
+            ERP module pages are ready to host modal-first workflows. General Ledger, AP, AR, Procurement, Inventory, and Fixed Assets workflows are active where scoped; remaining subledger lifecycle workflows are staged for later sprints.
           </div>
         </Panel>
       </section>
@@ -8656,6 +8967,611 @@ function WarehouseModal({ busy, errors, form, modal, onClose, onCommit, onFormCh
               <strong>{preview.preview.transaction_eligible_after_commit ? "Yes" : "No"}</strong>
             </div>
           </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function FixedAssetsPage({
+  accounts,
+  assets,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  loading,
+  modal,
+  onCapitalize,
+  onCloseModal,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  onStatusChange,
+  preview,
+}) {
+  const sortedAssets = [...assets].sort(
+    (left, right) =>
+      String(right.acquisition_date).localeCompare(String(left.acquisition_date)) ||
+      String(left.asset_number).localeCompare(String(right.asset_number)),
+  );
+  const draftCount = assets.filter((asset) => asset.status === "Draft").length;
+  const activeCount = assets.filter((asset) => asset.status === "Active").length;
+  const capitalizedCount = assets.filter((asset) => asset.capitalization_status === "Capitalized").length;
+  const acquisitionCost = assets.reduce((total, asset) => total + Number(asset.acquisition_cost || 0), 0);
+  const netBookValue = assets.reduce((total, asset) => total + Number(asset.net_book_value || 0), 0);
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open").length;
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Fixed Assets register status">
+        <Metric label="Assets" value={formatNumber(assets.length)} tone="teal" />
+        <Metric label="Draft" value={formatNumber(draftCount)} tone="amber" />
+        <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
+        <Metric label="Capitalized" value={formatNumber(capitalizedCount)} tone="green" />
+        <Metric label="Acquisition cost" value={formatMoney(acquisitionCost)} tone="violet" />
+        <Metric label="Net book" value={formatMoney(netBookValue)} tone="teal" />
+        <Metric label="Open periods" value={formatNumber(openPeriods)} tone="green" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Asset Register" meta={loading ? "loading" : `${assets.length} assets`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Capture fixed asset acquisitions as Draft register records, preview accounting impact, and commit only after validation passes.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+                <Plus size={16} />
+                <span>Create Asset</span>
+              </button>
+            </div>
+          </div>
+
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+
+          {sortedAssets.length ? (
+            <FixedAssetsTable
+              assets={sortedAssets}
+              busy={busy}
+              onCapitalize={onCapitalize}
+              onEdit={onEdit}
+              onStatusChange={onStatusChange}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No fixed assets exist yet. Create a Draft acquisition record, preview its book values, then capitalize it after an open fiscal period is available.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Acquisition Controls" meta="ERP-08 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, capitalization, and status actions validate before CSV writes."],
+              ["Confirmation", "Required", "Commit endpoints require X-Confirm-Generation: true before audit append."],
+              ["Book Values", "Captured", "Cost, salvage, depreciable basis, accumulated depreciation, and net book value are stored."],
+              ["Audit", "Appending", "Each commit appends a Fixed Assets workflow operation event."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Asset acquisition stores register and accounting readiness data; depreciation schedules and GL journals remain future workflows.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Capitalization Readiness" meta="open period controlled">
+          <ReadinessCards
+            cards={[
+              ["Period", openPeriods ? "Available" : "Needed", "Capitalization posting dates must resolve to an Open fiscal period."],
+              ["GL Accounts", "Validated", "Supplied Fixed Assets account codes must be Active posting Chart of Accounts records."],
+              ["Depreciation", "Eligibility", "Straight Line assets require useful life and placed-in-service date before capitalization."],
+              ["Posting", "Future", "Capitalization does not create a General Ledger journal in this sprint."],
+            ]}
+          />
+        </Panel>
+        <Panel title="Workflow Empty State" meta="future asset lifecycle">
+          <div className="empty-state tall">
+            Depreciation schedule generation, depreciation posting, asset transfer, impairment accounting, and disposal gain/loss workflows will be added in later Fixed Assets sprints.
+          </div>
+        </Panel>
+      </section>
+
+      {modal && (
+        <FixedAssetModal
+          accounts={accounts}
+          busy={busy}
+          errors={errors}
+          fiscalPeriods={fiscalPeriods}
+          form={form}
+          modal={modal}
+          onClose={onCloseModal}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onPreview={onPreview}
+          preview={preview}
+        />
+      )}
+    </>
+  );
+}
+
+function FixedAssetsTable({ assets, busy, onCapitalize, onEdit, onStatusChange }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Type</th>
+            <th>Dates</th>
+            <th>Book value</th>
+            <th>Capitalization</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {assets.map((asset) => (
+            <tr key={asset.asset_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{asset.asset_number}</span>
+                  <small>{asset.asset_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{asset.asset_type}</span>
+                  <small>{asset.asset_category}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{asset.acquisition_date}</span>
+                  <small>{asset.placed_in_service_date ? `Service ${asset.placed_in_service_date}` : "Not in service"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(asset.net_book_value)}</span>
+                  <small>Cost {formatMoney(asset.acquisition_cost)}</small>
+                </div>
+              </td>
+              <td>
+                <StatusBadge status={asset.capitalization_status} />
+              </td>
+              <td>
+                <StatusBadge status={asset.status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || asset.status !== "Draft"}
+                    onClick={() => onEdit(asset)}
+                    title="Edit draft fixed asset"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={busy || asset.status !== "Draft" || asset.capitalization_status === "Capitalized"}
+                    onClick={() => onCapitalize(asset)}
+                    title="Capitalize fixed asset"
+                    type="button"
+                  >
+                    <Play size={15} />
+                  </button>
+                  {fixedAssetActionsFor(asset).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(asset, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function fixedAssetActionsFor(asset) {
+  if (asset.status === "Draft") {
+    return [{ status: "Retired", label: "Retire draft asset", icon: Ban }];
+  }
+  if (asset.status === "Active") {
+    return [
+      { status: "Impaired", label: "Mark impaired", icon: AlertTriangle },
+      { status: "Retired", label: "Retire asset", icon: Ban },
+    ];
+  }
+  if (asset.status === "Impaired") {
+    return [
+      { status: "Active", label: "Reactivate impaired asset", icon: Unlock },
+      { status: "Retired", label: "Retire asset", icon: Ban },
+    ];
+  }
+  return [];
+}
+
+function FixedAssetModal({
+  accounts,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewAsset = preview?.preview?.asset;
+  const accountingImpact = preview?.preview?.accounting_impact ?? {};
+  const depreciationReadiness = preview?.preview?.depreciation_readiness ?? {};
+  const amounts = fixedAssetBookAmounts(form);
+  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+  const isStatusAction = modal?.mode === "status";
+  const isCapitalization = modal?.mode === "capitalize";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section aria-modal="true" className="workflow-modal" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Fixed Assets / Asset Register</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close modal" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {isStatusAction ? (
+          <div className="status-change-summary">
+            <span>Requested status change</span>
+            <strong>
+              {modal.asset.asset_number} from {modal.asset.status} to {modal.targetStatus}
+            </strong>
+            <p>Status changes append a Fixed Assets workflow audit event and do not create accounting entries.</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {modal.targetStatus === "Retired" && (
+              <label className="form-field">
+                <span>Retired date</span>
+                <input
+                  onChange={(event) => onFormChange("retired_date", event.target.value)}
+                  type="date"
+                  value={form.retired_date}
+                />
+              </label>
+            )}
+          </div>
+        ) : isCapitalization ? (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Asset</span>
+              <input disabled value={`${modal.asset.asset_number} - ${modal.asset.asset_name}`} />
+            </label>
+            <label className="form-field">
+              <span>Placed in service</span>
+              <input
+                onChange={(event) => onFormChange("placed_in_service_date", event.target.value)}
+                type="date"
+                value={form.placed_in_service_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Posting date</span>
+              <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+            </label>
+            <label className="form-field">
+              <span>Fiscal period</span>
+              <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                <option value="">Select open period</option>
+                {openPeriods.map((period) => (
+                  <option key={period.period_id} value={period.period_id}>
+                    {period.period_name} ({period.start_date} to {period.end_date})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            <div className="status-detail">
+              <strong>Capitalization sets the asset to Active and Capitalized; journal creation and depreciation schedules remain future workflows.</strong>
+            </div>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Asset number</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("asset_number", event.target.value)}
+                value={form.asset_number}
+              />
+            </label>
+            <label className="form-field">
+              <span>Asset name</span>
+              <input onChange={(event) => onFormChange("asset_name", event.target.value)} value={form.asset_name} />
+            </label>
+            <label className="form-field">
+              <span>Category</span>
+              <input onChange={(event) => onFormChange("asset_category", event.target.value)} value={form.asset_category} />
+            </label>
+            <label className="form-field">
+              <span>Asset type</span>
+              <select onChange={(event) => onFormChange("asset_type", event.target.value)} value={form.asset_type}>
+                {fixedAssetTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Acquisition date</span>
+              <input
+                onChange={(event) => onFormChange("acquisition_date", event.target.value)}
+                type="date"
+                value={form.acquisition_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Acquisition cost</span>
+              <input
+                onChange={(event) => onFormChange("acquisition_cost", event.target.value)}
+                step="0.01"
+                type="number"
+                value={form.acquisition_cost}
+              />
+            </label>
+            <label className="form-field">
+              <span>Salvage value</span>
+              <input
+                onChange={(event) => onFormChange("salvage_value", event.target.value)}
+                step="0.01"
+                type="number"
+                value={form.salvage_value}
+              />
+            </label>
+            <label className="form-field">
+              <span>Depreciable basis</span>
+              <input disabled value={formatMoney(amounts.depreciableBasis)} />
+            </label>
+            <label className="form-field">
+              <span>Depreciation method</span>
+              <select onChange={(event) => onFormChange("depreciation_method", event.target.value)} value={form.depreciation_method}>
+                {fixedAssetDepreciationMethods.map((method) => (
+                  <option key={method} value={method}>
+                    {method}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Useful life months</span>
+              <input
+                disabled={form.depreciation_method === "None"}
+                onChange={(event) => onFormChange("useful_life_months", event.target.value)}
+                type="number"
+                value={form.useful_life_months}
+              />
+            </label>
+            <label className="form-field">
+              <span>Placed in service</span>
+              <input
+                onChange={(event) => onFormChange("placed_in_service_date", event.target.value)}
+                type="date"
+                value={form.placed_in_service_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Depreciation start</span>
+              <input
+                disabled={form.depreciation_method === "None"}
+                onChange={(event) => onFormChange("depreciation_start_date", event.target.value)}
+                type="date"
+                value={form.depreciation_start_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Capitalization</span>
+              <select disabled value={form.capitalization_status}>
+                {fixedAssetCapitalizationStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Status</span>
+              <select disabled value={form.status}>
+                {fixedAssetStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Location</span>
+              <input onChange={(event) => onFormChange("location", event.target.value)} value={form.location} />
+            </label>
+            <label className="form-field">
+              <span>Department</span>
+              <input onChange={(event) => onFormChange("department", event.target.value)} value={form.department} />
+            </label>
+            <label className="form-field">
+              <span>Custodian</span>
+              <input onChange={(event) => onFormChange("custodian", event.target.value)} value={form.custodian} />
+            </label>
+            <label className="form-field">
+              <span>Vendor ID</span>
+              <input onChange={(event) => onFormChange("vendor_id", event.target.value)} value={form.vendor_id} />
+            </label>
+            <label className="form-field">
+              <span>AP invoice ID</span>
+              <input onChange={(event) => onFormChange("ap_invoice_id", event.target.value)} value={form.ap_invoice_id} />
+            </label>
+            <label className="form-field">
+              <span>PO ID</span>
+              <input onChange={(event) => onFormChange("po_id", event.target.value)} value={form.po_id} />
+            </label>
+            <label className="form-field">
+              <span>Serial number</span>
+              <input onChange={(event) => onFormChange("serial_number", event.target.value)} value={form.serial_number} />
+            </label>
+            <label className="form-field">
+              <span>Manufacturer</span>
+              <input onChange={(event) => onFormChange("manufacturer", event.target.value)} value={form.manufacturer} />
+            </label>
+            <label className="form-field">
+              <span>Model</span>
+              <input onChange={(event) => onFormChange("model", event.target.value)} value={form.model} />
+            </label>
+            <AccountCodeField
+              accounts={postingAccounts}
+              label="Asset account"
+              onChange={(value) => onFormChange("asset_account_code", value)}
+              value={form.asset_account_code}
+            />
+            <AccountCodeField
+              accounts={postingAccounts}
+              label="Accumulated depreciation account"
+              onChange={(value) => onFormChange("accumulated_depreciation_account_code", value)}
+              value={form.accumulated_depreciation_account_code}
+            />
+            <AccountCodeField
+              accounts={postingAccounts}
+              label="Depreciation expense account"
+              onChange={(value) => onFormChange("depreciation_expense_account_code", value)}
+              value={form.depreciation_expense_account_code}
+            />
+            <AccountCodeField
+              accounts={postingAccounts}
+              label="Gain loss account"
+              onChange={(value) => onFormChange("gain_loss_account_code", value)}
+              value={form.gain_loss_account_code}
+            />
+            <label className="form-field span-2">
+              <span>Description</span>
+              <textarea onChange={(event) => onFormChange("description", event.target.value)} rows={2} value={form.description} />
+            </label>
+            <label className="form-field span-2">
+              <span>Notes</span>
+              <textarea onChange={(event) => onFormChange("notes", event.target.value)} rows={2} value={form.notes} />
+            </label>
+            <label className="form-field span-2">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewAsset && (
+          <>
+            <div className="preview-summary">
+              <div>
+                <span>Asset</span>
+                <strong>
+                  {previewAsset.asset_number} - {previewAsset.asset_name}
+                </strong>
+              </div>
+              <div>
+                <span>Status</span>
+                <strong>
+                  {preview.preview.status_before
+                    ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                    : preview.preview.status_after}
+                </strong>
+              </div>
+              <div>
+                <span>Capitalization</span>
+                <strong>{preview.preview.capitalization_status_after}</strong>
+              </div>
+              <div>
+                <span>Depreciable basis</span>
+                <strong>{formatMoney(previewAsset.depreciable_basis)}</strong>
+              </div>
+              <div>
+                <span>Net book value</span>
+                <strong>{formatMoney(previewAsset.net_book_value)}</strong>
+              </div>
+            </div>
+            <div className="preview-summary">
+              <div>
+                <span>Posting period</span>
+                <strong>{accountingImpact.period_id || "Not selected"}</strong>
+              </div>
+              <div>
+                <span>Capitalized cost</span>
+                <strong>{formatMoney(accountingImpact.capitalized_cost)}</strong>
+              </div>
+              <div>
+                <span>Asset account</span>
+                <strong>{accountingImpact.asset_account_code || "Not supplied"}</strong>
+              </div>
+              <div>
+                <span>Depreciation ready</span>
+                <strong>{depreciationReadiness.eligible_after_capitalization ? "Eligible" : "Not ready"}</strong>
+              </div>
+              <div>
+                <span>Schedule</span>
+                <strong>Future workflow</strong>
+              </div>
+            </div>
+          </>
         )}
 
         <div className="modal-actions">

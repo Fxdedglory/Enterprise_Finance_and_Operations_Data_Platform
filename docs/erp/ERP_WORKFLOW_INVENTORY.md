@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, and Inventory Valuation reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance, Inventory Valuation, AR Aging, and Customer Balances are read-only reports.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, Inventory Valuation reporting, and Fixed Assets Asset Register and Acquisition. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance, Inventory Valuation, AR Aging, and Customer Balances are read-only reports.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -72,6 +72,9 @@ The repository supports simulator operations, General Ledger transactional workf
 | Cycle Counts list/detail | Inventory page | `GET /api/erp/inventory/cycle-counts`, `GET /api/erp/inventory/cycle-counts/{cycle_count_id}` | No | None | Reads `data/erp/cycle_counts.csv` and `data/erp/cycle_count_lines.csv` |
 | Cycle Counts preview | Inventory modal | `POST /api/erp/inventory/cycle-counts/preview`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/preview`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/{action_key}/preview` | No | None | Standard preview response, count variance summary, adjustment effect preview, and preview hash |
 | Cycle Counts commit | Inventory modal | `POST /api/erp/inventory/cycle-counts/commit`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/commit`, `POST /api/erp/inventory/cycle-counts/{cycle_count_id}/{action_key}/commit` | Writes/updates count header and line CSV records; approved variance posting creates posted adjustment transactions where needed | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Fixed Assets list/detail | Fixed Assets page | `GET /api/erp/fa/fixed-assets`, `GET /api/erp/fa/fixed-assets/{asset_id}` | No | None | Reads `data/erp/fixed_assets.csv` |
+| Fixed Assets preview | Fixed Assets modal | `POST /api/erp/fa/fixed-assets/preview`, `POST /api/erp/fa/fixed-assets/{asset_id}/preview`, `POST /api/erp/fa/fixed-assets/{asset_id}/capitalize/preview`, `POST /api/erp/fa/fixed-assets/{asset_id}/status/preview` | No | None | Standard preview response, accounting impact preview, depreciation readiness, book value scaffold, and preview hash |
+| Fixed Assets commit | Fixed Assets modal | `POST /api/erp/fa/fixed-assets/commit`, `POST /api/erp/fa/fixed-assets/{asset_id}/commit`, `POST /api/erp/fa/fixed-assets/{asset_id}/capitalize/commit`, `POST /api/erp/fa/fixed-assets/{asset_id}/status/commit` | Writes/updates fixed asset CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -85,7 +88,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, and ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts. Inventory Valuation, AR Aging, and Customer Balances are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts, and ERP-08 uses it for Fixed Assets Asset Register and Acquisition. Inventory Valuation, AR Aging, and Customer Balances are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, depreciation schedules/posting, asset transfer/disposal, Cash Management, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -116,7 +119,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Financial Reporting now hosts Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Fixed Assets now hosts Asset Register and Acquisition. Financial Reporting now hosts Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -300,7 +303,7 @@ Explicitly still pending:
 
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - PO revision and manual close workflows.
-- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
 - Audit Log read/filter API.
 
 ## ERP-04-04 Receiving Status
@@ -764,14 +767,57 @@ Explicitly not implemented:
 - Collections workflows.
 - Customer statement generation.
 - Cash Management bank reconciliation.
-- Fixed Assets or financial close.
+- Depreciation schedules, depreciation posting, fixed asset transfer/disposal, or financial close.
 - CSV export; this remains a near-term reporting follow-up.
+
+## ERP-08-01 Fixed Assets Asset Register and Acquisition Status
+
+ERP-08-01 added the first Fixed Assets operational workflow.
+
+Implemented behavior:
+
+- Fixed Assets page renders an Asset Register with empty state, status badges, capitalization status badges, create/edit/capitalize/status actions, accounting impact preview, depreciation readiness indicators, validation display, and confirmed commit controls.
+- `data/erp/fixed_assets.csv` stores committed Fixed Assets records.
+- `app/backend/erp_fixed_assets.py` provides the Fixed Assets service.
+- List/detail routes expose `GET /api/erp/fa/fixed-assets` and `GET /api/erp/fa/fixed-assets/{asset_id}`.
+- Preview and commit routes support create, Draft update, capitalization/activation, and controlled status changes.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Fixed Assets audit event to `metadata/workflow_operations.json`.
+- Supplied GL account codes validate through Chart of Accounts and must reference Active posting accounts.
+- Capitalization validates required placed-in-service data for depreciable assets and requires an Open fiscal period when posting date and period are supplied.
+- Book value fields initialize acquisition cost, salvage value, depreciable basis, accumulated depreciation, and net book value for future depreciation schedules.
+- Helper surfaces expose depreciable asset eligibility, Active asset lookup, asset book value, and asset register reporting inputs.
+
+ERP-08-01 validation:
+
+- Asset number is required and unique.
+- Asset name, asset category, asset type, acquisition date, depreciation method, acquisition cost, salvage value, and useful life rules are validated.
+- Acquisition cost and salvage value must be greater than or equal to zero; salvage value cannot exceed acquisition cost.
+- Depreciable basis equals acquisition cost minus salvage value.
+- Useful life months are required and positive when depreciation method is not `None`.
+- Supported asset types are Equipment, Vehicle, Furniture, Building, Leasehold Improvement, Software, and Other.
+- Supported depreciation methods are Straight Line and None.
+- Supported capitalization statuses are Draft, Capitalized, and Not Capitalized.
+- Supported asset statuses are Draft, Active, Impaired, Retired, and Disposed.
+- Draft assets may be edited; Active assets require controlled follow-up workflows for edits; Retired and Disposed assets are immutable.
+- Draft assets activate only through the capitalization workflow; Disposed is reserved for a future disposal workflow.
+- Preview paths do not mutate `data/erp/fixed_assets.csv` or workflow audit files.
+
+Explicitly not implemented in ERP-08-01:
+
+- Depreciation schedule generation.
+- Depreciation journal posting.
+- Automated GL journal entry creation for acquisition or capitalization.
+- Asset transfer workflow.
+- Asset disposal workflow.
+- Impairment accounting.
+- Fixed asset close checks.
 
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
-- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, and `cycle_count_lines.csv`.
+- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets Asset Register and Acquisition.
+- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets Asset Register and Acquisition.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, `cycle_count_lines.csv`, and `fixed_assets.csv`.
 - Reporting APIs beyond Trial Balance, Inventory Valuation, AR Aging, and Customer Balances.
 - No role-aware workflow gates.
 
@@ -795,7 +841,7 @@ Explicitly not implemented:
 | INV-02 Warehouses | `data/erp/warehouses.csv`, Inventory modal UI, preview/commit endpoints, Active-only eligibility helper, audit append | Implemented |
 | INV-03 Inventory Transaction | `data/erp/inventory_transactions.csv`, `data/erp/inventory_transaction_lines.csv`, Inventory modal UI, preview/commit/post/void endpoints, derived Stock Balances, valuation input helper, audit append | Implemented |
 | INV-04 Cycle Count | `data/erp/cycle_counts.csv`, `data/erp/cycle_count_lines.csv`, Inventory modal UI, preview/commit lifecycle endpoints, variance approval, posted adjustment transaction linkage, audit append | Implemented |
-| FA-01 Asset Acquisition | No fixed asset table found | Missing |
+| FA-01 Asset Acquisition | `data/erp/fixed_assets.csv`, Fixed Assets modal UI, preview/commit endpoints, capitalization/status actions, audit append | Implemented |
 | FA-02 Depreciation Schedule | No depreciation schedule table found | Missing |
 | FA-03 Asset Transfer/Disposal | No fixed asset lifecycle records found | Missing |
 | INV-05 Inventory Valuation | `GET /api/erp/reports/inventory-valuation`, Financial Reporting Inventory Valuation UI, Inventory page link | Implemented as read-only report |

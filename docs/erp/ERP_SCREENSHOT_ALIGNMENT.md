@@ -16,7 +16,7 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-07-04:
+Current UI after ERP-08-01:
 
 - Single-page React admin console.
 - Dark left sidebar.
@@ -27,6 +27,7 @@ Current UI after ERP-07-04:
 - Accounts Receivable page with active Customer Management, AR Invoices, and Cash Receipts tables; customer create/edit/status modal; AR invoice create/edit/action modal; cash receipt create/edit/action modal; customer and eligible invoice selectors; line/application grids; live invoice totals and applied/unapplied cash totals; credit hold warning; accounting and cash impact previews; validation display; preview summary; and confirmed commit controls.
 - Procurement page with active Purchase Requisitions, Purchase Orders, and Receiving tables; create/edit/action/void modals; line-entry grids; receipt remaining quantity display; live totals; validation display; preview summary; confirmed commit controls; approved requisition to PO conversion; and PO received quantity visibility.
 - Inventory page with active Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts sections; create/edit/status/post/void/results/action modals; item and warehouse selectors; transaction and count line grids; stock availability warning; live variance summaries; status badges; validation display; preview summary; confirmed commit controls; and a Stock Balances link to Inventory Valuation.
+- Fixed Assets page with active Asset Register and Acquisition workflow; asset table; create/edit/capitalize/status modal; Chart of Accounts selectors; Fiscal Period capitalization fields; accounting impact preview; depreciation readiness indicators; validation display; capitalization status badges; asset status badges; empty state; and confirmed commit controls.
 - Financial Reporting page with active Trial Balance, Inventory Valuation, AR Aging, and Customer Balance filters, report totals, currency-grouped AR totals, balanced/out-of-balance and missing-cost indicators, report tables, error states, and empty states.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
@@ -121,10 +122,10 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Trial Balance, Inventory Valuation, AR Aging, and Customer Balance tables exist | Domain records and reports | Partial |
-| Actions | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
-| Forms | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts create/edit/status/action/void/results modals exist | Modal forms per workflow | Partial |
-| Preview | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts preview summaries exist | Preview before commit | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Fixed Assets Asset Register, Trial Balance, Inventory Valuation, AR Aging, and Customer Balance tables exist | Domain records and reports | Partial |
+| Actions | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
+| Forms | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets create/edit/status/action/results/capitalize modals exist | Modal forms per workflow | Partial |
+| Preview | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
 | Reporting | Trial Balance reads posted journals only; Inventory Valuation reads posted inventory transactions only and shows Standard Cost value plus missing-cost state; AR Aging and Customer Balance reports read Posted AR invoices and cash receipt effects without audit append | Financial reporting package | Partial |
@@ -148,7 +149,7 @@ The current UI is clean and enterprise-appropriate, but it reads more teal/charc
 
 ## Modal Workflow Requirements
 
-For each future workflow page, align the UI to the pattern now used by General Ledger, AP Vendor Management, AP Invoices, AP Payment Runs, AR Customer Management, AR Invoices, AR Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts:
+For each future workflow page, align the UI to the pattern now used by General Ledger, AP Vendor Management, AP Invoices, AP Payment Runs, AR Customer Management, AR Invoices, AR Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets:
 
 ```text
 List/table view
@@ -162,7 +163,7 @@ List/table view
 -> Audit event visible in Audit Log
 ```
 
-Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, AP Payment Runs, AR Customer Management, AR Invoices, AR Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
+Avoid using browser `window.confirm` for ERP domain workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, AP Payment Runs, AR Customer Management, AR Invoices, AR Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Fixed Assets already use in-app modal preview and confirmed commit flows. Browser confirmation remains acceptable for the existing simulator controls until they are intentionally redesigned.
 
 ## Screenshot Needs
 
@@ -188,6 +189,7 @@ Before pixel-level alignment, obtain or create approved references for:
 - Inventory Transactions table, create/edit modal, post/void action modals, line grid, transaction type selector, item/warehouse selectors, stock availability warning, stock effect preview, and mobile table/form layout.
 - Stock Balances table with item, warehouse, quantity on hand, inventory value, and last transaction date.
 - Cycle Counts table, create/edit modal, start/results/submit/approve/reject/post-adjustments/cancel action modals, line grid, warehouse selector, system quantity display, counted quantity entry, variance reason validation, adjustment effect preview, zero-variance posted state, and mobile table/form layout.
+- Fixed Assets Asset Register table, create/edit modal, capitalization action modal, status action modal, GL account selectors, Fiscal Period posting eligibility fields, accounting impact preview, depreciation readiness indicators, capitalization status badges, asset status badges, validation states, and mobile table/form layout.
 - Trial Balance report with no data, balanced, out-of-balance filtered, and mobile table states.
 - Inventory Valuation report with no data, posted stock, missing Standard Cost warning, zero-quantity inclusion, as-of/date filtered, cycle-count-adjusted, and mobile table states.
 - AR Aging and Customer Balance reports with filters, bucket/balance totals, currency-grouped totals, credit hold indicators, unapplied cash visibility, empty states, error states, Accounts Receivable page report link, and mobile table states.
@@ -197,9 +199,10 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 added AP Invoices, PO/receipt matching, and Payment Runs on the Accounts Payable page. ERP-06 added Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, and Inventory Valuation. ERP-07 added AR Customer Management, AR Invoices, and Cash Receipts. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 added AP Invoices, PO/receipt matching, and Payment Runs on the Accounts Payable page. ERP-06 added Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, and Inventory Valuation. ERP-07 added AR Customer Management, AR Invoices, and Cash Receipts. ERP-08 added Fixed Assets Asset Register and Acquisition. Future UI work should add:
 
 - Shared modal, form field, and preview summary components if another workflow repeats the General Ledger patterns.
 - Receiving-to-inventory integration, FIFO/Average Cost costing, and GL inventory posting screens only after their backend workflows exist.
+- Fixed Assets depreciation schedules/posting, transfer, disposal, impairment, and close screens only after their backend workflows exist.
 - Audit log table component.
 - Role/access state display only if it reflects real RBAC behavior.

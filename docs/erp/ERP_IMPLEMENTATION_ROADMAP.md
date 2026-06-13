@@ -26,7 +26,7 @@ Already present:
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
-- ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting pages; Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+- ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting pages; ERP Administration and Audit Log remain placeholder pages.
 - Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, and ERP-07-04 AR Aging and Customer Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
@@ -46,12 +46,13 @@ Already present:
 - ERP-07-02 Accounts Receivable AR Invoices workflow with modal preview, confirmed commit, header/line/distribution CSV persistence, approval/post/void transitions, credit-hold posting controls, open-balance helpers, AR aging input helper, and audit append.
 - ERP-07-03 Accounts Receivable Cash Receipts workflow with modal preview, confirmed commit, header/application CSV persistence, eligible invoice application, posted invoice balance updates, void reversal, unapplied cash helper, and audit append.
 - ERP-07-04 Accounts Receivable AR Aging and Customer Balance read-only reports over Posted AR invoices, customer master data, cash receipt effects, unapplied cash, and currency-grouped totals.
+- ERP-08-01 Fixed Assets Asset Register and Acquisition workflow with modal preview, confirmed commit, CSV persistence, Chart of Accounts validation, Fiscal Period posting eligibility for capitalization, capitalization/activation, book value helpers, asset register reporting inputs, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, depreciation schedules/posting, fixed asset transfer/disposal, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -115,7 +116,7 @@ Implemented:
 - ERP Home route.
 - Finance, Procurement, Inventory, Reporting, and Administration navigation groups.
 - ERP Dashboard with high-level module readiness cards.
-- Placeholder shell pages were created for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log; General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting now host implemented workflows or reports.
+- Placeholder shell pages were created for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log; General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting now host implemented workflows or reports.
 - Audit Log placeholder that acknowledges `metadata/workflow_operations.json` and the ERP-01 audit foundation.
 - Existing simulator dashboard, sample tables, exports, and health views preserved under a simulator navigation group.
 
@@ -262,7 +263,7 @@ Explicitly not implemented in ERP-04-01:
 - AP invoices, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
 - Procurement workflows beyond requisitions and purchase orders.
-- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
 
 ERP-04-02 implemented:
 
@@ -303,7 +304,7 @@ Explicitly not implemented in ERP-04-02:
 - Receiving.
 - AP invoice matching, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
-- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
 
 ERP-04-03 implemented:
 
@@ -346,7 +347,7 @@ Explicitly not implemented in ERP-04-03:
 
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - PO revision and manual close workflows.
-- Inventory, AR, Fixed Assets, reporting package, and close workflows.
+- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
 
 ERP-04-04 implemented:
 
@@ -383,7 +384,7 @@ Explicitly not implemented in ERP-04-04:
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Inventory Item Master and Warehouses, implemented later in ERP-06-01, and inventory transactions.
 - PO revision and manual close workflows.
-- AR, Fixed Assets, reporting package beyond Trial Balance, and close workflows.
+- AR, Fixed Assets Asset Register, reporting package beyond Trial Balance, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
 
 ## Sprint ERP-05: Accounts Payable Invoices and Payment Runs
 
@@ -433,7 +434,7 @@ Explicitly not implemented in ERP-05-01:
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
-- AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
+- AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets Asset Register, implemented later in ERP-08-01, depreciation/transfer/disposal, and financial close.
 
 ERP-05-02 implemented:
 
@@ -805,8 +806,52 @@ Explicitly not implemented in ERP-07-04:
 - Customer statements.
 - Credit memos or posted AR invoice reversal workflows.
 - Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
-- Fixed Assets and financial close.
+- Depreciation schedules, depreciation posting, fixed asset transfer/disposal, and financial close.
 - CSV export; this remains a near-term reporting follow-up.
+
+## Sprint ERP-08: Fixed Assets Foundations
+
+Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation schedule generation, depreciation journal posting, asset transfers, disposals, impairment accounting, and fixed asset close checks remain unimplemented.
+
+ERP-08-01 implemented:
+
+- `data/erp/fixed_assets.csv`.
+- `app/backend/erp_fixed_assets.py` service.
+- `GET /api/erp/fa/fixed-assets` and detail `GET /api/erp/fa/fixed-assets/{asset_id}`.
+- Preview and commit endpoints for fixed asset create, Draft update, capitalization/activation, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Chart of Accounts validation for supplied asset, accumulated depreciation, depreciation expense, and gain/loss account codes.
+- Fiscal Period Open-period validation for capitalization when posting date and period are supplied.
+- Accounting impact preview with asset account coding and book value scaffold.
+- Depreciation readiness indicators for future schedule generation.
+- Depreciable asset eligibility helper, Active fixed asset lookup helper, asset book value helper, and asset register reporting input helper.
+- Fixed Assets page with Asset Register table, create/edit/capitalize/status modal, validation errors, preview state, capitalization status badges, asset status badges, and confirmed commit.
+
+ERP-08-01 validation:
+
+- Asset number is required and unique.
+- Asset name, asset category, asset type, acquisition date, and depreciation method are required.
+- Acquisition cost and salvage value must be greater than or equal to zero.
+- Salvage value cannot exceed acquisition cost.
+- Depreciable basis equals acquisition cost minus salvage value.
+- Useful life months are required and greater than zero for depreciable assets.
+- Accumulated depreciation initializes to zero and net book value initializes to acquisition cost.
+- Supplied GL account codes must reference Active posting accounts.
+- Capitalization requires placed-in-service date for depreciable assets and validates Open Fiscal Period posting eligibility when posting fields are supplied.
+- Draft assets may be edited; Active assets are not editable through the draft edit workflow; Retired and Disposed assets are immutable.
+- Invalid status transitions are rejected, including direct Draft to Active outside capitalization and Active to Disposed without a future disposal workflow.
+- Preview paths do not mutate fixed asset CSV data or workflow audit files.
+
+Explicitly not implemented in ERP-08-01:
+
+- Depreciation schedule generation.
+- Depreciation journal posting.
+- Automated GL journal entry creation for acquisition or capitalization.
+- Asset transfer workflow.
+- Asset disposal workflow.
+- Impairment accounting.
+- Fixed asset close checks.
 
 ## Later Domain Sprints
 
@@ -818,7 +863,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 6. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
-7. Fixed assets, depreciation, transfers, disposals.
+7. Depreciation schedules/posting, asset transfers, asset disposals, impairment accounting, and fixed asset close checks.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.
 

@@ -65,6 +65,13 @@ from app.backend.erp_fiscal_periods import (
     FiscalPeriodStatusRequest,
     FiscalPeriodUpdateRequest,
 )
+from app.backend.erp_fixed_assets import (
+    FixedAssetCapitalizationRequest,
+    FixedAssetCreateRequest,
+    FixedAssetsService,
+    FixedAssetStatusRequest,
+    FixedAssetUpdateRequest,
+)
 from app.backend.erp_inventory import (
     InventoryItemCreateRequest,
     InventoryItemsService,
@@ -584,6 +591,10 @@ cycle_counts_service = CycleCountsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
     inventory_transactions_service=inventory_transactions_service,
+)
+fixed_assets_service = FixedAssetsService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
 )
 
 
@@ -1383,6 +1394,96 @@ def customer_balance_report(
             include_zero_balance=include_zero_balance,
             include_unapplied_cash=include_unapplied_cash,
         )
+    )
+
+
+@app.get("/api/erp/fa/fixed-assets")
+def list_fixed_assets() -> dict[str, Any]:
+    assets = fixed_assets_service.list_fixed_assets()
+    return {"fixed_assets": assets, "count": len(assets)}
+
+
+@app.get("/api/erp/fa/fixed-assets/{asset_id}")
+def get_fixed_asset(asset_id: str) -> dict[str, Any]:
+    return {"fixed_asset": fixed_assets_service.get_fixed_asset(asset_id)}
+
+
+@app.post("/api/erp/fa/fixed-assets/preview")
+def preview_create_fixed_asset(request: FixedAssetCreateRequest) -> dict[str, Any]:
+    return fixed_assets_service.preview_create(request)
+
+
+@app.post("/api/erp/fa/fixed-assets/commit")
+def commit_create_fixed_asset(
+    request: FixedAssetCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/preview")
+def preview_update_fixed_asset(
+    asset_id: str,
+    request: FixedAssetUpdateRequest,
+) -> dict[str, Any]:
+    return fixed_assets_service.preview_update(asset_id, request)
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/commit")
+def commit_update_fixed_asset(
+    asset_id: str,
+    request: FixedAssetUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_service.commit_update(
+        asset_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/capitalize/preview")
+def preview_capitalize_fixed_asset(
+    asset_id: str,
+    request: FixedAssetCapitalizationRequest,
+) -> dict[str, Any]:
+    return fixed_assets_service.preview_capitalize(asset_id, request)
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/capitalize/commit")
+def commit_capitalize_fixed_asset(
+    asset_id: str,
+    request: FixedAssetCapitalizationRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_service.commit_capitalize(
+        asset_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/status/preview")
+def preview_fixed_asset_status_change(
+    asset_id: str,
+    request: FixedAssetStatusRequest,
+) -> dict[str, Any]:
+    return fixed_assets_service.preview_status_change(asset_id, request)
+
+
+@app.post("/api/erp/fa/fixed-assets/{asset_id}/status/commit")
+def commit_fixed_asset_status_change(
+    asset_id: str,
+    request: FixedAssetStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_service.commit_status_change(
+        asset_id,
+        request,
+        confirmation_header=x_confirm_generation,
     )
 
 

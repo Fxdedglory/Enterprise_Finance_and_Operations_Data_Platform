@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational file, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -1472,6 +1472,122 @@ Calculation contract:
 - Report reads do not mutate operational CSV files.
 - Report reads do not append to `metadata/workflow_operations.json`.
 
+## ERP-08-01 Fixed Assets Operational File
+
+`data/erp/fixed_assets.csv` is the operational Asset Register and Acquisition file.
+
+Fields:
+
+```text
+asset_id
+asset_number
+asset_name
+asset_category
+asset_type
+description
+acquisition_date
+placed_in_service_date
+posting_date
+period_id
+acquisition_cost
+salvage_value
+depreciable_basis
+useful_life_months
+depreciation_method
+depreciation_start_date
+accumulated_depreciation
+net_book_value
+capitalization_status
+status
+location
+department
+custodian
+vendor_id
+ap_invoice_id
+po_id
+serial_number
+manufacturer
+model
+asset_account_code
+accumulated_depreciation_account_code
+depreciation_expense_account_code
+gain_loss_account_code
+notes
+capitalized_at
+capitalized_by
+retired_at
+retired_by
+disposed_at
+disposed_by
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported asset types:
+
+```text
+Equipment
+Vehicle
+Furniture
+Building
+Leasehold Improvement
+Software
+Other
+```
+
+Supported depreciation methods:
+
+```text
+Straight Line
+None
+```
+
+Supported capitalization statuses:
+
+```text
+Draft
+Capitalized
+Not Capitalized
+```
+
+Supported asset statuses:
+
+```text
+Draft
+Active
+Impaired
+Retired
+Disposed
+```
+
+Validation and derivation contract:
+
+- `asset_number` is required and unique.
+- `asset_name`, `asset_category`, `asset_type`, `acquisition_date`, and `depreciation_method` are required.
+- Acquisition cost and salvage value must be greater than or equal to zero.
+- Salvage value cannot exceed acquisition cost.
+- Depreciable basis equals acquisition cost minus salvage value.
+- Useful life months are required and greater than zero when depreciation method is not `None`.
+- Accumulated depreciation initializes to zero.
+- Net book value initializes to acquisition cost.
+- Supplied GL account codes must reference Active posting Chart of Accounts rows.
+- Capitalization requires placed-in-service data for depreciable assets and validates an Open Fiscal Period when posting date and period are supplied.
+- Draft assets may be edited; Active assets are not edited through the draft edit workflow; Retired and Disposed assets are immutable.
+- Preview reads do not mutate the file.
+
+Helper contract for future workflows:
+
+- Depreciable asset eligibility returns true only for Active, Capitalized, depreciable assets.
+- Active fixed asset lookup returns Active asset records by asset ID or number.
+- Book value helper returns acquisition cost, salvage value, depreciable basis, accumulated depreciation, and net book value.
+- Asset register reporting inputs return stable register fields without generating depreciation schedules.
+
+ERP-08-01 intentionally does not create depreciation schedules, depreciation journals, acquisition GL journals, asset transfers, asset disposal records, impairment accounting, or fixed asset close records.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.
@@ -1506,7 +1622,7 @@ Some roadmap domain files are not present yet.
 | `data/erp/inventory_transaction_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/cycle_counts.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/cycle_count_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
-| `data/erp/fixed_assets.csv` | Missing | None found |
+| `data/erp/fixed_assets.csv` | Present | None found |
 | `data/erp/depreciation_schedules.csv` | Missing | None found |
 | `data/erp/approval_rules.json` | Missing | None found |
 | `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
