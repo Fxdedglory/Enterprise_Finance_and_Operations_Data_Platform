@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational file, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -1586,7 +1586,114 @@ Helper contract for future workflows:
 - Book value helper returns acquisition cost, salvage value, depreciable basis, accumulated depreciation, and net book value.
 - Asset register reporting inputs return stable register fields without generating depreciation schedules.
 
-ERP-08-01 intentionally does not create depreciation schedules, depreciation journals, acquisition GL journals, asset transfers, asset disposal records, impairment accounting, or fixed asset close records.
+ERP-08-01 intentionally does not create depreciation journals, acquisition GL journals, asset transfers, asset disposal records, impairment accounting, or fixed asset close records. ERP-08-02 adds depreciation schedules and posting records separately.
+
+## ERP-08-02 Fixed Assets Depreciation Operational Files
+
+`data/erp/depreciation_schedules.csv` stores depreciation schedule headers.
+
+Header fields:
+
+```text
+depreciation_schedule_id
+schedule_number
+asset_id
+asset_number
+asset_name
+depreciation_method
+depreciation_start_date
+depreciation_end_date
+useful_life_months
+acquisition_cost
+salvage_value
+depreciable_basis
+prior_accumulated_depreciation
+scheduled_depreciation_amount
+posted_depreciation_amount
+remaining_depreciation_amount
+net_book_value_before
+net_book_value_after
+status
+approval_status
+posting_date
+period_id
+journal_id
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/depreciation_schedule_lines.csv` stores generated monthly line records.
+
+Line fields:
+
+```text
+depreciation_schedule_line_id
+depreciation_schedule_id
+asset_id
+asset_number
+line_number
+fiscal_year
+period_id
+period_number
+period_name
+depreciation_date
+depreciation_amount
+accumulated_depreciation_after
+net_book_value_after
+status
+posted_at
+posted_by
+journal_id
+journal_line_reference
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported schedule statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Posted
+Rejected
+Voided
+```
+
+Calculation and posting contract:
+
+- Schedule generation is limited to Straight Line assets in ERP-08-02.
+- Assets with depreciation method `None` are excluded from schedule generation.
+- Assets must be Active, Capitalized, depreciable, and have remaining depreciable basis.
+- Monthly depreciation is calculated from depreciable basis divided by useful life months.
+- Prior accumulated depreciation reduces remaining scheduled depreciation.
+- Final generated line adjusts rounding so the schedule total equals remaining depreciable basis.
+- Posting requires an Open Fiscal Period and valid depreciation expense plus accumulated depreciation posting accounts.
+- Posting updates `data/erp/fixed_assets.csv` accumulated depreciation and net book value.
+- Schedule and line reads do not mutate CSV files.
+- GL depreciation journal creation and posted depreciation reversal remain future controlled workflows.
 
 ## Target Operational ERP Files
 
@@ -1623,7 +1730,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/cycle_counts.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/cycle_count_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/fixed_assets.csv` | Present | None found |
-| `data/erp/depreciation_schedules.csv` | Missing | None found |
+| `data/erp/depreciation_schedules.csv` | Present | None found |
+| `data/erp/depreciation_schedule_lines.csv` | Present | None found |
 | `data/erp/approval_rules.json` | Missing | None found |
 | `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
 | `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |

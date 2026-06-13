@@ -47,12 +47,13 @@ Already present:
 - ERP-07-03 Accounts Receivable Cash Receipts workflow with modal preview, confirmed commit, header/application CSV persistence, eligible invoice application, posted invoice balance updates, void reversal, unapplied cash helper, and audit append.
 - ERP-07-04 Accounts Receivable AR Aging and Customer Balance read-only reports over Posted AR invoices, customer master data, cash receipt effects, unapplied cash, and currency-grouped totals.
 - ERP-08-01 Fixed Assets Asset Register and Acquisition workflow with modal preview, confirmed commit, CSV persistence, Chart of Accounts validation, Fiscal Period posting eligibility for capitalization, capitalization/activation, book value helpers, asset register reporting inputs, and audit append.
+- ERP-08-02 Fixed Assets Depreciation Schedules and Posting workflow with Straight Line schedule generation, header/line CSV persistence, approval/posting lifecycle, Fiscal Period posting eligibility, fixed asset accumulated depreciation and net book value updates, close readiness helper, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, depreciation schedules/posting, fixed asset transfer/disposal, broader Reporting, and Close workflows.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset transfer/disposal, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -806,12 +807,12 @@ Explicitly not implemented in ERP-07-04:
 - Customer statements.
 - Credit memos or posted AR invoice reversal workflows.
 - Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
-- Depreciation schedules, depreciation posting, fixed asset transfer/disposal, and financial close.
+- Posted depreciation reversal, fixed asset transfer/disposal, and financial close.
 - CSV export; this remains a near-term reporting follow-up.
 
 ## Sprint ERP-08: Fixed Assets Foundations
 
-Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation schedule generation, depreciation journal posting, asset transfers, disposals, impairment accounting, and fixed asset close checks remain unimplemented.
+Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation Schedules and Depreciation Posting implemented as ERP-08-02. Depreciation journal posting, posted depreciation reversal, asset transfers, disposals, impairment accounting, and fixed asset close checks remain unimplemented.
 
 ERP-08-01 implemented:
 
@@ -845,13 +846,51 @@ ERP-08-01 validation:
 
 Explicitly not implemented in ERP-08-01:
 
-- Depreciation schedule generation.
+- Depreciation schedule generation and posting, implemented later in ERP-08-02.
 - Depreciation journal posting.
 - Automated GL journal entry creation for acquisition or capitalization.
 - Asset transfer workflow.
 - Asset disposal workflow.
 - Impairment accounting.
 - Fixed asset close checks.
+
+ERP-08-02 implemented:
+
+- `data/erp/depreciation_schedules.csv`.
+- `data/erp/depreciation_schedule_lines.csv`.
+- `app/backend/erp_depreciation.py` service.
+- `GET /api/erp/fa/depreciation-schedules` and detail `GET /api/erp/fa/depreciation-schedules/{depreciation_schedule_id}`.
+- Preview and commit endpoints for schedule generation, Draft update, submit, approve, reject, post, and void.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Straight Line monthly schedule generation with final-line rounding adjustment.
+- Open Fiscal Period validation for depreciation posting.
+- Active posting Chart of Accounts validation for asset depreciation expense and accumulated depreciation account codes.
+- Posting updates schedule status, line statuses, fixed asset accumulated depreciation, and fixed asset net book value.
+- Depreciation forecast helper, posted depreciation by asset helper, fixed asset net book value helper, and fixed asset close readiness helper.
+- Fixed Assets page with Depreciation Schedules table, generate/edit/action modal, generated line preview, accounting impact preview, status badges, approval display, and confirmed commit.
+
+ERP-08-02 validation:
+
+- Schedule number is required and unique.
+- Asset ID or asset number is required, and the asset must exist.
+- Asset must be Active, Capitalized, depreciable, and Straight Line.
+- Depreciation method `None` assets are rejected for schedule generation.
+- Acquisition cost, salvage value, depreciable basis, useful life months, depreciation start date, and placed-in-service date relationships are validated.
+- Total scheduled depreciation cannot exceed remaining depreciable basis, and generated lines cannot exceed useful life months.
+- Draft schedules may be edited and submitted; Pending Approval schedules may be approved or rejected; Approved schedules may be posted; Draft and Rejected schedules may be voided.
+- Posting requires posting date, period ID, Open Fiscal Period validation, and depreciation GL account coding.
+- Posted and Voided schedules are immutable.
+- Preview paths do not mutate schedule, line, fixed asset, or audit files.
+
+Explicitly not implemented in ERP-08-02:
+
+- Automated General Ledger journal entry creation for depreciation posting.
+- Posted depreciation reversal.
+- Asset transfer workflow.
+- Asset disposal workflow.
+- Impairment accounting.
+- Fixed asset close dashboard.
 
 ## Later Domain Sprints
 
@@ -863,7 +902,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 6. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
-7. Depreciation schedules/posting, asset transfers, asset disposals, impairment accounting, and fixed asset close checks.
+7. Posted depreciation reversal, asset transfers, asset disposals, impairment accounting, and fixed asset close checks.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.
 

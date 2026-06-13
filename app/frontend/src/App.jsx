@@ -234,7 +234,7 @@ const erpDashboardModules = [
   {
     label: "Fixed Assets",
     description: "Capitalization, depreciation, transfers, disposals, and asset register.",
-    status: "Asset workflow live",
+    status: "Depreciation workflow live",
     route: "Fixed Assets",
     icon: Database,
   },
@@ -297,11 +297,11 @@ const erpPageConfig = {
     ],
   },
   "Fixed Assets": {
-    description: "Maintain the asset register and acquire fixed assets through modal preview, capitalization validation, confirmed commit, and workflow audit events.",
+    description: "Maintain the asset register, acquire fixed assets, and post straight-line depreciation through modal preview, confirmed commit, and workflow audit events.",
     statusCards: [
       ["Asset Register", "Active", "Create and edit Draft asset acquisitions with non-mutating previews and confirmed commits."],
       ["Capitalization", "Active", "Capitalization validates placed-in-service dates, open fiscal periods, and GL account references."],
-      ["Depreciation", "Pending", "Straight Line eligibility is captured; schedule generation and posting are planned."],
+      ["Depreciation", "Active", "Generate, submit, approve, reject, void, and post Straight Line depreciation schedules."],
       ["Disposal", "Pending", "Gain/loss preview and disposal accounting controls remain future work."],
     ],
   },
@@ -353,6 +353,7 @@ const fixedAssetTypes = ["Equipment", "Vehicle", "Furniture", "Building", "Lease
 const fixedAssetDepreciationMethods = ["Straight Line", "None"];
 const fixedAssetStatuses = ["Draft", "Active", "Impaired", "Retired", "Disposed"];
 const fixedAssetCapitalizationStatuses = ["Draft", "Capitalized", "Not Capitalized"];
+const depreciationScheduleStatuses = ["Draft", "Pending Approval", "Approved", "Posted", "Rejected", "Voided"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -745,6 +746,24 @@ function defaultFixedAssetForm(asset = {}) {
     capitalization_status: asset.capitalization_status ?? "Draft",
     retired_date: asset.retired_at ?? "",
     actor: asset.updated_by || asset.created_by || asset.capitalized_by || "fixed.assets@example.com",
+  };
+}
+
+function defaultDepreciationScheduleForm(schedule = {}, asset = null, openPeriod = null) {
+  const sourceAsset = asset ?? schedule;
+  return {
+    depreciation_schedule_id: schedule.depreciation_schedule_id ?? "",
+    schedule_number: schedule.schedule_number ?? "",
+    asset_id: schedule.asset_id ?? sourceAsset.asset_id ?? "",
+    asset_number: schedule.asset_number ?? sourceAsset.asset_number ?? "",
+    asset_name: schedule.asset_name ?? sourceAsset.asset_name ?? "",
+    depreciation_start_date:
+      schedule.depreciation_start_date ?? sourceAsset.depreciation_start_date ?? sourceAsset.placed_in_service_date ?? "",
+    notes: schedule.notes ?? "",
+    posting_date: schedule.posting_date || openPeriod?.start_date || todayIso(),
+    period_id: schedule.period_id || openPeriod?.period_id || "",
+    reason: schedule.rejection_reason || schedule.void_reason || "",
+    actor: schedule.updated_by || schedule.created_by || schedule.submitted_by || "fixed.assets@example.com",
   };
 }
 
@@ -1694,6 +1713,43 @@ function fixedAssetWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function depreciationScheduleRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+    };
+  }
+  if (modal?.mode === "edit") {
+    return {
+      depreciation_start_date: form.depreciation_start_date,
+      notes: form.notes,
+      actor: form.actor,
+    };
+  }
+  return {
+    schedule_number: form.schedule_number,
+    asset_id: form.asset_id,
+    asset_number: form.asset_number,
+    depreciation_start_date: form.depreciation_start_date,
+    notes: form.notes,
+    actor: form.actor,
+  };
+}
+
+function depreciationScheduleWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/fa/depreciation-schedules";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.schedule.depreciation_schedule_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.schedule.depreciation_schedule_id}/${modal.actionKey}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function inventoryTransactionLineTotal(line) {
   const quantity = Number(line.quantity || 0);
   const unitCost = Number(line.unit_cost || 0);
@@ -2337,6 +2393,13 @@ function App() {
   const [fixedAssetForm, setFixedAssetForm] = useState(() => defaultFixedAssetForm());
   const [fixedAssetPreview, setFixedAssetPreview] = useState(null);
   const [fixedAssetErrors, setFixedAssetErrors] = useState([]);
+  const [depreciationSchedules, setDepreciationSchedules] = useState([]);
+  const [depreciationSchedulesLoading, setDepreciationSchedulesLoading] = useState(false);
+  const [depreciationScheduleBusy, setDepreciationScheduleBusy] = useState(false);
+  const [depreciationScheduleModal, setDepreciationScheduleModal] = useState(null);
+  const [depreciationScheduleForm, setDepreciationScheduleForm] = useState(() => defaultDepreciationScheduleForm());
+  const [depreciationSchedulePreview, setDepreciationSchedulePreview] = useState(null);
+  const [depreciationScheduleErrors, setDepreciationScheduleErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -2662,6 +2725,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setFixedAssetsLoading(false);
+    }
+  }, []);
+
+  const loadDepreciationSchedules = useCallback(async () => {
+    setDepreciationSchedulesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/fa/depreciation-schedules");
+      setDepreciationSchedules(payload.depreciation_schedules ?? []);
+      setDepreciationScheduleErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Depreciation schedules unavailable";
+      setDepreciationScheduleErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setDepreciationSchedulesLoading(false);
     }
   }, []);
 
@@ -3719,6 +3797,74 @@ function App() {
     }
   }
 
+  async function postDepreciationScheduleWorkflow(phase, { confirm = false } = {}) {
+    if (!depreciationScheduleModal) return null;
+    const response = await fetch(apiUrl(depreciationScheduleWorkflowPath(depreciationScheduleModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(depreciationScheduleRequestBody(depreciationScheduleForm, depreciationScheduleModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewDepreciationScheduleWorkflow() {
+    if (!depreciationScheduleModal) return;
+    setDepreciationScheduleBusy(true);
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+    try {
+      const payload = await postDepreciationScheduleWorkflow("preview");
+      setDepreciationSchedulePreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setDepreciationScheduleErrors(errors);
+      setMessage(errors.length ? "Depreciation validation needs attention" : "Depreciation preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setDepreciationScheduleErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setDepreciationScheduleBusy(false);
+    }
+  }
+
+  async function commitDepreciationScheduleWorkflow() {
+    if (!depreciationScheduleModal || !depreciationSchedulePreview?.validation?.valid) return;
+    setDepreciationScheduleBusy(true);
+    setDepreciationScheduleErrors([]);
+    try {
+      await postDepreciationScheduleWorkflow("commit", { confirm: true });
+      setMessage("Depreciation workflow committed");
+      setDepreciationScheduleModal(null);
+      setDepreciationSchedulePreview(null);
+      setDepreciationScheduleForm(defaultDepreciationScheduleForm());
+      await Promise.all([loadDepreciationSchedules(), loadFixedAssets()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setDepreciationScheduleErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setDepreciationScheduleBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -4048,11 +4194,11 @@ function App() {
 
   useEffect(() => {
     if (active === "Fixed Assets") {
-      Promise.all([loadFixedAssets(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+      Promise.all([loadFixedAssets(), loadDepreciationSchedules(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Fixed Assets data unavailable");
       });
     }
-  }, [active, loadChartAccounts, loadFiscalPeriods, loadFixedAssets]);
+  }, [active, loadChartAccounts, loadDepreciationSchedules, loadFiscalPeriods, loadFixedAssets]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -5035,6 +5181,94 @@ function App() {
     setFixedAssetErrors([]);
   }
 
+  function resetDepreciationScheduleModal() {
+    setDepreciationScheduleModal(null);
+    setDepreciationScheduleForm(defaultDepreciationScheduleForm());
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+  }
+
+  function openDepreciationScheduleGenerate(asset = null) {
+    const selectedAsset =
+      asset ??
+      fixedAssets.find(
+        (candidate) =>
+          candidate.status === "Active" &&
+          candidate.capitalization_status === "Capitalized" &&
+          candidate.depreciation_method !== "None" &&
+          Number(candidate.depreciable_basis || 0) > 0,
+      ) ??
+      null;
+    const scheduleNumber = selectedAsset ? `DEP-${selectedAsset.asset_number}-${todayIso().replaceAll("-", "")}` : "";
+    setDepreciationScheduleModal({ mode: "create", title: "Generate Depreciation Schedule" });
+    setDepreciationScheduleForm(
+      defaultDepreciationScheduleForm(
+        { schedule_number: scheduleNumber },
+        selectedAsset,
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+  }
+
+  function openDepreciationScheduleEdit(schedule) {
+    setDepreciationScheduleModal({ mode: "edit", title: "Edit Depreciation Schedule", schedule });
+    setDepreciationScheduleForm(
+      defaultDepreciationScheduleForm(
+        schedule,
+        fixedAssets.find((asset) => asset.asset_id === schedule.asset_id),
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+  }
+
+  function openDepreciationScheduleAction(schedule, actionKey) {
+    const labels = {
+      submit: "Submit Depreciation Schedule",
+      approve: "Approve Depreciation Schedule",
+      reject: "Reject Depreciation Schedule",
+      post: "Post Depreciation Schedule",
+      void: "Void Depreciation Schedule",
+    };
+    setDepreciationScheduleModal({
+      mode: "action",
+      title: labels[actionKey] ?? "Depreciation Schedule Action",
+      schedule,
+      actionKey,
+    });
+    setDepreciationScheduleForm(
+      defaultDepreciationScheduleForm(
+        schedule,
+        fixedAssets.find((asset) => asset.asset_id === schedule.asset_id),
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+  }
+
+  function updateDepreciationScheduleForm(field, value) {
+    setDepreciationScheduleForm((current) => {
+      if (field === "asset_id") {
+        const asset = fixedAssets.find((candidate) => candidate.asset_id === value);
+        return {
+          ...current,
+          asset_id: value,
+          asset_number: asset?.asset_number ?? "",
+          asset_name: asset?.asset_name ?? "",
+          depreciation_start_date:
+            current.depreciation_start_date || asset?.depreciation_start_date || asset?.placed_in_service_date || "",
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setDepreciationSchedulePreview(null);
+    setDepreciationScheduleErrors([]);
+  }
+
   function resetCycleCountModal() {
     setCycleCountModal(null);
     setCycleCountForm(defaultCycleCountForm());
@@ -5970,6 +6204,13 @@ function App() {
             accounts={chartAccounts}
             assets={fixedAssets}
             busy={fixedAssetBusy}
+            depreciationBusy={depreciationScheduleBusy}
+            depreciationErrors={depreciationScheduleErrors}
+            depreciationForm={depreciationScheduleForm}
+            depreciationLoading={depreciationSchedulesLoading}
+            depreciationModal={depreciationScheduleModal}
+            depreciationPreview={depreciationSchedulePreview}
+            depreciationSchedules={depreciationSchedules}
             errors={fixedAssetErrors}
             fiscalPeriods={fiscalPeriods}
             form={fixedAssetForm}
@@ -5977,12 +6218,20 @@ function App() {
             modal={fixedAssetModal}
             onCapitalize={openFixedAssetCapitalize}
             onCloseModal={resetFixedAssetModal}
+            onCloseDepreciationModal={resetDepreciationScheduleModal}
             onCommit={commitFixedAssetWorkflow}
+            onCommitDepreciation={commitDepreciationScheduleWorkflow}
             onCreate={openFixedAssetCreate}
+            onDepreciationAction={openDepreciationScheduleAction}
+            onDepreciationFormChange={updateDepreciationScheduleForm}
+            onEditDepreciation={openDepreciationScheduleEdit}
             onEdit={openFixedAssetEdit}
             onFormChange={updateFixedAssetForm}
+            onGenerateDepreciation={openDepreciationScheduleGenerate}
             onPreview={previewFixedAssetWorkflow}
+            onPreviewDepreciation={previewDepreciationScheduleWorkflow}
             onRefresh={loadFixedAssets}
+            onRefreshDepreciation={loadDepreciationSchedules}
             onStatusChange={openFixedAssetStatus}
             preview={fixedAssetPreview}
           />
@@ -8997,6 +9246,13 @@ function FixedAssetsPage({
   accounts,
   assets,
   busy,
+  depreciationBusy,
+  depreciationErrors,
+  depreciationForm,
+  depreciationLoading,
+  depreciationModal,
+  depreciationPreview,
+  depreciationSchedules,
   errors,
   fiscalPeriods,
   form,
@@ -9004,12 +9260,20 @@ function FixedAssetsPage({
   modal,
   onCapitalize,
   onCloseModal,
+  onCloseDepreciationModal,
   onCommit,
+  onCommitDepreciation,
   onCreate,
+  onDepreciationAction,
+  onDepreciationFormChange,
+  onEditDepreciation,
   onEdit,
   onFormChange,
+  onGenerateDepreciation,
   onPreview,
+  onPreviewDepreciation,
   onRefresh,
+  onRefreshDepreciation,
   onStatusChange,
   preview,
 }) {
@@ -9024,6 +9288,22 @@ function FixedAssetsPage({
   const acquisitionCost = assets.reduce((total, asset) => total + Number(asset.acquisition_cost || 0), 0);
   const netBookValue = assets.reduce((total, asset) => total + Number(asset.net_book_value || 0), 0);
   const openPeriods = fiscalPeriods.filter((period) => period.status === "Open").length;
+  const postedSchedules = depreciationSchedules.filter((schedule) => schedule.status === "Posted").length;
+  const approvedSchedules = depreciationSchedules.filter((schedule) => schedule.status === "Approved").length;
+  const eligibleDepreciationAssets = assets.filter(
+    (asset) =>
+      asset.status === "Active" &&
+      asset.capitalization_status === "Capitalized" &&
+      asset.depreciation_method !== "None" &&
+      Number(asset.depreciable_basis || 0) > Number(asset.accumulated_depreciation || 0),
+  );
+  const latestScheduleByAsset = new Map();
+  for (const schedule of depreciationSchedules) {
+    const current = latestScheduleByAsset.get(schedule.asset_id);
+    if (!current || String(schedule.updated_at || schedule.depreciation_start_date).localeCompare(String(current.updated_at || current.depreciation_start_date)) >= 0) {
+      latestScheduleByAsset.set(schedule.asset_id, schedule);
+    }
+  }
 
   return (
     <>
@@ -9034,6 +9314,8 @@ function FixedAssetsPage({
         <Metric label="Capitalized" value={formatNumber(capitalizedCount)} tone="green" />
         <Metric label="Acquisition cost" value={formatMoney(acquisitionCost)} tone="violet" />
         <Metric label="Net book" value={formatMoney(netBookValue)} tone="teal" />
+        <Metric label="Dep schedules" value={formatNumber(depreciationSchedules.length)} tone="violet" />
+        <Metric label="Posted" value={formatNumber(postedSchedules)} tone="green" />
         <Metric label="Open periods" value={formatNumber(openPeriods)} tone="green" />
       </section>
 
@@ -9061,8 +9343,10 @@ function FixedAssetsPage({
             <FixedAssetsTable
               assets={sortedAssets}
               busy={busy}
+              latestScheduleByAsset={latestScheduleByAsset}
               onCapitalize={onCapitalize}
               onEdit={onEdit}
+              onGenerateDepreciation={onGenerateDepreciation}
               onStatusChange={onStatusChange}
             />
           ) : (
@@ -9078,12 +9362,67 @@ function FixedAssetsPage({
               ["Preview", "Active", "Create, edit, capitalization, and status actions validate before CSV writes."],
               ["Confirmation", "Required", "Commit endpoints require X-Confirm-Generation: true before audit append."],
               ["Book Values", "Captured", "Cost, salvage, depreciable basis, accumulated depreciation, and net book value are stored."],
-              ["Audit", "Appending", "Each commit appends a Fixed Assets workflow operation event."],
+              ["Audit", "Appending", "Asset and depreciation commits append Fixed Assets workflow operation events."],
             ]}
           />
           <div className="status-detail">
-            <strong>Asset acquisition stores register and accounting readiness data; depreciation schedules and GL journals remain future workflows.</strong>
+            <strong>Asset acquisition stores register and accounting readiness data; depreciation posting now updates accumulated depreciation and net book value.</strong>
           </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel
+          title="Depreciation Schedules"
+          meta={depreciationLoading ? "loading" : `${depreciationSchedules.length} schedules`}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Generate straight-line schedules for Active capitalized assets, route them through approval, then post depreciation into fixed asset book values.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={depreciationBusy} onClick={onRefreshDepreciation} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={depreciationBusy || eligibleDepreciationAssets.length === 0}
+                onClick={() => onGenerateDepreciation()}
+                type="button"
+              >
+                <Plus size={16} />
+                <span>Generate Schedule</span>
+              </button>
+            </div>
+          </div>
+
+          {depreciationErrors.length > 0 && !depreciationModal && <ValidationErrors errors={depreciationErrors} />}
+
+          {depreciationSchedules.length ? (
+            <DepreciationSchedulesTable
+              busy={depreciationBusy}
+              onAction={onDepreciationAction}
+              onEdit={onEditDepreciation}
+              schedules={depreciationSchedules}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No depreciation schedules exist yet. Generate a Straight Line schedule for an Active capitalized asset, preview the lines, then submit it for approval.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Depreciation Controls" meta="ERP-08-02 active">
+          <ReadinessCards
+            cards={[
+              ["Eligible assets", formatNumber(eligibleDepreciationAssets.length), "Active, Capitalized, depreciable assets can generate schedules."],
+              ["Approved", formatNumber(approvedSchedules), "Approved schedules are ready for posting into fixed asset book values."],
+              ["Posting", openPeriods ? "Open period" : "Period needed", "Posting validates fiscal period eligibility before CSV writes."],
+              ["GL Journals", "Future", "Depreciation posting records accounting impact but does not create GL journals yet."],
+            ]}
+          />
         </Panel>
       </section>
 
@@ -9093,14 +9432,14 @@ function FixedAssetsPage({
             cards={[
               ["Period", openPeriods ? "Available" : "Needed", "Capitalization posting dates must resolve to an Open fiscal period."],
               ["GL Accounts", "Validated", "Supplied Fixed Assets account codes must be Active posting Chart of Accounts records."],
-              ["Depreciation", "Eligibility", "Straight Line assets require useful life and placed-in-service date before capitalization."],
-              ["Posting", "Future", "Capitalization does not create a General Ledger journal in this sprint."],
+              ["Depreciation", "Active", "Straight Line schedules can be generated, approved, and posted after capitalization."],
+              ["Posting", "Book values", "Posted depreciation updates accumulated depreciation and net book value."],
             ]}
           />
         </Panel>
         <Panel title="Workflow Empty State" meta="future asset lifecycle">
           <div className="empty-state tall">
-            Depreciation schedule generation, depreciation posting, asset transfer, impairment accounting, and disposal gain/loss workflows will be added in later Fixed Assets sprints.
+            Asset transfer, impairment accounting, disposal gain/loss, posted depreciation reversal, and fixed asset close dashboards will be added in later Fixed Assets sprints.
           </div>
         </Panel>
       </section>
@@ -9120,11 +9459,27 @@ function FixedAssetsPage({
           preview={preview}
         />
       )}
+
+      {depreciationModal && (
+        <DepreciationScheduleModal
+          assets={eligibleDepreciationAssets}
+          busy={depreciationBusy}
+          errors={depreciationErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={depreciationForm}
+          modal={depreciationModal}
+          onClose={onCloseDepreciationModal}
+          onCommit={onCommitDepreciation}
+          onFormChange={onDepreciationFormChange}
+          onPreview={onPreviewDepreciation}
+          preview={depreciationPreview}
+        />
+      )}
     </>
   );
 }
 
-function FixedAssetsTable({ assets, busy, onCapitalize, onEdit, onStatusChange }) {
+function FixedAssetsTable({ assets, busy, latestScheduleByAsset, onCapitalize, onEdit, onGenerateDepreciation, onStatusChange }) {
   return (
     <div className="table-wrap">
       <table>
@@ -9134,70 +9489,187 @@ function FixedAssetsTable({ assets, busy, onCapitalize, onEdit, onStatusChange }
             <th>Type</th>
             <th>Dates</th>
             <th>Book value</th>
+            <th>Depreciation</th>
             <th>Capitalization</th>
             <th>Status</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {assets.map((asset) => (
-            <tr key={asset.asset_id}>
+          {assets.map((asset) => {
+            const latestSchedule = latestScheduleByAsset.get(asset.asset_id);
+            const depreciationReady =
+              asset.status === "Active" &&
+              asset.capitalization_status === "Capitalized" &&
+              asset.depreciation_method !== "None" &&
+              Number(asset.depreciable_basis || 0) > Number(asset.accumulated_depreciation || 0);
+            return (
+              <tr key={asset.asset_id}>
+                <td>
+                  <div className="stacked-cell">
+                    <span>{asset.asset_number}</span>
+                    <small>{asset.asset_name}</small>
+                  </div>
+                </td>
+                <td>
+                  <div className="stacked-cell">
+                    <span>{asset.asset_type}</span>
+                    <small>{asset.asset_category}</small>
+                  </div>
+                </td>
+                <td>
+                  <div className="stacked-cell">
+                    <span>{asset.acquisition_date}</span>
+                    <small>{asset.placed_in_service_date ? `Service ${asset.placed_in_service_date}` : "Not in service"}</small>
+                  </div>
+                </td>
+                <td>
+                  <div className="stacked-cell">
+                    <span>{formatMoney(asset.net_book_value)}</span>
+                    <small>Accum {formatMoney(asset.accumulated_depreciation)}</small>
+                  </div>
+                </td>
+                <td>
+                  <div className="stacked-cell">
+                    <span>{depreciationReady ? "Ready" : asset.depreciation_method === "None" ? "Not depreciable" : "Not ready"}</span>
+                    <small>{latestSchedule ? `${latestSchedule.schedule_number} ${latestSchedule.status}` : "No schedule"}</small>
+                  </div>
+                </td>
+                <td>
+                  <StatusBadge status={asset.capitalization_status} />
+                </td>
+                <td>
+                  <StatusBadge status={asset.status} />
+                </td>
+                <td>
+                  <div className="row-actions">
+                    <button
+                      className="icon-button"
+                      disabled={busy || asset.status !== "Draft"}
+                      onClick={() => onEdit(asset)}
+                      title="Edit draft fixed asset"
+                      type="button"
+                    >
+                      <Edit3 size={15} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      disabled={busy || asset.status !== "Draft" || asset.capitalization_status === "Capitalized"}
+                      onClick={() => onCapitalize(asset)}
+                      title="Capitalize fixed asset"
+                      type="button"
+                    >
+                      <Play size={15} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      disabled={busy || !depreciationReady}
+                      onClick={() => onGenerateDepreciation(asset)}
+                      title="Generate depreciation schedule"
+                      type="button"
+                    >
+                      <CircleDollarSign size={15} />
+                    </button>
+                    {fixedAssetActionsFor(asset).map(({ icon: Icon, label, status }) => (
+                      <button
+                        className="icon-button"
+                        disabled={busy}
+                        key={status}
+                        onClick={() => onStatusChange(asset, status)}
+                        title={label}
+                        type="button"
+                      >
+                        <Icon size={15} />
+                      </button>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DepreciationSchedulesTable({ busy, onAction, onEdit, schedules }) {
+  const sortedSchedules = [...schedules].sort(
+    (left, right) =>
+      String(right.depreciation_start_date).localeCompare(String(left.depreciation_start_date)) ||
+      String(left.schedule_number).localeCompare(String(right.schedule_number)),
+  );
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Schedule</th>
+            <th>Asset</th>
+            <th>Method</th>
+            <th>Amounts</th>
+            <th>Book value</th>
+            <th>Status</th>
+            <th>Approval</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sortedSchedules.map((schedule) => (
+            <tr key={schedule.depreciation_schedule_id}>
               <td>
                 <div className="stacked-cell">
-                  <span>{asset.asset_number}</span>
-                  <small>{asset.asset_name}</small>
+                  <span>{schedule.schedule_number}</span>
+                  <small>{schedule.depreciation_start_date} to {schedule.depreciation_end_date || "pending"}</small>
                 </div>
               </td>
               <td>
                 <div className="stacked-cell">
-                  <span>{asset.asset_type}</span>
-                  <small>{asset.asset_category}</small>
+                  <span>{schedule.asset_number}</span>
+                  <small>{schedule.asset_name}</small>
                 </div>
               </td>
               <td>
                 <div className="stacked-cell">
-                  <span>{asset.acquisition_date}</span>
-                  <small>{asset.placed_in_service_date ? `Service ${asset.placed_in_service_date}` : "Not in service"}</small>
+                  <span>{schedule.depreciation_method}</span>
+                  <small>{schedule.line_count || 0} lines</small>
                 </div>
               </td>
               <td>
                 <div className="stacked-cell">
-                  <span>{formatMoney(asset.net_book_value)}</span>
-                  <small>Cost {formatMoney(asset.acquisition_cost)}</small>
+                  <span>{formatMoney(schedule.scheduled_depreciation_amount)}</span>
+                  <small>Posted {formatMoney(schedule.posted_depreciation_amount)}</small>
                 </div>
               </td>
               <td>
-                <StatusBadge status={asset.capitalization_status} />
+                <div className="stacked-cell">
+                  <span>{formatMoney(schedule.net_book_value_after)}</span>
+                  <small>Before {formatMoney(schedule.net_book_value_before)}</small>
+                </div>
               </td>
               <td>
-                <StatusBadge status={asset.status} />
+                <StatusBadge status={schedule.status} />
+              </td>
+              <td>
+                <StatusBadge status={schedule.approval_status} />
               </td>
               <td>
                 <div className="row-actions">
                   <button
                     className="icon-button"
-                    disabled={busy || asset.status !== "Draft"}
-                    onClick={() => onEdit(asset)}
-                    title="Edit draft fixed asset"
+                    disabled={busy || schedule.status !== "Draft"}
+                    onClick={() => onEdit(schedule)}
+                    title="Edit draft depreciation schedule"
                     type="button"
                   >
                     <Edit3 size={15} />
                   </button>
-                  <button
-                    className="icon-button"
-                    disabled={busy || asset.status !== "Draft" || asset.capitalization_status === "Capitalized"}
-                    onClick={() => onCapitalize(asset)}
-                    title="Capitalize fixed asset"
-                    type="button"
-                  >
-                    <Play size={15} />
-                  </button>
-                  {fixedAssetActionsFor(asset).map(({ icon: Icon, label, status }) => (
+                  {depreciationScheduleActionsFor(schedule).map(({ actionKey, icon: Icon, label }) => (
                     <button
                       className="icon-button"
                       disabled={busy}
-                      key={status}
-                      onClick={() => onStatusChange(asset, status)}
+                      key={actionKey}
+                      onClick={() => onAction(schedule, actionKey)}
                       title={label}
                       type="button"
                     >
@@ -9212,6 +9684,28 @@ function FixedAssetsTable({ assets, busy, onCapitalize, onEdit, onStatusChange }
       </table>
     </div>
   );
+}
+
+function depreciationScheduleActionsFor(schedule) {
+  if (schedule.status === "Draft") {
+    return [
+      { actionKey: "submit", label: "Submit depreciation schedule", icon: Play },
+      { actionKey: "void", label: "Void depreciation schedule", icon: Ban },
+    ];
+  }
+  if (schedule.status === "Pending Approval") {
+    return [
+      { actionKey: "approve", label: "Approve depreciation schedule", icon: CheckCircle2 },
+      { actionKey: "reject", label: "Reject depreciation schedule", icon: X },
+    ];
+  }
+  if (schedule.status === "Approved") {
+    return [{ actionKey: "post", label: "Post depreciation schedule", icon: Save }];
+  }
+  if (schedule.status === "Rejected") {
+    return [{ actionKey: "void", label: "Void rejected depreciation schedule", icon: Ban }];
+  }
+  return [];
 }
 
 function fixedAssetActionsFor(asset) {
@@ -9231,6 +9725,252 @@ function fixedAssetActionsFor(asset) {
     ];
   }
   return [];
+}
+
+function DepreciationScheduleModal({
+  assets,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewSchedule = preview?.preview?.schedule;
+  const previewLines = preview?.preview?.lines ?? [];
+  const depreciationSummary = preview?.preview?.depreciation_summary ?? {};
+  const accountingImpact = preview?.preview?.accounting_impact ?? {};
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+  const isAction = modal?.mode === "action";
+  const isPost = modal?.actionKey === "post";
+  const needsReason = modal?.actionKey === "reject" || modal?.actionKey === "void";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section aria-modal="true" className="workflow-modal" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Fixed Assets / Depreciation</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close modal" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Schedule</span>
+              <input disabled value={`${modal.schedule.schedule_number} - ${modal.schedule.status}`} />
+            </label>
+            <label className="form-field">
+              <span>Asset</span>
+              <input disabled value={`${modal.schedule.asset_number} - ${modal.schedule.asset_name}`} />
+            </label>
+            <label className="form-field">
+              <span>Action</span>
+              <input disabled value={modal.actionKey} />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {isPost && (
+              <>
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                    <option value="">Select open period</option>
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.period_name} ({period.start_date} to {period.end_date})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
+            {needsReason && (
+              <label className="form-field span-2">
+                <span>Reason</span>
+                <textarea onChange={(event) => onFormChange("reason", event.target.value)} rows={2} value={form.reason} />
+              </label>
+            )}
+            <div className="status-detail span-2">
+              <strong>
+                Posting updates the fixed asset accumulated depreciation and net book value. Posted reversal and GL journal creation remain future workflows.
+              </strong>
+            </div>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Schedule number</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("schedule_number", event.target.value)}
+                value={form.schedule_number}
+              />
+            </label>
+            <label className="form-field">
+              <span>Asset</span>
+              <select disabled={modal.mode === "edit"} onChange={(event) => onFormChange("asset_id", event.target.value)} value={form.asset_id}>
+                <option value="">Select depreciable asset</option>
+                {assets.map((asset) => (
+                  <option key={asset.asset_id} value={asset.asset_id}>
+                    {asset.asset_number} - {asset.asset_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Depreciation start</span>
+              <input
+                onChange={(event) => onFormChange("depreciation_start_date", event.target.value)}
+                type="date"
+                value={form.depreciation_start_date}
+              />
+            </label>
+            <label className="form-field">
+              <span>Status</span>
+              <select disabled value={modal.schedule?.status ?? "Draft"}>
+                {depreciationScheduleStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field span-2">
+              <span>Notes</span>
+              <textarea onChange={(event) => onFormChange("notes", event.target.value)} rows={2} value={form.notes} />
+            </label>
+            <label className="form-field span-2">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewSchedule && (
+          <>
+            <div className="preview-summary">
+              <div>
+                <span>Schedule</span>
+                <strong>{previewSchedule.schedule_number}</strong>
+              </div>
+              <div>
+                <span>Status</span>
+                <strong>
+                  {preview.preview.status_before
+                    ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                    : preview.preview.status_after}
+                </strong>
+              </div>
+              <div>
+                <span>Lines</span>
+                <strong>{formatNumber(depreciationSummary.line_count || previewLines.length)}</strong>
+              </div>
+              <div>
+                <span>Scheduled</span>
+                <strong>{formatMoney(depreciationSummary.scheduled_depreciation_amount)}</strong>
+              </div>
+              <div>
+                <span>Posted</span>
+                <strong>{formatMoney(depreciationSummary.posted_depreciation_amount)}</strong>
+              </div>
+            </div>
+            <div className="preview-summary">
+              <div>
+                <span>Prior accumulated</span>
+                <strong>{formatMoney(depreciationSummary.prior_accumulated_depreciation)}</strong>
+              </div>
+              <div>
+                <span>Book before</span>
+                <strong>{formatMoney(depreciationSummary.net_book_value_before)}</strong>
+              </div>
+              <div>
+                <span>Book after</span>
+                <strong>{formatMoney(depreciationSummary.net_book_value_after)}</strong>
+              </div>
+              <div>
+                <span>Debit expense</span>
+                <strong>{formatMoney(accountingImpact.debit_depreciation_expense)}</strong>
+              </div>
+              <div>
+                <span>Credit accum dep</span>
+                <strong>{formatMoney(accountingImpact.credit_accumulated_depreciation)}</strong>
+              </div>
+            </div>
+            {previewLines.length > 0 && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Line</th>
+                      <th>Date</th>
+                      <th>Period</th>
+                      <th>Depreciation</th>
+                      <th>Accum after</th>
+                      <th>Book after</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewLines.slice(0, 12).map((line) => (
+                      <tr key={line.depreciation_schedule_line_id}>
+                        <td>{line.line_number}</td>
+                        <td>{line.depreciation_date}</td>
+                        <td>{line.period_name || line.period_id}</td>
+                        <td>{formatMoney(line.depreciation_amount)}</td>
+                        <td>{formatMoney(line.accumulated_depreciation_after)}</td>
+                        <td>{formatMoney(line.net_book_value_after)}</td>
+                        <td>
+                          <StatusBadge status={line.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function FixedAssetModal({

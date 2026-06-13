@@ -59,6 +59,12 @@ from app.backend.erp_cycle_counts import (
     CycleCountsService,
     CycleCountUpdateRequest,
 )
+from app.backend.erp_depreciation import (
+    DepreciationScheduleActionRequest,
+    DepreciationScheduleGenerateRequest,
+    DepreciationScheduleUpdateRequest,
+    FixedAssetsDepreciationService,
+)
 from app.backend.erp_fiscal_periods import (
     FiscalPeriodCreateRequest,
     FiscalPeriodsService,
@@ -593,6 +599,11 @@ cycle_counts_service = CycleCountsService(
     inventory_transactions_service=inventory_transactions_service,
 )
 fixed_assets_service = FixedAssetsService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
+fixed_assets_depreciation_service = FixedAssetsDepreciationService(
+    fixed_assets_service=fixed_assets_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
 )
@@ -1482,6 +1493,88 @@ def commit_fixed_asset_status_change(
 ) -> dict[str, Any]:
     return fixed_assets_service.commit_status_change(
         asset_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/fa/depreciation-schedules")
+def list_depreciation_schedules() -> dict[str, Any]:
+    schedules = fixed_assets_depreciation_service.list_depreciation_schedules()
+    return {"depreciation_schedules": schedules, "count": len(schedules)}
+
+
+@app.get("/api/erp/fa/depreciation-schedules/{depreciation_schedule_id}")
+def get_depreciation_schedule(depreciation_schedule_id: str) -> dict[str, Any]:
+    return {
+        "depreciation_schedule": fixed_assets_depreciation_service.get_depreciation_schedule(
+            depreciation_schedule_id
+        )
+    }
+
+
+@app.post("/api/erp/fa/depreciation-schedules/preview")
+def preview_generate_depreciation_schedule(
+    request: DepreciationScheduleGenerateRequest,
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.preview_generate(request)
+
+
+@app.post("/api/erp/fa/depreciation-schedules/commit")
+def commit_generate_depreciation_schedule(
+    request: DepreciationScheduleGenerateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.commit_generate(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/preview")
+def preview_update_depreciation_schedule(
+    depreciation_schedule_id: str,
+    request: DepreciationScheduleUpdateRequest,
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.preview_update(depreciation_schedule_id, request)
+
+
+@app.post("/api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/commit")
+def commit_update_depreciation_schedule(
+    depreciation_schedule_id: str,
+    request: DepreciationScheduleUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.commit_update(
+        depreciation_schedule_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/{action_key}/preview")
+def preview_depreciation_schedule_action(
+    depreciation_schedule_id: str,
+    action_key: str,
+    request: DepreciationScheduleActionRequest,
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.preview_action(
+        depreciation_schedule_id,
+        action_key,
+        request,
+    )
+
+
+@app.post("/api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/{action_key}/commit")
+def commit_depreciation_schedule_action(
+    depreciation_schedule_id: str,
+    action_key: str,
+    request: DepreciationScheduleActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_assets_depreciation_service.commit_action(
+        depreciation_schedule_id,
+        action_key,
         request,
         confirmation_header=x_confirm_generation,
     )
