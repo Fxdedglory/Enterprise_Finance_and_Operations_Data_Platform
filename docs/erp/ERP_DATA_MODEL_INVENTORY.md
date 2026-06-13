@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs. ERP-09 AP reports are read-only and do not add a new operational CSV file.
 
 ## NetSuite-Like Source Tables
 
@@ -849,7 +849,26 @@ Canceled
 
 Payment Runs select eligible AP invoices through the ERP-05-01 AP invoice payment eligibility helper and Active vendor validation. Creation and Draft updates write payment run records without marking AP invoices paid. Schedule commits update included AP invoice `payment_status` values to `Payment Scheduled`. Paid commits require a payment reference and update included AP invoice `payment_status` values to `Paid`. Scheduled void commits revert invoice payment statuses where no later active Scheduled or Paid payment run owns the invoice.
 
-The future Cash Management integration can read Scheduled and Paid obligations through `PaymentRunsService.list_cash_management_obligations` and `GET /api/erp/ap/payment-runs/cash-management-obligations`. ERP-05-02 does not create bank ledger records, bank account master data, bank reconciliation records, payment files, remittance advice, or automated General Ledger payment journals. `source_operation_id` links each committed payment run header and line to the corresponding event in `metadata/workflow_operations.json`.
+The future Cash Management integration can read Scheduled and Paid obligations through `PaymentRunsService.list_cash_management_obligations` and `GET /api/erp/ap/payment-runs/cash-management-obligations`; `PaymentRunsService.scheduled_ap_obligations` exposes Scheduled-only obligations for AP reporting and future cash planning. ERP-05-02 does not create bank ledger records, bank account master data, bank reconciliation records, payment files, remittance advice, or automated General Ledger payment journals. `source_operation_id` links each committed payment run header and line to the corresponding event in `metadata/workflow_operations.json`.
+
+## ERP-09-01 AP Reporting Data Model
+
+ERP-09-01 adds read-only reports and does not add a new operational CSV file. AP Aging and Vendor Balance reports derive from:
+
+- `data/erp/vendors.csv`.
+- `data/erp/ap_invoices.csv`.
+- `data/erp/ap_invoice_lines.csv` for future detail drill-through compatibility.
+- `data/erp/ap_invoice_matches.csv` for future PO/receipt match drill-through compatibility.
+- `data/erp/payment_runs.csv`.
+- `data/erp/payment_run_lines.csv`.
+
+AP Aging includes Posted AP invoices only. Draft, Pending Match, Match Exception, Pending Approval, Approved, Rejected, and Voided invoices are excluded. Open invoices with calculated `open_amount > 0` are included by default. Paid zero-open invoices are included only when `include_zero_balance=true`. Payment Scheduled invoices remain open and expose `scheduled_amount`; Paid payment runs reduce open AP balance; Voided and Canceled payment runs do not reduce open AP balance.
+
+AP Aging row fields include vendor id, vendor number, vendor name, vendor status, AP invoice id, invoice number, vendor invoice number, invoice date, due date, payment terms, currency, total amount, paid amount, scheduled amount, open amount, payment status, days past due, aging bucket, last payment run date, last payment reference, and hold/blocked vendor indicator.
+
+Vendor Balance row fields include vendor id, vendor number, vendor name, vendor status, default currency, payment terms, currency, open invoice count, invoice count, total invoice amount, total open amount, current amount, past due amount, scheduled payment amount, paid amount, net payable balance, oldest due date, max days past due, blocked/on-hold indicator, and payment eligibility.
+
+Report totals are grouped by currency through `totals_by_currency`. Top-level totals are populated only for single-currency result sets; multi-currency result sets keep top-level money totals at zero and expose grouped totals to avoid silent currency mixing. Vendor Balance `net_payable_balance` equals `total_open_amount`. GET report calls are read-only, do not create missing CSV files, do not mutate source CSV data, and do not append workflow operation audit events. CSV export remains a near-term reporting follow-up.
 
 ## ERP-07-01 Customers Operational File
 

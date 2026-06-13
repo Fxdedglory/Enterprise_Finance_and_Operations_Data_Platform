@@ -27,7 +27,7 @@ Already present:
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting pages; ERP Administration and Audit Log remain placeholder pages.
-- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, and ERP-08-04 Fixed Asset reports.
+- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
@@ -38,6 +38,7 @@ Already present:
 - ERP-04-04 Procurement Receiving workflow with receipt header/line CSV persistence, Issued/Partially Received PO eligibility, PO line received quantity updates, void reversal, receipt-backed matching helper, modal preview, confirmed commit, and audit append.
 - ERP-05-01 Accounts Payable AP Invoices workflow with Non-PO invoices, PO-backed receipt matching, match detail persistence, approval/post/void transitions, payment eligibility helper, modal preview, confirmed commit, and audit append.
 - ERP-05-02 Accounts Payable Payment Runs workflow with eligible Posted invoice selection, header/line CSV persistence, submit/approve/reject/schedule/paid/cancel/void transitions, invoice payment status updates, future Cash Management obligation helper, modal preview, confirmed commit, and audit append.
+- ERP-09-01 Accounts Payable AP Aging and Vendor Balance read-only reports over Posted AP invoices, vendor master data, payment statuses, scheduled and paid payment run effects, and currency-grouped totals.
 - ERP-06-01 Inventory Item Master and Warehouses workflows with modal preview, confirmed commit, CSV persistence, transaction-eligibility helpers, and audit append.
 - ERP-06-02 Inventory Transactions workflow with receipt, issue, transfer, adjustment, post, void, derived stock balances, valuation input helper, modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-06-03 Inventory Cycle Counts workflow with stock-balance-derived system quantities, count result entry, submit/approve/reject/cancel/post-adjustments transitions, adjustment transaction posting for approved variances, CSV persistence, modal preview, confirmed commit, audit append, and reporting helper surfaces.
@@ -53,7 +54,7 @@ Already present:
 
 Not present yet:
 
-- GL detail reporting.
+- GL detail reporting and journal register reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
 - Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
@@ -436,7 +437,7 @@ Explicitly not implemented in ERP-05-01:
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
-- AP aging report.
+- AP Aging and Vendor Balance reports, implemented later in ERP-09-01; vendor statements remain future work.
 - AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets Asset Register, implemented later in ERP-08-01, depreciation and transfer/disposal workflows, and financial close.
 
 ERP-05-02 implemented:
@@ -478,7 +479,7 @@ Explicitly not implemented in ERP-05-02:
 - Vendor payment file generation, positive pay, and remittance advice output.
 - Paid payment reversal workflow.
 - Rejected payment run resubmission to Draft.
-- AP aging report.
+- AP Aging and Vendor Balance reports, implemented later in ERP-09-01.
 
 ## Sprint ERP-06: Inventory Foundations
 
@@ -970,19 +971,58 @@ Explicitly not implemented in ERP-08-04:
 - Cash Management or bank reconciliation.
 - Source-linked General Ledger journal creation or posted lifecycle reversals.
 
+## Sprint ERP-09: Accounts Payable Reporting
+
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. Cash Management, payment files, bank reconciliation, automated payment journals, GL Detail, Journal Register, financial close dashboard, and Enterprise RBAC hardening remain unimplemented.
+
+ERP-09-01 implemented:
+
+- `app/backend/erp_ap_reports.py` read-only AP reporting service.
+- `GET /api/erp/reports/ap-aging`.
+- `GET /api/erp/reports/vendor-balances`.
+- AP Aging report over Posted AP invoices, payment status, vendor status, scheduled payment exposure, paid payment effects, due-date aging, and currency-grouped totals.
+- Vendor Balance report over Posted AP invoices, vendor master data, payment terms, hold/blocked state, scheduled payments, paid amounts, net payable balance, and currency-grouped totals.
+- AP invoice helper surfaces for open invoice balances, vendor open balances, AP aging inputs, and vendor balance reporting.
+- Payment Runs scheduled AP obligations helper for Scheduled-only obligations.
+- Financial Reporting page sections for AP Aging and Vendor Balances with filters, run/reset actions, totals, tables, empty states, and error states.
+- Accounts Payable page includes a lightweight link to the AP report sections.
+
+ERP-09-01 calculation and audit rules:
+
+- Reports include Posted AP invoices only and exclude Draft, Pending Match, Match Exception, Pending Approval, Approved, Rejected, and Voided invoices.
+- Payment Scheduled invoices remain open and show scheduled amount separately.
+- Paid payment runs reduce open AP balance.
+- Voided or Canceled payment runs do not reduce open AP balance.
+- Paid zero-open invoices are excluded by default and included only when `include_zero_balance=true`.
+- Vendor Balance `net_payable_balance` equals `total_open_amount`.
+- Report totals are grouped by currency through `totals_by_currency`; top-level money totals are populated only for single-currency result sets.
+- Report GET calls are read-only, do not mutate CSV data, and do not append workflow operation audit events.
+- CSV export remains a near-term reporting follow-up.
+
+ERP-09-01 validation:
+
+- Empty AP Aging and Vendor Balance endpoints return HTTP 200 with clean empty report payloads.
+- Non-Posted AP invoice status exclusions, Posted unpaid inclusion, scheduled payment visibility, paid payment reductions, voided/canceled payment exclusion, aging buckets, vendor balance aggregation, filters, multi-currency totals, helper surfaces, and read-only/no-audit behavior are covered in `tests/test_erp_ap_reports.py`.
+
+Explicitly not implemented in ERP-09-01:
+
+- GL Detail or Journal Register reports.
+- Cash Management, payment files, bank reconciliation, and automated payment journals.
+- Financial close dashboard.
+- Enterprise RBAC hardening.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, and AP Invoices are stable:
+After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, and Fixed Assets are stable:
 
-1. GL detail reporting.
+1. GL detail reporting and journal register reporting.
 2. Posted journal reversal workflow.
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
-4. AP aging report.
-5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-6. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
-7. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
-8. Financial reporting package and close dashboard.
-9. ERP Administration, RBAC hardening, and analytics readiness.
+4. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
+5. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
+6. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
+7. Financial reporting package and close dashboard.
+8. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails
 

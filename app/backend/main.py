@@ -26,6 +26,7 @@ from app.backend.erp_ap_invoices import (
     APInvoicesService,
     APInvoiceUpdateRequest,
 )
+from app.backend.erp_ap_reports import APReportFilters, APReportsService
 from app.backend.erp_ar_invoices import (
     ARInvoiceActionRequest,
     ARInvoiceCreateRequest,
@@ -579,6 +580,11 @@ ap_invoices_service = APInvoicesService(
 payment_runs_service = PaymentRunsService(
     ap_invoices_service=ap_invoices_service,
     vendor_management_service=vendor_management_service,
+)
+ap_reports_service = APReportsService(
+    vendor_management_service=vendor_management_service,
+    ap_invoices_service=ap_invoices_service,
+    payment_runs_service=payment_runs_service,
 )
 customer_management_service = CustomerManagementService()
 ar_invoices_service = ARInvoicesService(
@@ -1429,6 +1435,60 @@ def customer_balance_report(
             aging_bucket=aging_bucket.strip(),
             include_zero_balance=include_zero_balance,
             include_unapplied_cash=include_unapplied_cash,
+        )
+    )
+
+
+@app.get("/api/erp/reports/ap-aging")
+def ap_aging_report(
+    as_of_date: str = "",
+    vendor_id: str = "",
+    vendor_number: str = "",
+    vendor_status: str = "",
+    currency: str = "",
+    aging_bucket: str = "",
+    payment_status: str = "",
+    include_zero_balance: bool = False,
+    include_scheduled_payments: bool = True,
+) -> dict[str, Any]:
+    return ap_reports_service.build_ap_aging_report(
+        APReportFilters(
+            as_of_date=as_of_date.strip(),
+            vendor_id=vendor_id.strip(),
+            vendor_number=vendor_number.strip(),
+            vendor_status=vendor_status.strip(),
+            currency=currency.strip().upper(),
+            aging_bucket=aging_bucket.strip(),
+            payment_status=payment_status.strip(),
+            include_zero_balance=include_zero_balance,
+            include_scheduled_payments=include_scheduled_payments,
+        )
+    )
+
+
+@app.get("/api/erp/reports/vendor-balances")
+def vendor_balance_report(
+    as_of_date: str = "",
+    vendor_id: str = "",
+    vendor_number: str = "",
+    vendor_status: str = "",
+    currency: str = "",
+    aging_bucket: str = "",
+    payment_status: str = "",
+    include_zero_balance: bool = False,
+    include_scheduled_payments: bool = True,
+) -> dict[str, Any]:
+    return ap_reports_service.build_vendor_balance_report(
+        APReportFilters(
+            as_of_date=as_of_date.strip(),
+            vendor_id=vendor_id.strip(),
+            vendor_number=vendor_number.strip(),
+            vendor_status=vendor_status.strip(),
+            currency=currency.strip().upper(),
+            aging_bucket=aging_bucket.strip(),
+            payment_status=payment_status.strip(),
+            include_zero_balance=include_zero_balance,
+            include_scheduled_payments=include_scheduled_payments,
         )
     )
 

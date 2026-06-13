@@ -224,6 +224,22 @@ class PaymentRunsService:
             )
         return sorted(obligations, key=lambda item: (item["payment_date"], item["payment_run_number"]))
 
+    def scheduled_ap_obligations(self, vendor_id_or_number: str = "") -> list[dict[str, Any]]:
+        lookup = vendor_id_or_number.strip().lower()
+        obligations = []
+        for obligation in self.list_cash_management_obligations():
+            if obligation["payment_run_status"] != "Scheduled":
+                continue
+            if lookup and obligation["vendor_id"].lower() != lookup:
+                continue
+            obligations.append(
+                {
+                    **obligation,
+                    "scheduled_amount": obligation["net_payment_amount"],
+                }
+            )
+        return obligations
+
     def preview_create(self, request: PaymentRunCreateRequest) -> dict[str, Any]:
         runs = self._read_runs_without_mutation()
         invoices = self._invoice_snapshots([line.ap_invoice_id for line in request.lines])

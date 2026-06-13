@@ -304,6 +304,43 @@ class APInvoicesService:
                 )
         return sorted(invoices, key=lambda item: (item["due_date"], item["invoice_number"]))
 
+    def get_open_ap_invoice_balance(self, ap_invoice_id_or_number: str) -> dict[str, Any] | None:
+        invoice = self._find_by_id_or_number(
+            self._read_invoices_without_mutation(),
+            ap_invoice_id_or_number,
+        )
+        if not invoice or not self._is_open_ap_invoice_record(invoice):
+            return None
+        return self._ap_open_balance_row(invoice)
+
+    def vendor_open_balance(self, vendor_id_or_number: str) -> dict[str, Any]:
+        lookup = vendor_id_or_number.strip().lower()
+        open_invoices = [
+            invoice
+            for invoice in self._read_invoices_without_mutation()
+            if self._is_open_ap_invoice_record(invoice) and (not lookup or invoice["vendor_id"].lower() == lookup)
+        ]
+        total = sum(
+            (self._parse_decimal(invoice["total_amount"]) or ZERO_MONEY for invoice in open_invoices),
+            ZERO_MONEY,
+        )
+        return {
+            "vendor_id": open_invoices[0]["vendor_id"] if open_invoices else vendor_id_or_number,
+            "open_balance": self._format_decimal(total),
+            "invoice_count": len(open_invoices),
+            "invoices": [self._ap_open_balance_row(invoice) for invoice in open_invoices],
+        }
+
+    def ap_aging_inputs(self) -> list[dict[str, Any]]:
+        return [
+            self._ap_open_balance_row(invoice)
+            for invoice in self._read_invoices_without_mutation()
+            if self._is_open_ap_invoice_record(invoice)
+        ]
+
+    def vendor_balance_reporting(self, vendor_id_or_number: str) -> dict[str, Any]:
+        return self.vendor_open_balance(vendor_id_or_number)
+
     def update_invoice_payment_statuses(
         self,
         updates: dict[str, str],
@@ -1676,6 +1713,25 @@ class APInvoicesService:
             and invoice.get("payment_status") not in {"Payment Scheduled", "Paid"}
             and not invoice.get("hold_reason", "").strip()
         )
+
+    def _is_open_ap_invoice_record(self, invoice: dict[str, Any]) -> bool:
+        return invoice.get("status") == "Posted" and invoice.get("payment_status") != "Paid"
+
+    def _ap_open_balance_row(self, invoice: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "ap_invoice_id": invoice["ap_invoice_id"],
+            "invoice_number": invoice["invoice_number"],
+            "vendor_id": invoice["vendor_id"],
+            "vendor_invoice_number": invoice["vendor_invoice_number"],
+            "invoice_date": invoice["invoice_date"],
+            "due_date": invoice["due_date"],
+            "payment_terms": invoice["payment_terms"],
+            "currency": invoice["currency"],
+            "total_amount": invoice["total_amount"],
+            "open_amount": invoice["total_amount"],
+            "payment_status": invoice["payment_status"],
+            "payment_eligible": self._is_payment_eligible_record(invoice),
+        }
 
     def _find_invoice(self, invoices: list[dict[str, Any]], ap_invoice_id: str) -> dict[str, Any] | None:
         return next((invoice for invoice in invoices if invoice["ap_invoice_id"] == ap_invoice_id), None)

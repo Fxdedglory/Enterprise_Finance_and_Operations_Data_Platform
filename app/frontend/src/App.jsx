@@ -307,9 +307,11 @@ const erpPageConfig = {
     ],
   },
   "Financial Reporting": {
-    description: "Review posted ledger, inventory, Accounts Receivable, and Fixed Assets activity through finance-ready reporting views.",
+    description: "Review posted ledger, inventory, Accounts Payable, Accounts Receivable, and Fixed Assets activity through finance-ready reporting views.",
     statusCards: [
       ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
+      ["AP Aging", "Active", "Posted AP invoices are aged by open payable balance, payment status, vendor status, and currency."],
+      ["Vendor Balances", "Active", "Open AP invoices and scheduled payment exposure roll up by vendor and currency."],
       ["AR Aging", "Active", "Posted AR invoices are aged by open balance, due date, customer status, and currency."],
       ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer and currency."],
       ["Inventory Valuation", "Active", "Posted inventory transactions are valued using Item Master Standard Cost."],
@@ -341,6 +343,7 @@ const customerPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "N
 const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 const arAgingBuckets = ["Current", "1-30", "31-60", "61-90", "Over 90"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
+const apPaymentStatuses = ["Not Scheduled", "Payment Scheduled", "Paid"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
 const cashReceiptPaymentMethods = ["ACH", "Check", "Wire", "Card", "Electronic", "Cash", "Manual"];
 const itemTypes = ["Inventory", "Non-Inventory", "Service", "Consumable"];
@@ -1040,6 +1043,50 @@ const emptyCustomerBalanceReport = {
   filters_applied: {},
 };
 
+const emptyApAgingReport = {
+  report: "AP Aging",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  as_of_date: "",
+  currency: "",
+  current_amount: "0.00",
+  bucket_1_30_amount: "0.00",
+  bucket_31_60_amount: "0.00",
+  bucket_61_90_amount: "0.00",
+  bucket_over_90_amount: "0.00",
+  total_open_amount: "0.00",
+  total_scheduled_amount: "0.00",
+  total_paid_amount: "0.00",
+  invoice_count: 0,
+  vendor_count: 0,
+  totals_by_currency: [],
+  generated_at: "",
+  filters_applied: {},
+};
+
+const emptyVendorBalanceReport = {
+  report: "Vendor Balances",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  as_of_date: "",
+  currency: "",
+  vendor_count: 0,
+  open_invoice_count: 0,
+  total_invoice_amount: "0.00",
+  total_open_amount: "0.00",
+  total_current_amount: "0.00",
+  total_past_due_amount: "0.00",
+  total_scheduled_payment_amount: "0.00",
+  total_paid_amount: "0.00",
+  total_net_payable_balance: "0.00",
+  blocked_or_on_hold_vendor_count: 0,
+  totals_by_currency: [],
+  generated_at: "",
+  filters_applied: {},
+};
+
 const emptyFixedAssetRegisterReport = {
   report: "Fixed Asset Register",
   status: "ok",
@@ -1136,6 +1183,32 @@ function defaultCustomerBalanceFilters() {
     currency: "",
     include_zero_balance: false,
     include_unapplied_cash: true,
+  };
+}
+
+function defaultApAgingFilters() {
+  return {
+    as_of_date: todayIso(),
+    vendor_id: "",
+    vendor_number: "",
+    vendor_status: "",
+    currency: "",
+    aging_bucket: "",
+    payment_status: "",
+    include_zero_balance: false,
+    include_scheduled_payments: true,
+  };
+}
+
+function defaultVendorBalanceFilters() {
+  return {
+    as_of_date: todayIso(),
+    vendor_id: "",
+    vendor_number: "",
+    vendor_status: "",
+    currency: "",
+    include_zero_balance: false,
+    include_scheduled_payments: true,
   };
 }
 
@@ -2677,6 +2750,14 @@ function App() {
   const [customerBalanceFilters, setCustomerBalanceFilters] = useState(() => defaultCustomerBalanceFilters());
   const [customerBalanceLoading, setCustomerBalanceLoading] = useState(false);
   const [customerBalanceError, setCustomerBalanceError] = useState("");
+  const [apAgingReport, setApAgingReport] = useState(emptyApAgingReport);
+  const [apAgingFilters, setApAgingFilters] = useState(() => defaultApAgingFilters());
+  const [apAgingLoading, setApAgingLoading] = useState(false);
+  const [apAgingError, setApAgingError] = useState("");
+  const [vendorBalanceReport, setVendorBalanceReport] = useState(emptyVendorBalanceReport);
+  const [vendorBalanceFilters, setVendorBalanceFilters] = useState(() => defaultVendorBalanceFilters());
+  const [vendorBalanceLoading, setVendorBalanceLoading] = useState(false);
+  const [vendorBalanceError, setVendorBalanceError] = useState("");
   const [fixedAssetRegisterReport, setFixedAssetRegisterReport] = useState(emptyFixedAssetRegisterReport);
   const [fixedAssetRegisterFilters, setFixedAssetRegisterFilters] = useState(() => defaultFixedAssetRegisterFilters());
   const [fixedAssetRegisterLoading, setFixedAssetRegisterLoading] = useState(false);
@@ -3140,6 +3221,48 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCustomerBalanceLoading(false);
+    }
+  }, []);
+
+  const fetchApAgingReport = useCallback(async (filters) => {
+    setApAgingLoading(true);
+    setApAgingError("");
+    try {
+      const query = trialBalanceQuery({
+        ...filters,
+        include_scheduled_payments: String(Boolean(filters.include_scheduled_payments)),
+      });
+      const payload = await getJson(`/api/erp/reports/ap-aging${query}`);
+      setApAgingReport(payload);
+      setMessage(`AP Aging refreshed with ${formatNumber(payload.row_count ?? 0)} invoice rows`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "AP Aging unavailable";
+      setApAgingReport(emptyApAgingReport);
+      setApAgingError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setApAgingLoading(false);
+    }
+  }, []);
+
+  const fetchVendorBalanceReport = useCallback(async (filters) => {
+    setVendorBalanceLoading(true);
+    setVendorBalanceError("");
+    try {
+      const query = trialBalanceQuery({
+        ...filters,
+        include_scheduled_payments: String(Boolean(filters.include_scheduled_payments)),
+      });
+      const payload = await getJson(`/api/erp/reports/vendor-balances${query}`);
+      setVendorBalanceReport(payload);
+      setMessage(`Vendor Balances refreshed with ${formatNumber(payload.row_count ?? 0)} vendor rows`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Vendor Balances unavailable";
+      setVendorBalanceReport(emptyVendorBalanceReport);
+      setVendorBalanceError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setVendorBalanceLoading(false);
     }
   }, []);
 
@@ -6416,6 +6539,26 @@ function App() {
     fetchCustomerBalanceReport(nextFilters);
   }
 
+  function updateApAgingFilter(field, value) {
+    setApAgingFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetApAgingFilters() {
+    const nextFilters = defaultApAgingFilters();
+    setApAgingFilters(nextFilters);
+    fetchApAgingReport(nextFilters);
+  }
+
+  function updateVendorBalanceFilter(field, value) {
+    setVendorBalanceFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetVendorBalanceFilters() {
+    const nextFilters = defaultVendorBalanceFilters();
+    setVendorBalanceFilters(nextFilters);
+    fetchVendorBalanceReport(nextFilters);
+  }
+
   function updateFixedAssetRegisterFilter(field, value) {
     setFixedAssetRegisterFilters((current) => ({ ...current, [field]: value }));
   }
@@ -6516,7 +6659,7 @@ function App() {
                 : active === "Fixed Assets"
                 ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
                 : active === "Financial Reporting"
-                ? "Financial Reporting: Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports read posted ERP records without workflow audit append."
+                ? "Financial Reporting: Trial Balance, Inventory Valuation, AP, AR, and Fixed Asset reports read posted ERP records without workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -6590,6 +6733,10 @@ function App() {
 
         {active === "Financial Reporting" && (
           <FinancialReportingPage
+            apAgingError={apAgingError}
+            apAgingFilters={apAgingFilters}
+            apAgingLoading={apAgingLoading}
+            apAgingReport={apAgingReport}
             arAgingError={arAgingError}
             arAgingFilters={arAgingFilters}
             arAgingLoading={arAgingLoading}
@@ -6632,13 +6779,23 @@ function App() {
             onInventoryValuationFilterChange={updateInventoryValuationFilter}
             onInventoryValuationReset={resetInventoryValuationFilters}
             onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
+            onApAgingFilterChange={updateApAgingFilter}
+            onApAgingReset={resetApAgingFilters}
+            onApAgingRun={() => fetchApAgingReport(apAgingFilters)}
             onTrialBalanceFilterChange={updateTrialBalanceFilter}
             onTrialBalanceReset={resetTrialBalanceFilters}
             onTrialBalanceRun={() => fetchTrialBalanceReport(trialBalanceFilters)}
+            onVendorBalanceFilterChange={updateVendorBalanceFilter}
+            onVendorBalanceReset={resetVendorBalanceFilters}
+            onVendorBalanceRun={() => fetchVendorBalanceReport(vendorBalanceFilters)}
             trialBalanceError={trialBalanceError}
             trialBalanceFilters={trialBalanceFilters}
             trialBalanceLoading={trialBalanceLoading}
             trialBalanceReport={trialBalanceReport}
+            vendorBalanceError={vendorBalanceError}
+            vendorBalanceFilters={vendorBalanceFilters}
+            vendorBalanceLoading={vendorBalanceLoading}
+            vendorBalanceReport={vendorBalanceReport}
           />
         )}
 
@@ -6742,6 +6899,7 @@ function App() {
             onCreatePaymentRun={openPaymentRunCreate}
             onEditApInvoice={openApInvoiceEdit}
             onEditPaymentRun={openPaymentRunEdit}
+            onOpenApReports={() => navigateToSection("Financial Reporting")}
             onPaymentRunAction={openPaymentRunAction}
             onPaymentRunFormChange={updatePaymentRunForm}
             onPaymentRunLineChange={updatePaymentRunLine}
@@ -7688,6 +7846,7 @@ function AccountsPayablePage({
   onEditApInvoice,
   onEditPaymentRun,
   onFormChange,
+  onOpenApReports,
   onPaymentRunAction,
   onPaymentRunFormChange,
   onPaymentRunLineChange,
@@ -7852,7 +8011,11 @@ function AccountsPayablePage({
             ]}
           />
           <div className="status-detail">
-            <strong>Vendor payments, bank posting, and AP aging remain future workflows.</strong>
+            <strong>AP Aging and Vendor Balance reports are available in Financial Reporting.</strong>
+            <button className="control-button compact" onClick={onOpenApReports} type="button">
+              <ClipboardList size={16} />
+              <span>Open AP Reports</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -16089,6 +16252,10 @@ function PurchaseOrderModal({
 }
 
 function FinancialReportingPage({
+  apAgingError,
+  apAgingFilters,
+  apAgingLoading,
+  apAgingReport,
   arAgingError,
   arAgingFilters,
   arAgingLoading,
@@ -16113,6 +16280,9 @@ function FinancialReportingPage({
   inventoryValuationFilters,
   inventoryValuationLoading,
   inventoryValuationReport,
+  onApAgingFilterChange,
+  onApAgingReset,
+  onApAgingRun,
   onArAgingFilterChange,
   onArAgingReset,
   onArAgingRun,
@@ -16134,22 +16304,33 @@ function FinancialReportingPage({
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
+  onVendorBalanceFilterChange,
+  onVendorBalanceReset,
+  onVendorBalanceRun,
   trialBalanceError,
   trialBalanceFilters,
   trialBalanceLoading,
   trialBalanceReport,
+  vendorBalanceError,
+  vendorBalanceFilters,
+  vendorBalanceLoading,
+  vendorBalanceReport,
 }) {
   const trialRows = trialBalanceReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
+  const apAgingRows = apAgingReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
   const customerBalanceRows = customerBalanceReport?.rows ?? [];
+  const vendorBalanceRows = vendorBalanceReport?.rows ?? [];
   const fixedAssetRegisterRows = fixedAssetRegisterReport?.rows ?? [];
   const fixedAssetForecastRows = fixedAssetForecastReport?.rows ?? [];
   const fixedAssetDisposalRows = fixedAssetDisposalReport?.rows ?? [];
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
+  const apAgingMultiCurrency = (apAgingReport?.totals_by_currency?.length ?? 0) > 1;
   const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
   const customerBalanceMultiCurrency = (customerBalanceReport?.totals_by_currency?.length ?? 0) > 1;
+  const vendorBalanceMultiCurrency = (vendorBalanceReport?.totals_by_currency?.length ?? 0) > 1;
 
   return (
     <>
@@ -16158,6 +16339,14 @@ function FinancialReportingPage({
         <Metric label="Balance" value={trialBalanceReport?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
+        <Metric label="AP aging rows" value={formatNumber(apAgingReport?.row_count ?? apAgingRows.length)} tone="teal" />
+        <Metric label="Open AP" value={apAgingMultiCurrency ? "Grouped" : formatMoney(apAgingReport?.total_open_amount)} tone="violet" />
+        <Metric label="Vendors" value={formatNumber(vendorBalanceReport?.vendor_count)} tone="teal" />
+        <Metric
+          label="Net AP"
+          value={vendorBalanceMultiCurrency ? "Grouped" : formatMoney(vendorBalanceReport?.total_net_payable_balance)}
+          tone="green"
+        />
         <Metric label="AR aging rows" value={formatNumber(arAgingReport?.row_count ?? arAgingRows.length)} tone="teal" />
         <Metric label="Open AR" value={arAgingMultiCurrency ? "Grouped" : formatMoney(arAgingReport?.total_open_amount)} tone="violet" />
         <Metric label="Customers" value={formatNumber(customerBalanceReport?.customer_count)} tone="teal" />
@@ -16256,6 +16445,96 @@ function FinancialReportingPage({
           ) : (
             <div className="empty-state tall">
               No posted tracked inventory quantity matches the current filters. Posted inventory transactions and cycle-count adjustments will appear here.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="AP Aging" meta={apAgingLoading ? "loading" : apAgingReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Ages Posted AP invoices by due date and open payable balance. Draft, match, approval, rejected, and voided invoices are excluded.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={apAgingLoading} onClick={onApAgingReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={apAgingLoading} onClick={onApAgingRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <ApAgingFilters
+            filters={apAgingFilters}
+            loading={apAgingLoading}
+            onFilterChange={onApAgingFilterChange}
+          />
+
+          {apAgingError && <ValidationErrors errors={[{ field: "ap_aging", code: "load_failed", message: apAgingError }]} />}
+
+          <ApAgingTotals report={apAgingReport} />
+
+          {apAgingRows.length ? (
+            <ApAgingTable rows={apAgingRows} />
+          ) : (
+            <div className="empty-state tall">
+              No open Posted AP invoices match the current filters. Posted supplier invoices and payment run updates will appear here.
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Vendor Balances"
+          meta={vendorBalanceLoading ? "loading" : vendorBalanceReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Aggregates vendor open payables, current and past-due exposure, scheduled payments, and vendor eligibility by currency.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={vendorBalanceLoading}
+                onClick={onVendorBalanceReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={vendorBalanceLoading}
+                onClick={onVendorBalanceRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <VendorBalanceFilters
+            filters={vendorBalanceFilters}
+            loading={vendorBalanceLoading}
+            onFilterChange={onVendorBalanceFilterChange}
+          />
+
+          {vendorBalanceError && (
+            <ValidationErrors
+              errors={[{ field: "vendor_balances", code: "load_failed", message: vendorBalanceError }]}
+            />
+          )}
+
+          <VendorBalanceTotals report={vendorBalanceReport} />
+
+          {vendorBalanceRows.length ? (
+            <VendorBalanceTable rows={vendorBalanceRows} />
+          ) : (
+            <div className="empty-state tall">
+              No vendor payable balances match the current filters. Vendor balances appear after AP invoices are posted.
             </div>
           )}
         </Panel>
@@ -16683,6 +16962,182 @@ function InventoryValuationFilters({ filters, loading, onFilterChange }) {
           type="checkbox"
         />
         <span>Include zero quantity</span>
+      </label>
+    </div>
+  );
+}
+
+function ApAgingFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Vendor number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("vendor_number", event.target.value)}
+          placeholder="V-100"
+          value={filters.vendor_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Vendor status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("vendor_status", event.target.value)}
+          value={filters.vendor_status}
+        >
+          <option value="">All statuses</option>
+          {vendorStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Currency</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("currency", event.target.value)}
+          value={filters.currency}
+        >
+          <option value="">All currencies</option>
+          {vendorCurrencies.map((currency) => (
+            <option key={currency} value={currency}>
+              {currency}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Aging bucket</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("aging_bucket", event.target.value)}
+          value={filters.aging_bucket}
+        >
+          <option value="">All buckets</option>
+          {arAgingBuckets.map((bucket) => (
+            <option key={bucket} value={bucket}>
+              {bucket}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Payment status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("payment_status", event.target.value)}
+          value={filters.payment_status}
+        >
+          <option value="">All payments</option>
+          {apPaymentStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_balance)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_balance", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero balance</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_scheduled_payments)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_scheduled_payments", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Show scheduled</span>
+      </label>
+    </div>
+  );
+}
+
+function VendorBalanceFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Vendor number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("vendor_number", event.target.value)}
+          placeholder="V-100"
+          value={filters.vendor_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Vendor status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("vendor_status", event.target.value)}
+          value={filters.vendor_status}
+        >
+          <option value="">All statuses</option>
+          {vendorStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Currency</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("currency", event.target.value)}
+          value={filters.currency}
+        >
+          <option value="">All currencies</option>
+          {vendorCurrencies.map((currency) => (
+            <option key={currency} value={currency}>
+              {currency}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_balance)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_balance", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero balance</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_scheduled_payments)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_scheduled_payments", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Show scheduled</span>
       </label>
     </div>
   );
@@ -17170,6 +17625,84 @@ function InventoryValuationTotals({ report }) {
   );
 }
 
+function ApAgingTotals({ report }) {
+  const totalsByCurrency = report?.totals_by_currency ?? [];
+  return (
+    <>
+      <div className="trial-balance-totals ar-report-totals balanced">
+        <div>
+          <span>Current</span>
+          <strong>{formatMoney(report?.current_amount)}</strong>
+        </div>
+        <div>
+          <span>1-30</span>
+          <strong>{formatMoney(report?.bucket_1_30_amount)}</strong>
+        </div>
+        <div>
+          <span>31-60</span>
+          <strong>{formatMoney(report?.bucket_31_60_amount)}</strong>
+        </div>
+        <div>
+          <span>61-90</span>
+          <strong>{formatMoney(report?.bucket_61_90_amount)}</strong>
+        </div>
+        <div>
+          <span>Over 90</span>
+          <strong>{formatMoney(report?.bucket_over_90_amount)}</strong>
+        </div>
+        <div>
+          <span>Scheduled</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_scheduled_amount)}</strong>
+        </div>
+        <div>
+          <span>Total open</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_open_amount)}</strong>
+        </div>
+      </div>
+      {totalsByCurrency.length > 1 && <CurrencyTotals totals={totalsByCurrency} valueField="total_open_amount" />}
+    </>
+  );
+}
+
+function VendorBalanceTotals({ report }) {
+  const totalsByCurrency = report?.totals_by_currency ?? [];
+  return (
+    <>
+      <div className="trial-balance-totals ar-report-totals balanced">
+        <div>
+          <span>Vendors</span>
+          <strong>{formatNumber(report?.vendor_count)}</strong>
+        </div>
+        <div>
+          <span>Open invoices</span>
+          <strong>{formatNumber(report?.open_invoice_count)}</strong>
+        </div>
+        <div>
+          <span>Open AP</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_open_amount)}</strong>
+        </div>
+        <div>
+          <span>Current</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_current_amount)}</strong>
+        </div>
+        <div>
+          <span>Past due</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_past_due_amount)}</strong>
+        </div>
+        <div>
+          <span>Scheduled</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_scheduled_payment_amount)}</strong>
+        </div>
+        <div>
+          <span>Net payable</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_net_payable_balance)}</strong>
+        </div>
+      </div>
+      {totalsByCurrency.length > 1 && <CurrencyTotals totals={totalsByCurrency} valueField="total_net_payable_balance" />}
+    </>
+  );
+}
+
 function ArAgingTotals({ report }) {
   const totalsByCurrency = report?.totals_by_currency ?? [];
   return (
@@ -17633,6 +18166,132 @@ function InventoryValuationTable({ rows }) {
                 </span>
               </td>
               <td>{row.valuation_note || "Standard Cost valuation."}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ApAgingTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Vendor</th>
+            <th>Invoice</th>
+            <th>Invoice date</th>
+            <th>Due date</th>
+            <th>Terms</th>
+            <th>Currency</th>
+            <th>Total</th>
+            <th>Paid</th>
+            <th>Scheduled</th>
+            <th>Open</th>
+            <th>Payment</th>
+            <th>Days</th>
+            <th>Bucket</th>
+            <th>Last run</th>
+            <th>Vendor hold</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.ap_invoice_id}>
+              <td>
+                <span>{row.vendor_number}</span>
+                <small>{row.vendor_name || row.vendor_status}</small>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.invoice_number}</span>
+                  <small>{row.vendor_invoice_number || "No supplier number"}</small>
+                </div>
+              </td>
+              <td>{row.invoice_date || "None"}</td>
+              <td>{row.due_date || "None"}</td>
+              <td>{row.payment_terms || "None"}</td>
+              <td>{row.currency}</td>
+              <td>{formatMoney(row.total_amount)}</td>
+              <td>{formatMoney(row.paid_amount)}</td>
+              <td>{formatMoney(row.scheduled_amount)}</td>
+              <td>{formatMoney(row.open_amount)}</td>
+              <td>
+                <StatusBadge status={row.payment_status || "Unknown"} />
+              </td>
+              <td>{formatNumber(row.days_past_due)}</td>
+              <td>{row.aging_bucket}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.last_payment_run_date || "None"}</span>
+                  <small>{row.last_payment_reference || "No reference"}</small>
+                </div>
+              </td>
+              <td>
+                <span className={`status-badge ${row.on_hold_or_blocked_vendor ? "blocked" : "active"}`}>
+                  {row.on_hold_or_blocked_vendor ? "Hold" : "Clear"}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function VendorBalanceTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Vendor</th>
+            <th>Status</th>
+            <th>Currency</th>
+            <th>Terms</th>
+            <th>Open invoices</th>
+            <th>Total invoices</th>
+            <th>Open AP</th>
+            <th>Current</th>
+            <th>Past due</th>
+            <th>Scheduled</th>
+            <th>Paid</th>
+            <th>Net payable</th>
+            <th>Oldest due</th>
+            <th>Max days</th>
+            <th>Eligibility</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.vendor_id}-${row.currency}`}>
+              <td>
+                <span>{row.vendor_number}</span>
+                <small>{row.vendor_name}</small>
+              </td>
+              <td>
+                <StatusBadge status={row.vendor_status || "Unknown"} />
+              </td>
+              <td>{row.currency || row.default_currency}</td>
+              <td>{row.payment_terms || "None"}</td>
+              <td>{formatNumber(row.open_invoice_count)}</td>
+              <td>{formatMoney(row.total_invoice_amount)}</td>
+              <td>{formatMoney(row.total_open_amount)}</td>
+              <td>{formatMoney(row.current_amount)}</td>
+              <td>{formatMoney(row.past_due_amount)}</td>
+              <td>{formatMoney(row.scheduled_payment_amount)}</td>
+              <td>{formatMoney(row.paid_amount)}</td>
+              <td>{formatMoney(row.net_payable_balance)}</td>
+              <td>{row.oldest_due_date || "None"}</td>
+              <td>{formatNumber(row.max_days_past_due)}</td>
+              <td>
+                <span className={`status-badge ${row.blocked_or_on_hold ? "blocked" : row.payment_eligible ? "active" : "inactive"}`}>
+                  {row.blocked_or_on_hold ? "Hold" : row.payment_eligible ? "Eligible" : "Blocked"}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
