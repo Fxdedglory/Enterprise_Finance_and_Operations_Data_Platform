@@ -799,6 +799,11 @@ td {
   background: #fff1d7;
 }
 
+.status-badge.credit {
+  color: #7a4a07;
+  background: #fff1d7;
+}
+
 .status-badge.retired {
   color: #8a1f18;
   background: #fdebea;

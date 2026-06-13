@@ -272,9 +272,9 @@ const erpPageConfig = {
     ],
   },
   "Accounts Receivable": {
-    description: "Manage customers, invoices, cash application, balances, and credit-control readiness.",
+    description: "Manage customer master data, invoice eligibility, credit holds, and AR workflow readiness.",
     statusCards: [
-      ["Customer Controls", "Pending", "Customer master-data workflows are not active yet."],
+      ["Customer Controls", "Active", "Customer master-data workflows use ERP preview and audit controls."],
       ["Customer Invoices", "Pending", "Invoice preview, posting, voiding, and balance updates are planned."],
       ["Cash Receipts", "Pending", "Partial, full, and unapplied receipt application will be added later."],
     ],
@@ -331,6 +331,10 @@ const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
 const vendorTypes = ["Supplier", "Service Provider", "Contractor", "Tax Authority", "Other"];
 const vendorPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const customerStatuses = ["Draft", "Active", "Credit Hold", "Blocked", "Inactive"];
+const customerTypes = ["Commercial", "Government", "Healthcare", "Education", "Individual", "Other"];
+const customerPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
+const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
 const itemTypes = ["Inventory", "Non-Inventory", "Service", "Consumable"];
@@ -439,6 +443,35 @@ function defaultVendorForm(vendor = {}) {
     contact_phone: vendor.contact_phone ?? "",
     banking_reference: vendor.banking_reference ?? "",
     actor: vendor.updated_by || vendor.created_by || "erp.user@example.com",
+  };
+}
+
+function defaultCustomerForm(customer = {}) {
+  return {
+    customer_number: customer.customer_number ?? "",
+    customer_name: customer.customer_name ?? "",
+    customer_type: customer.customer_type ?? "Commercial",
+    tax_id: customer.tax_id ?? "",
+    payment_terms: customer.payment_terms ?? "Net 30",
+    default_currency: customer.default_currency ?? "USD",
+    credit_limit: customer.credit_limit ?? "0.00",
+    status: customer.status ?? "Draft",
+    billing_address_line1: customer.billing_address_line1 ?? "",
+    billing_address_line2: customer.billing_address_line2 ?? "",
+    billing_city: customer.billing_city ?? "",
+    billing_state: customer.billing_state ?? "",
+    billing_postal_code: customer.billing_postal_code ?? "",
+    billing_country: customer.billing_country ?? "US",
+    shipping_address_line1: customer.shipping_address_line1 ?? "",
+    shipping_address_line2: customer.shipping_address_line2 ?? "",
+    shipping_city: customer.shipping_city ?? "",
+    shipping_state: customer.shipping_state ?? "",
+    shipping_postal_code: customer.shipping_postal_code ?? "",
+    shipping_country: customer.shipping_country ?? customer.billing_country ?? "US",
+    contact_name: customer.contact_name ?? "",
+    contact_email: customer.contact_email ?? "",
+    contact_phone: customer.contact_phone ?? "",
+    actor: customer.updated_by || customer.created_by || "erp.user@example.com",
   };
 }
 
@@ -934,6 +967,56 @@ function vendorWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "status") {
     return `${basePath}/${modal.vendor.vendor_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function customerRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+    };
+  }
+  const common = {
+    customer_name: form.customer_name,
+    customer_type: form.customer_type,
+    tax_id: form.tax_id,
+    payment_terms: form.payment_terms,
+    default_currency: form.default_currency,
+    credit_limit: form.credit_limit,
+    billing_address_line1: form.billing_address_line1,
+    billing_address_line2: form.billing_address_line2,
+    billing_city: form.billing_city,
+    billing_state: form.billing_state,
+    billing_postal_code: form.billing_postal_code,
+    billing_country: form.billing_country,
+    shipping_address_line1: form.shipping_address_line1,
+    shipping_address_line2: form.shipping_address_line2,
+    shipping_city: form.shipping_city,
+    shipping_state: form.shipping_state,
+    shipping_postal_code: form.shipping_postal_code,
+    shipping_country: form.shipping_country,
+    contact_name: form.contact_name,
+    contact_email: form.contact_email,
+    contact_phone: form.contact_phone,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    customer_number: form.customer_number,
+    status: form.status,
+    ...common,
+  };
+}
+
+function customerWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ar/customers";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.customer.customer_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.customer.customer_id}/status/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -1720,6 +1803,13 @@ function App() {
   const [vendorForm, setVendorForm] = useState(() => defaultVendorForm());
   const [vendorPreview, setVendorPreview] = useState(null);
   const [vendorErrors, setVendorErrors] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [customerBusy, setCustomerBusy] = useState(false);
+  const [customerModal, setCustomerModal] = useState(null);
+  const [customerForm, setCustomerForm] = useState(() => defaultCustomerForm());
+  const [customerPreview, setCustomerPreview] = useState(null);
+  const [customerErrors, setCustomerErrors] = useState([]);
   const [apInvoices, setApInvoices] = useState([]);
   const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
   const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
@@ -1894,6 +1984,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setVendorsLoading(false);
+    }
+  }, []);
+
+  const loadCustomers = useCallback(async () => {
+    setCustomersLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ar/customers");
+      setCustomers(payload.customers ?? []);
+      setCustomerErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Customer Management unavailable";
+      setCustomerErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCustomersLoading(false);
     }
   }, []);
 
@@ -2386,6 +2491,70 @@ function App() {
       setMessage(fallback);
     } finally {
       setVendorBusy(false);
+    }
+  }
+
+  async function postCustomerWorkflow(phase, { confirm = false } = {}) {
+    if (!customerModal) return null;
+    const response = await fetch(apiUrl(customerWorkflowPath(customerModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(customerRequestBody(customerForm, customerModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewCustomerWorkflow() {
+    if (!customerModal) return;
+    setCustomerBusy(true);
+    setCustomerPreview(null);
+    setCustomerErrors([]);
+    try {
+      const payload = await postCustomerWorkflow("preview");
+      setCustomerPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setCustomerErrors(errors);
+      setMessage(errors.length ? "Customer validation needs attention" : "Customer Management preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setCustomerErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCustomerBusy(false);
+    }
+  }
+
+  async function commitCustomerWorkflow() {
+    if (!customerModal || !customerPreview?.validation?.valid) return;
+    setCustomerBusy(true);
+    setCustomerErrors([]);
+    try {
+      await postCustomerWorkflow("commit", { confirm: true });
+      setMessage("Customer Management workflow committed");
+      setCustomerModal(null);
+      setCustomerPreview(null);
+      setCustomerForm(defaultCustomerForm());
+      await loadCustomers();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setCustomerErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCustomerBusy(false);
     }
   }
 
@@ -3051,6 +3220,14 @@ function App() {
   ]);
 
   useEffect(() => {
+    if (active === "Accounts Receivable") {
+      loadCustomers().catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Accounts Receivable data unavailable");
+      });
+    }
+  }, [active, loadCustomers]);
+
+  useEffect(() => {
     if (active === "Procurement") {
       Promise.all([loadPurchaseRequisitions(), loadPurchaseOrders(), loadReceipts(), loadVendors(), loadChartAccounts()]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Procurement data unavailable");
@@ -3319,6 +3496,45 @@ function App() {
     setVendorForm((current) => ({ ...current, [field]: value }));
     setVendorPreview(null);
     setVendorErrors([]);
+  }
+
+  function resetCustomerModal() {
+    setCustomerModal(null);
+    setCustomerForm(defaultCustomerForm());
+    setCustomerPreview(null);
+    setCustomerErrors([]);
+  }
+
+  function openCustomerCreate() {
+    setCustomerModal({ mode: "create", title: "Create Customer" });
+    setCustomerForm(defaultCustomerForm());
+    setCustomerPreview(null);
+    setCustomerErrors([]);
+  }
+
+  function openCustomerEdit(customer) {
+    setCustomerModal({ mode: "edit", title: "Edit Customer", customer });
+    setCustomerForm(defaultCustomerForm(customer));
+    setCustomerPreview(null);
+    setCustomerErrors([]);
+  }
+
+  function openCustomerStatus(customer, targetStatus) {
+    setCustomerModal({
+      mode: "status",
+      title: `${targetStatus} Customer`,
+      customer,
+      targetStatus,
+    });
+    setCustomerForm(defaultCustomerForm({ ...customer, status: targetStatus }));
+    setCustomerPreview(null);
+    setCustomerErrors([]);
+  }
+
+  function updateCustomerForm(field, value) {
+    setCustomerForm((current) => ({ ...current, [field]: value }));
+    setCustomerPreview(null);
+    setCustomerErrors([]);
   }
 
   function resetApInvoiceModal() {
@@ -4387,6 +4603,26 @@ function App() {
           />
         )}
 
+        {active === "Accounts Receivable" && (
+          <AccountsReceivablePage
+            busy={customerBusy}
+            customers={customers}
+            errors={customerErrors}
+            form={customerForm}
+            loading={customersLoading}
+            modal={customerModal}
+            onCloseModal={resetCustomerModal}
+            onCommit={commitCustomerWorkflow}
+            onCreate={openCustomerCreate}
+            onEdit={openCustomerEdit}
+            onFormChange={updateCustomerForm}
+            onPreview={previewCustomerWorkflow}
+            onRefresh={loadCustomers}
+            onStatusChange={openCustomerStatus}
+            preview={customerPreview}
+          />
+        )}
+
         {active === "Accounts Payable" && (
           <AccountsPayablePage
             busy={vendorBusy}
@@ -4585,7 +4821,7 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Procurement" && active !== "Inventory" && erpPageConfig[active] && (
+        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -4944,6 +5180,109 @@ function GeneralLedgerPage({
           onPreview={onPreviewJournalEntry}
           onRemoveLine={onJournalEntryLineRemove}
           preview={journalEntryPreview}
+        />
+      )}
+    </>
+  );
+}
+
+function AccountsReceivablePage({
+  busy,
+  customers,
+  errors,
+  form,
+  loading,
+  modal,
+  onCloseModal,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  onStatusChange,
+  preview,
+}) {
+  const sortedCustomers = [...customers].sort((left, right) =>
+    String(left.customer_number).localeCompare(String(right.customer_number)),
+  );
+  const activeCount = customers.filter((customer) => customer.status === "Active").length;
+  const creditHoldCount = customers.filter((customer) => customer.status === "Credit Hold").length;
+  const blockedCount = customers.filter((customer) => customer.status === "Blocked").length;
+  const invoiceEligibleCount = customers.filter((customer) => customer.invoice_eligible).length;
+  const totalCreditLimit = customers.reduce((total, customer) => total + Number(customer.credit_limit || 0), 0);
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Accounts Receivable Customer Management status">
+        <Metric label="Customers" value={formatNumber(customers.length)} tone="teal" />
+        <Metric label="Active" value={formatNumber(activeCount)} tone="green" />
+        <Metric label="Invoice eligible" value={formatNumber(invoiceEligibleCount)} tone="green" />
+        <Metric label="Credit hold" value={formatNumber(creditHoldCount)} tone="amber" />
+        <Metric label="Blocked" value={formatNumber(blockedCount)} tone="red" />
+        <Metric label="Credit limit" value={formatMoney(totalCreditLimit)} tone="violet" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Customer Management" meta={loading ? "loading" : `${customers.length} customers`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Govern customer master data with non-mutating previews, confirmed commits, invoice eligibility controls, credit holds, and Accounts Receivable audit events.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+                <Plus size={16} />
+                <span>Create Customer</span>
+              </button>
+            </div>
+          </div>
+
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+
+          {sortedCustomers.length ? (
+            <CustomersTable
+              busy={busy}
+              customers={sortedCustomers}
+              onEdit={onEdit}
+              onStatusChange={onStatusChange}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No Accounts Receivable customers exist yet. Create a customer before AR invoices, cash receipts, and AR aging are activated.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Customer Governance" meta="ERP-07 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Customer create, edit, and status changes validate before writing CSV data."],
+              ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before persistence."],
+              ["Eligibility", "Active only", "Future AR invoice workflows can transact only with Active customers."],
+              ["Credit Hold", "Controlled", "Credit Hold customers are visible and blocked from future invoice posting without override."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Inactive customer reactivation remains a future explicit workflow.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      {modal && (
+        <CustomerModal
+          busy={busy}
+          errors={errors}
+          form={form}
+          modal={modal}
+          onClose={onCloseModal}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onPreview={onPreview}
+          preview={preview}
         />
       )}
     </>
@@ -7401,6 +7740,103 @@ function apInvoiceActionTitle(action) {
     void: "Void AP Invoice",
   };
   return titles[action] ?? "AP Invoice Action";
+}
+
+function CustomersTable({ busy, customers, onEdit, onStatusChange }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Terms</th>
+            <th>Currency</th>
+            <th>Credit limit</th>
+            <th>Invoice</th>
+            <th>Credit hold</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {customers.map((customer) => (
+            <tr key={customer.customer_id}>
+              <td>{customer.customer_number}</td>
+              <td>{customer.customer_name}</td>
+              <td>{customer.customer_type}</td>
+              <td>{customer.payment_terms}</td>
+              <td>{customer.default_currency}</td>
+              <td>{formatMoney(customer.credit_limit)}</td>
+              <td>{customer.invoice_eligible ? "Eligible" : "Not eligible"}</td>
+              <td>{customer.credit_hold ? "On hold" : "Clear"}</td>
+              <td>
+                <StatusBadge status={customer.status} />
+              </td>
+              <td>{customer.updated_at || customer.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy}
+                    onClick={() => onEdit(customer)}
+                    title="Edit customer"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {customerStatusActionsFor(customer).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(customer, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function customerStatusActionsFor(customer) {
+  if (customer.status === "Draft") {
+    return [
+      { status: "Active", label: "Activate customer", icon: CheckCircle2 },
+      { status: "Inactive", label: "Set customer inactive", icon: Archive },
+    ];
+  }
+  if (customer.status === "Active") {
+    return [
+      { status: "Credit Hold", label: "Place customer on credit hold", icon: Ban },
+      { status: "Blocked", label: "Block customer", icon: Lock },
+      { status: "Inactive", label: "Set customer inactive", icon: Archive },
+    ];
+  }
+  if (customer.status === "Credit Hold") {
+    return [
+      { status: "Active", label: "Release credit hold", icon: Unlock },
+      { status: "Blocked", label: "Block customer", icon: Lock },
+      { status: "Inactive", label: "Set customer inactive", icon: Archive },
+    ];
+  }
+  if (customer.status === "Blocked") {
+    return [
+      { status: "Credit Hold", label: "Move customer to credit hold", icon: Ban },
+      { status: "Inactive", label: "Set customer inactive", icon: Archive },
+    ];
+  }
+  return [];
 }
 
 function VendorsTable({ busy, onEdit, onStatusChange, vendors }) {
@@ -11572,6 +12008,313 @@ function InventoryValuationTable({ rows }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function CustomerModal({
+  busy,
+  errors,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewCustomer = preview?.preview?.customer;
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Customer Management</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.customer.customer_number} from {modal.customer.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Status changes are previewed first and only persist after confirmed commit. Active customers are eligible for future AR invoice creation; Credit Hold, Draft, Blocked, and Inactive customers are not.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Customer number</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("customer_number", event.target.value)}
+                value={form.customer_number}
+              />
+            </label>
+            <label className="form-field">
+              <span>Customer name</span>
+              <input
+                onChange={(event) => onFormChange("customer_name", event.target.value)}
+                value={form.customer_name}
+              />
+            </label>
+            <label className="form-field">
+              <span>Customer type</span>
+              <select
+                onChange={(event) => onFormChange("customer_type", event.target.value)}
+                value={form.customer_type}
+              >
+                {!customerTypes.includes(form.customer_type) && <option value={form.customer_type}>{form.customer_type}</option>}
+                {customerTypes.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Payment terms</span>
+              <select
+                onChange={(event) => onFormChange("payment_terms", event.target.value)}
+                value={form.payment_terms}
+              >
+                {!customerPaymentTerms.includes(form.payment_terms) && <option value={form.payment_terms}>{form.payment_terms}</option>}
+                {customerPaymentTerms.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Default currency</span>
+              <select
+                onChange={(event) => onFormChange("default_currency", event.target.value)}
+                value={form.default_currency}
+              >
+                {!customerCurrencies.includes(form.default_currency) && <option value={form.default_currency}>{form.default_currency}</option>}
+                {customerCurrencies.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Credit limit</span>
+              <input
+                onChange={(event) => onFormChange("credit_limit", event.target.value)}
+                value={form.credit_limit}
+              />
+            </label>
+            <label className="form-field">
+              <span>Tax ID</span>
+              <input
+                onChange={(event) => onFormChange("tax_id", event.target.value)}
+                value={form.tax_id}
+              />
+            </label>
+            {modal.mode === "create" && (
+              <label className="form-field">
+                <span>Status</span>
+                <select
+                  onChange={(event) => onFormChange("status", event.target.value)}
+                  value={form.status}
+                >
+                  {customerStatuses.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="form-field span-2">
+              <span>Billing address line 1</span>
+              <input
+                onChange={(event) => onFormChange("billing_address_line1", event.target.value)}
+                value={form.billing_address_line1}
+              />
+            </label>
+            <label className="form-field span-2">
+              <span>Billing address line 2</span>
+              <input
+                onChange={(event) => onFormChange("billing_address_line2", event.target.value)}
+                value={form.billing_address_line2}
+              />
+            </label>
+            <label className="form-field">
+              <span>Billing city</span>
+              <input
+                onChange={(event) => onFormChange("billing_city", event.target.value)}
+                value={form.billing_city}
+              />
+            </label>
+            <label className="form-field">
+              <span>Billing state</span>
+              <input
+                onChange={(event) => onFormChange("billing_state", event.target.value)}
+                value={form.billing_state}
+              />
+            </label>
+            <label className="form-field">
+              <span>Billing postal code</span>
+              <input
+                onChange={(event) => onFormChange("billing_postal_code", event.target.value)}
+                value={form.billing_postal_code}
+              />
+            </label>
+            <label className="form-field">
+              <span>Billing country</span>
+              <input
+                onChange={(event) => onFormChange("billing_country", event.target.value)}
+                value={form.billing_country}
+              />
+            </label>
+            <label className="form-field span-2">
+              <span>Shipping address line 1</span>
+              <input
+                onChange={(event) => onFormChange("shipping_address_line1", event.target.value)}
+                value={form.shipping_address_line1}
+              />
+            </label>
+            <label className="form-field span-2">
+              <span>Shipping address line 2</span>
+              <input
+                onChange={(event) => onFormChange("shipping_address_line2", event.target.value)}
+                value={form.shipping_address_line2}
+              />
+            </label>
+            <label className="form-field">
+              <span>Shipping city</span>
+              <input
+                onChange={(event) => onFormChange("shipping_city", event.target.value)}
+                value={form.shipping_city}
+              />
+            </label>
+            <label className="form-field">
+              <span>Shipping state</span>
+              <input
+                onChange={(event) => onFormChange("shipping_state", event.target.value)}
+                value={form.shipping_state}
+              />
+            </label>
+            <label className="form-field">
+              <span>Shipping postal code</span>
+              <input
+                onChange={(event) => onFormChange("shipping_postal_code", event.target.value)}
+                value={form.shipping_postal_code}
+              />
+            </label>
+            <label className="form-field">
+              <span>Shipping country</span>
+              <input
+                onChange={(event) => onFormChange("shipping_country", event.target.value)}
+                value={form.shipping_country}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact name</span>
+              <input
+                onChange={(event) => onFormChange("contact_name", event.target.value)}
+                value={form.contact_name}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact email</span>
+              <input
+                onChange={(event) => onFormChange("contact_email", event.target.value)}
+                type="email"
+                value={form.contact_email}
+              />
+            </label>
+            <label className="form-field">
+              <span>Contact phone</span>
+              <input
+                onChange={(event) => onFormChange("contact_phone", event.target.value)}
+                value={form.contact_phone}
+              />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewCustomer && (
+          <div className="preview-summary">
+            <div>
+              <span>Customer</span>
+              <strong>
+                {previewCustomer.customer_number} - {previewCustomer.customer_name}
+              </strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Invoice eligibility</span>
+              <strong>{preview.preview.invoice_eligible_after_commit ? "Eligible" : "Not eligible"}</strong>
+            </div>
+            <div>
+              <span>Credit hold</span>
+              <strong>{preview.preview.credit_hold_after_commit ? "On hold" : "Clear"}</strong>
+            </div>
+            <div>
+              <span>Credit limit</span>
+              <strong>{formatMoney(previewCustomer.credit_limit)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

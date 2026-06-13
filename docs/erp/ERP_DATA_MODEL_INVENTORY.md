@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management operational file, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -851,6 +851,59 @@ Payment Runs select eligible AP invoices through the ERP-05-01 AP invoice paymen
 
 The future Cash Management integration can read Scheduled and Paid obligations through `PaymentRunsService.list_cash_management_obligations` and `GET /api/erp/ap/payment-runs/cash-management-obligations`. ERP-05-02 does not create bank ledger records, bank account master data, bank reconciliation records, payment files, remittance advice, or automated General Ledger payment journals. `source_operation_id` links each committed payment run header and line to the corresponding event in `metadata/workflow_operations.json`.
 
+## ERP-07-01 Customers Operational File
+
+`data/erp/customers.csv` is the operational Accounts Receivable customer master file. It is maintained by `app/backend/erp_customers.py` and written only by confirmed commit endpoints.
+
+Fields:
+
+```text
+customer_id
+customer_number
+customer_name
+customer_type
+tax_id
+payment_terms
+default_currency
+credit_limit
+status
+billing_address_line1
+billing_address_line2
+billing_city
+billing_state
+billing_postal_code
+billing_country
+shipping_address_line1
+shipping_address_line2
+shipping_city
+shipping_state
+shipping_postal_code
+shipping_country
+contact_name
+contact_email
+contact_phone
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported customer statuses:
+
+```text
+Draft
+Active
+Credit Hold
+Blocked
+Inactive
+```
+
+Only Active customers are eligible for future AR invoice creation. Credit Hold, Draft, Blocked, and Inactive customers are not invoice eligible. `CustomerManagementService.is_customer_invoice_eligible` exposes the future invoice gate. `CustomerManagementService.is_customer_on_credit_hold` exposes credit-control state for future invoice posting and collections workflows. `CustomerManagementService.customer_balance_summary` returns a zero-balance scaffold until AR invoices and cash receipts exist.
+
+Customer Management validates required customer number, customer name, customer type, payment terms, default currency, and billing country. Default currency is normalized to uppercase three-letter format. Credit limit must be valid and greater than or equal to zero. Contact email must be valid when supplied. Inactive-to-Active reactivation is documented as a future explicit workflow and is rejected in ERP-07-01.
+
 ## ERP-06-01 Inventory Operational Files
 
 `data/erp/items.csv` is the operational Inventory item master file. It is maintained by `app/backend/erp_inventory.py` and written only by confirmed commit endpoints.
@@ -1224,7 +1277,7 @@ Some roadmap domain files are not present yet.
 | `data/erp/ap_invoice_matches.csv` | Present | None found |
 | `data/erp/payment_runs.csv` | Present | None found |
 | `data/erp/payment_run_lines.csv` | Present | None found |
-| `data/erp/customers.csv` | Missing | `data/synthetic/netsuite/customers.csv` |
+| `data/erp/customers.csv` | Present | `data/synthetic/netsuite/customers.csv` |
 | `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |
 | `data/erp/ar_invoice_lines.csv` | Missing | `data/synthetic/netsuite/invoice_lines.csv` |
 | `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |

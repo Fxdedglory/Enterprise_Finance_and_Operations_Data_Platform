@@ -32,6 +32,12 @@ from app.backend.erp_chart_of_accounts import (
     ChartAccountUpdateRequest,
     ChartOfAccountsService,
 )
+from app.backend.erp_customers import (
+    CustomerCreateRequest,
+    CustomerManagementService,
+    CustomerStatusRequest,
+    CustomerUpdateRequest,
+)
 from app.backend.erp_cycle_counts import (
     CycleCountActionRequest,
     CycleCountCreateRequest,
@@ -537,6 +543,7 @@ payment_runs_service = PaymentRunsService(
     ap_invoices_service=ap_invoices_service,
     vendor_management_service=vendor_management_service,
 )
+customer_management_service = CustomerManagementService()
 inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
 warehouses_service = WarehousesService()
 inventory_transactions_service = InventoryTransactionsService(
@@ -1359,6 +1366,70 @@ def commit_ap_vendor_status_change(
 ) -> dict[str, Any]:
     return vendor_management_service.commit_status_change(
         vendor_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/ar/customers")
+def list_ar_customers() -> dict[str, Any]:
+    customers = customer_management_service.list_customers()
+    return {"customers": customers, "count": len(customers)}
+
+
+@app.post("/api/erp/ar/customers/preview")
+def preview_create_ar_customer(request: CustomerCreateRequest) -> dict[str, Any]:
+    return customer_management_service.preview_create(request)
+
+
+@app.post("/api/erp/ar/customers/commit")
+def commit_create_ar_customer(
+    request: CustomerCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return customer_management_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/customers/{customer_id}/preview")
+def preview_update_ar_customer(
+    customer_id: str,
+    request: CustomerUpdateRequest,
+) -> dict[str, Any]:
+    return customer_management_service.preview_update(customer_id, request)
+
+
+@app.post("/api/erp/ar/customers/{customer_id}/commit")
+def commit_update_ar_customer(
+    customer_id: str,
+    request: CustomerUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return customer_management_service.commit_update(
+        customer_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/customers/{customer_id}/status/preview")
+def preview_ar_customer_status_change(
+    customer_id: str,
+    request: CustomerStatusRequest,
+) -> dict[str, Any]:
+    return customer_management_service.preview_status_change(customer_id, request)
+
+
+@app.post("/api/erp/ar/customers/{customer_id}/status/commit")
+def commit_ar_customer_status_change(
+    customer_id: str,
+    request: CustomerStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return customer_management_service.commit_status_change(
+        customer_id,
         request,
         confirmation_header=x_confirm_generation,
     )

@@ -26,7 +26,7 @@ Already present:
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
-- ERP Dashboard plus placeholder pages for Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, ERP Administration, and Audit Log.
+- ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting pages; Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 - Financial Reporting page with the ERP-03-04 Trial Balance report.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
@@ -42,12 +42,13 @@ Already present:
 - ERP-06-02 Inventory Transactions workflow with receipt, issue, transfer, adjustment, post, void, derived stock balances, valuation input helper, modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-06-03 Inventory Cycle Counts workflow with stock-balance-derived system quantities, count result entry, submit/approve/reject/cancel/post-adjustments transitions, adjustment transaction posting for approved variances, CSV persistence, modal preview, confirmed commit, audit append, and reporting helper surfaces.
 - ERP-06-04 Inventory Valuation read-only report with posted-transaction-only quantity derivation, Standard Cost valuation, cycle-count adjustment inclusion through posted adjustment transactions, Financial Reporting UI, and Inventory page link.
+- ERP-07-01 Accounts Receivable Customer Management workflow with modal preview, confirmed commit, CSV persistence, invoice-eligibility and credit-hold helpers, balance scaffold, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
+- AR invoices, cash receipts, AR aging, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -111,7 +112,7 @@ Implemented:
 - ERP Home route.
 - Finance, Procurement, Inventory, Reporting, and Administration navigation groups.
 - ERP Dashboard with high-level module readiness cards.
-- Placeholder pages for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log.
+- Placeholder shell pages were created for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log; General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting now host implemented workflows or reports.
 - Audit Log placeholder that acknowledges `metadata/workflow_operations.json` and the ERP-01 audit foundation.
 - Existing simulator dashboard, sample tables, exports, and health views preserved under a simulator navigation group.
 
@@ -429,7 +430,7 @@ Explicitly not implemented in ERP-05-01:
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
-- AR, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
+- AR Customer Management, implemented later in ERP-07-01, AR invoices, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
 
 ERP-05-02 implemented:
 
@@ -644,6 +645,44 @@ Explicitly not implemented in ERP-06-04:
 - Lot, batch, serial, reservation, or allocation workflows.
 - CSV export; this remains a near-term reporting follow-up.
 
+## Sprint ERP-07: Accounts Receivable Foundations
+
+Status: Customer Management implemented as ERP-07-01. AR invoices, cash receipts, AR aging, customer balances, credit override workflows, and collections remain unimplemented.
+
+ERP-07-01 implemented:
+
+- `data/erp/customers.csv`.
+- `app/backend/erp_customers.py` service.
+- `GET /api/erp/ar/customers`.
+- Preview and commit endpoints for customer create, update, and status change.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Draft, Active, Credit Hold, Blocked, and Inactive statuses.
+- Customer invoice eligibility helper for future AR invoices.
+- Customer credit-hold helper for future invoice posting and collections controls.
+- Customer balance scaffold returning zero open balance until AR invoices and cash receipts exist.
+- Accounts Receivable page with Customer Management table, create/edit/status modal, validation errors, preview state, invoice eligibility indicator, credit hold indicator, status badges, and confirmed commit.
+
+ERP-07-01 validation:
+
+- Customer number is required and unique.
+- Customer name, customer type, payment terms, default currency, and billing country are required.
+- Default currency is normalized to uppercase three-letter currency format.
+- Credit limit must be valid and greater than or equal to zero.
+- Contact email must be valid when supplied.
+- Active customers are eligible for future AR invoice creation.
+- Credit Hold, Draft, Blocked, and Inactive customers are not eligible for new invoices.
+- Supported transitions are Draft to Active or Inactive, Active to Credit Hold/Blocked/Inactive, Credit Hold to Active/Blocked/Inactive, and Blocked to Credit Hold/Inactive.
+- Inactive-to-Active requires a future explicit reactivation workflow and is rejected.
+- Preview paths do not mutate `data/erp/customers.csv` or audit files.
+
+Explicitly not implemented in ERP-07-01:
+
+- AR invoice entry, approval, posting, voiding, and balance updates.
+- Cash receipt entry or cash application.
+- AR aging, customer statements, collections, and credit override workflow.
+- General Ledger posting for AR subledger activity.
+
 ## Later Domain Sprints
 
 After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, and AP Invoices are stable:
@@ -653,7 +692,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-6. Customer management, AR invoices, cash receipts, AR aging.
+6. AR invoices, cash receipts, customer balance updates, AR aging, statements, and collections.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.
