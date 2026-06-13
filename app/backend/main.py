@@ -61,6 +61,7 @@ from app.backend.erp_inventory_transactions import (
     InventoryTransactionsService,
     InventoryTransactionUpdateRequest,
 )
+from app.backend.erp_inventory_valuation import InventoryValuationFilters, InventoryValuationService
 from app.backend.erp_journal_entries import (
     JournalEntriesService,
     JournalEntryActionRequest,
@@ -542,6 +543,7 @@ inventory_transactions_service = InventoryTransactionsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
 )
+inventory_valuation_service = InventoryValuationService()
 cycle_counts_service = CycleCountsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
@@ -1267,6 +1269,33 @@ def trial_balance_report(
             account_code=account_code.strip(),
             account_type=account_type.strip(),
             include_zero_activity=include_zero_activity,
+        )
+    )
+
+
+@app.get("/api/erp/reports/inventory-valuation")
+def inventory_valuation_report(
+    as_of_date: str = "",
+    item_id: str = "",
+    item_number: str = "",
+    warehouse_id: str = "",
+    warehouse_code: str = "",
+    category: str = "",
+    item_type: str = "",
+    valuation_method: str = "",
+    include_zero_quantity: bool = False,
+) -> dict[str, Any]:
+    return inventory_valuation_service.build_report(
+        InventoryValuationFilters(
+            as_of_date=as_of_date.strip(),
+            item_id=item_id.strip(),
+            item_number=item_number.strip(),
+            warehouse_id=warehouse_id.strip(),
+            warehouse_code=warehouse_code.strip(),
+            category=category.strip(),
+            item_type=item_type.strip(),
+            valuation_method=valuation_method.strip(),
+            include_zero_quantity=include_zero_quantity,
         )
     )
 

@@ -41,12 +41,13 @@ Already present:
 - ERP-06-01 Inventory Item Master and Warehouses workflows with modal preview, confirmed commit, CSV persistence, transaction-eligibility helpers, and audit append.
 - ERP-06-02 Inventory Transactions workflow with receipt, issue, transfer, adjustment, post, void, derived stock balances, valuation input helper, modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-06-03 Inventory Cycle Counts workflow with stock-balance-derived system quantities, count result entry, submit/approve/reject/cancel/post-adjustments transitions, adjustment transaction posting for approved variances, CSV persistence, modal preview, confirmed commit, audit append, and reporting helper surfaces.
+- ERP-06-04 Inventory Valuation read-only report with posted-transaction-only quantity derivation, Standard Cost valuation, cycle-count adjustment inclusion through posted adjustment transactions, Financial Reporting UI, and Inventory page link.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR, Inventory receiving integration/valuation reports, Fixed Assets, broader Reporting, and Close workflows.
+- AR, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -473,7 +474,7 @@ Explicitly not implemented in ERP-05-02:
 
 ## Sprint ERP-06: Inventory Foundations
 
-Status: Item Master and Warehouses implemented as ERP-06-01. Inventory Transactions implemented as ERP-06-02. Cycle Counts implemented as ERP-06-03. Inventory valuation postings/reports, receiving-to-inventory movement integration, reservations, and lot/batch/serial tracking remain unimplemented.
+Status: Item Master and Warehouses implemented as ERP-06-01. Inventory Transactions implemented as ERP-06-02. Cycle Counts implemented as ERP-06-03. Inventory Valuation read-only reporting implemented as ERP-06-04. Inventory valuation postings, receiving-to-inventory movement integration, FIFO/Average Cost operational costing, reservations, and lot/batch/serial tracking remain unimplemented.
 
 ERP-06-01 implemented:
 
@@ -514,7 +515,7 @@ ERP-06-01 validation:
 Explicitly not implemented in ERP-06-01:
 
 - Inventory transactions or on-hand balance records, implemented later in ERP-06-02.
-- Inventory valuation reports or GL inventory postings.
+- Inventory valuation reporting, implemented later in ERP-06-04, and GL inventory postings.
 - Receiving integration that creates inventory movements.
 - Cycle counts, physical counts, or reservations.
 - Lot, batch, or serial tracking workflows.
@@ -562,7 +563,7 @@ Explicitly not implemented in ERP-06-02:
 
 - Cycle counts or count variance approval.
 - Procurement Receiving auto-creation of inventory transactions.
-- Inventory valuation reports.
+- Inventory valuation reporting, implemented later in ERP-06-04.
 - Automated General Ledger journal entry creation for inventory movements.
 - Lot, batch, serial, reservation, or allocation workflows.
 
@@ -605,10 +606,43 @@ ERP-06-03 validation:
 Explicitly not implemented in ERP-06-03:
 
 - Procurement Receiving auto-creation of inventory transactions.
-- Inventory valuation reports.
+- Inventory valuation reports, implemented later in ERP-06-04.
 - Automated General Ledger journal entry creation for count adjustments.
 - Recount workflow from Rejected back to Counting.
 - Lot, batch, serial, reservation, or allocation workflows.
+
+ERP-06-04 implemented:
+
+- `app/backend/erp_inventory_valuation.py` read-only report service.
+- `GET /api/erp/reports/inventory-valuation`.
+- Reads Item Master, Warehouses, Inventory Transactions, Inventory Transaction Lines, and Cycle Count files without mutating CSV data.
+- Includes only Posted inventory transactions; Draft and Voided inventory transactions are excluded.
+- Derives receipt, issue, transfer, and adjustment quantities by item and warehouse.
+- Reflects Cycle Count variance effects through posted Inventory Transaction Adjustment records.
+- Uses Item Master Standard Cost as the report valuation basis.
+- Surfaces missing or invalid Standard Cost through row-level `has_missing_cost`, report-level `missing_cost_count`, and valuation notes without crashing.
+- Supports filters for as-of date, item, warehouse, category, item type, valuation method, and zero-quantity inclusion.
+- Financial Reporting page now renders Inventory Valuation alongside Trial Balance, with filters, totals, missing-cost warning, table, error state, and empty state.
+- Inventory page Stock Balances panel links to the Inventory Valuation report.
+
+ERP-06-04 validation:
+
+- Empty report returns 200 and does not create data files.
+- Draft and Voided inventory transactions are excluded.
+- Posted receipts, issues, transfers, and adjustments affect report quantities as expected.
+- Cycle-count-posted adjustment transactions are reflected in valuation.
+- Quantity, inventory value, and report total value calculate from Standard Cost.
+- Item number, warehouse code, category, as-of date, and include-zero-quantity filters are covered.
+- Missing Standard Cost is visible and non-breaking.
+- Report GET does not mutate operational CSV files and does not append workflow audit events.
+
+Explicitly not implemented in ERP-06-04:
+
+- FIFO or Average Cost operational costing.
+- Automatic Procurement Receiving inventory movement integration.
+- General Ledger inventory posting or inventory valuation journal entries.
+- Lot, batch, serial, reservation, or allocation workflows.
+- CSV export; this remains a near-term reporting follow-up.
 
 ## Later Domain Sprints
 
@@ -618,7 +652,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 2. Posted journal reversal workflow.
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
-5. Receiving-to-inventory integration, inventory valuation reporting, and lot/batch/serial controls.
+5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 6. Customer management, AR invoices, cash receipts, AR aging.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.

@@ -908,7 +908,7 @@ Inactive
 Retired
 ```
 
-Tracked items require a valuation method. Active tracked items require both valuation method and standard cost. Optional item GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. Only Active items are transaction eligible for Inventory Transactions. Blocked, Inactive, and Retired items are not transaction eligible. `InventoryItemsService.is_inventory_tracked_item` and `InventoryItemsService.standard_cost_for_item` expose item controls used by ERP-06-02 Inventory Transactions and future valuation reporting.
+Tracked items require a valuation method. Active tracked items require both valuation method and standard cost. Optional item GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. Only Active items are transaction eligible for Inventory Transactions. Blocked, Inactive, and Retired items are not transaction eligible. `InventoryItemsService.is_inventory_tracked_item` and `InventoryItemsService.standard_cost_for_item` expose item controls used by ERP-06-02 Inventory Transactions and ERP-06-04 Inventory Valuation reporting.
 
 `data/erp/warehouses.csv` is the operational Inventory warehouse master file. It is maintained by `app/backend/erp_inventory.py` and written only by confirmed commit endpoints.
 
@@ -1036,7 +1036,7 @@ Voided
 
 Stock balances are derived, not stored in a separate balance table. `InventoryTransactionsService.current_stock_balances` reads Posted transaction headers and lines only. Draft and Voided transactions do not affect balances. Receipts increase destination warehouse quantity. Issues decrease source warehouse quantity. Transfers decrease source and increase destination warehouse quantity. Adjustment lines use `movement_direction` to increase or decrease the referenced warehouse.
 
-Inventory value in stock balances is derived from transaction line unit cost and total cost. `InventoryTransactionsService.inventory_valuation_input_summary` provides a standard-cost-only summary for future valuation reporting by combining current stock quantities with Item Master standard cost. ERP-06-02 does not create automated General Ledger journal entries for inventory movement accounting.
+Inventory value in stock balances is derived from transaction line unit cost and total cost. `InventoryTransactionsService.inventory_valuation_input_summary` provides a standard-cost-only summary that feeds ERP-06-04 Inventory Valuation reporting by combining current stock quantities with Item Master standard cost. ERP-06-02 does not create automated General Ledger journal entries for inventory movement accounting.
 
 ## ERP-06-03 Inventory Cycle Count Operational Files
 
@@ -1137,7 +1137,76 @@ Cycle Counts read Active inventory-tracked items from `data/erp/items.csv`, Acti
 
 Approved counts can post variances by creating a posted Inventory Transaction of type Adjustment. Positive variances create Increase adjustment lines. Negative variances create Decrease adjustment lines. The count header stores `adjustment_transaction_id`, and count lines store `adjustment_transaction_line_id` where an adjustment line was created. Zero-variance counts can move to Posted without adjustment transaction linkage.
 
-`CycleCountsService.cycle_count_variance_history`, `open_cycle_count_summary`, and `posted_adjustment_linkage_summary` expose reporting-ready read helpers without creating Inventory Valuation reports in ERP-06-03.
+`CycleCountsService.cycle_count_variance_history`, `open_cycle_count_summary`, and `posted_adjustment_linkage_summary` expose reporting-ready read helpers. ERP-06-04 uses posted adjustment transactions, not direct count-line mutation, to reflect Cycle Count effects in Inventory Valuation.
+
+## ERP-06-04 Inventory Valuation Report Model
+
+Inventory Valuation is a read-only derived report. It does not add a new persisted ERP table.
+
+Inputs:
+
+```text
+data/erp/items.csv
+data/erp/warehouses.csv
+data/erp/inventory_transactions.csv
+data/erp/inventory_transaction_lines.csv
+data/erp/cycle_counts.csv
+data/erp/cycle_count_lines.csv
+```
+
+Output row fields:
+
+```text
+item_id
+item_number
+item_name
+item_type
+category
+uom
+valuation_method
+warehouse_id
+warehouse_code
+warehouse_name
+quantity_on_hand
+unit_cost
+inventory_value
+last_transaction_date
+last_transaction_number
+has_missing_cost
+valuation_note
+```
+
+Output report fields:
+
+```text
+total_quantity_on_hand
+total_inventory_value
+row_count
+item_count
+warehouse_count
+missing_cost_count
+generated_at
+as_of_date
+filters_applied
+valuation_method_basis
+```
+
+Calculation contract:
+
+- Only Inventory Transactions with `status = Posted` are included.
+- Draft and Voided inventory transactions are excluded.
+- Receipt lines increase destination warehouse quantity.
+- Issue lines decrease source warehouse quantity.
+- Transfer lines decrease source and increase destination warehouse quantity.
+- Adjustment lines use `movement_direction` to increase or decrease warehouse quantity.
+- Cycle Count effects are included through posted Inventory Transaction Adjustment records created by the Cycle Counts workflow.
+- Item Master Standard Cost is the report valuation basis.
+- Average Cost and FIFO remain item metadata values and future operational costing methods; they are not used as costing engines in ERP-06-04.
+- Non-inventory-tracked items are excluded.
+- Zero-quantity rows are excluded by default unless `include_zero_quantity=true`.
+- Missing or invalid Standard Cost does not crash the report; affected rows are valued at `0.00` and surfaced through row/report warning fields.
+- Report reads do not mutate operational CSV files.
+- Report reads do not append to `metadata/workflow_operations.json`.
 
 ## Target Operational ERP Files
 

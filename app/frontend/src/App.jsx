@@ -724,6 +724,22 @@ const emptyTrialBalanceReport = {
   filters_applied: {},
 };
 
+const emptyInventoryValuationReport = {
+  report: "Inventory Valuation",
+  status: "ok",
+  rows: [],
+  total_quantity_on_hand: "0",
+  total_inventory_value: "0.00",
+  row_count: 0,
+  item_count: 0,
+  warehouse_count: 0,
+  missing_cost_count: 0,
+  generated_at: "",
+  as_of_date: "",
+  filters_applied: {},
+  valuation_method_basis: "Standard Cost",
+};
+
 function defaultTrialBalanceFilters() {
   return {
     fiscal_year: "",
@@ -733,6 +749,20 @@ function defaultTrialBalanceFilters() {
     account_code: "",
     account_type: "",
     include_zero_activity: false,
+  };
+}
+
+function defaultInventoryValuationFilters() {
+  return {
+    as_of_date: "",
+    item_id: "",
+    item_number: "",
+    warehouse_id: "",
+    warehouse_code: "",
+    category: "",
+    item_type: "",
+    valuation_method: "",
+    include_zero_quantity: false,
   };
 }
 
@@ -1536,6 +1566,10 @@ function trialBalanceQuery(filters) {
   return query ? `?${query}` : "";
 }
 
+function inventoryValuationQuery(filters) {
+  return trialBalanceQuery(filters);
+}
+
 function sumCounts(counts) {
   return Object.values(counts ?? {}).reduce((sourceSum, tables) => {
     return sourceSum + Object.values(tables ?? {}).reduce((sum, count) => sum + Number(count), 0);
@@ -1756,6 +1790,10 @@ function App() {
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
   const [trialBalanceError, setTrialBalanceError] = useState("");
+  const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
+  const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
+  const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
+  const [inventoryValuationError, setInventoryValuationError] = useState("");
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -2034,6 +2072,28 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setTrialBalanceLoading(false);
+    }
+  }, []);
+
+  const fetchInventoryValuationReport = useCallback(async (filters) => {
+    setInventoryValuationLoading(true);
+    setInventoryValuationError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/inventory-valuation${inventoryValuationQuery(filters)}`);
+      setInventoryValuationReport(payload);
+      const missingCosts = Number(payload.missing_cost_count || 0);
+      setMessage(
+        missingCosts
+          ? `Inventory Valuation refreshed with ${missingCosts} missing cost ${missingCosts === 1 ? "row" : "rows"}`
+          : `Inventory Valuation refreshed at ${formatMoney(payload.total_inventory_value)}`,
+      );
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Inventory Valuation unavailable";
+      setInventoryValuationReport(emptyInventoryValuationReport);
+      setInventoryValuationError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setInventoryValuationLoading(false);
     }
   }, []);
 
@@ -3024,8 +3084,9 @@ function App() {
   useEffect(() => {
     if (active === "Financial Reporting") {
       fetchTrialBalanceReport(trialBalanceFilters);
+      fetchInventoryValuationReport(inventoryValuationFilters);
     }
-  }, [active, fetchTrialBalanceReport]);
+  }, [active, fetchInventoryValuationReport, fetchTrialBalanceReport]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -4159,6 +4220,16 @@ function App() {
     fetchTrialBalanceReport(nextFilters);
   }
 
+  function updateInventoryValuationFilter(field, value) {
+    setInventoryValuationFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetInventoryValuationFilters() {
+    const nextFilters = defaultInventoryValuationFilters();
+    setInventoryValuationFilters(nextFilters);
+    fetchInventoryValuationReport(nextFilters);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -4299,13 +4370,20 @@ function App() {
 
         {active === "Financial Reporting" && (
           <FinancialReportingPage
-            error={trialBalanceError}
-            filters={trialBalanceFilters}
-            loading={trialBalanceLoading}
-            onFilterChange={updateTrialBalanceFilter}
-            onReset={resetTrialBalanceFilters}
-            onRun={() => fetchTrialBalanceReport(trialBalanceFilters)}
-            report={trialBalanceReport}
+            inventoryValuationError={inventoryValuationError}
+            inventoryValuationFilters={inventoryValuationFilters}
+            inventoryValuationLoading={inventoryValuationLoading}
+            inventoryValuationReport={inventoryValuationReport}
+            onInventoryValuationFilterChange={updateInventoryValuationFilter}
+            onInventoryValuationReset={resetInventoryValuationFilters}
+            onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
+            onTrialBalanceFilterChange={updateTrialBalanceFilter}
+            onTrialBalanceReset={resetTrialBalanceFilters}
+            onTrialBalanceRun={() => fetchTrialBalanceReport(trialBalanceFilters)}
+            trialBalanceError={trialBalanceError}
+            trialBalanceFilters={trialBalanceFilters}
+            trialBalanceLoading={trialBalanceLoading}
+            trialBalanceReport={trialBalanceReport}
           />
         )}
 
@@ -4474,6 +4552,7 @@ function App() {
             onInventoryTransactionLineChange={updateInventoryTransactionLine}
             onItemFormChange={updateInventoryItemForm}
             onItemStatusChange={openInventoryItemStatus}
+            onOpenInventoryValuation={() => navigateToSection("Financial Reporting")}
             onPreviewCycleCount={previewCycleCountWorkflow}
             onPreviewInventoryTransaction={previewInventoryTransactionWorkflow}
             onPreviewItem={previewInventoryItemWorkflow}
@@ -5338,6 +5417,7 @@ function InventoryPage({
   onInventoryTransactionLineChange,
   onItemFormChange,
   onItemStatusChange,
+  onOpenInventoryValuation,
   onPreviewCycleCount,
   onPreviewInventoryTransaction,
   onPreviewItem,
@@ -5480,10 +5560,16 @@ function InventoryPage({
         <Panel title="Stock Balances" meta={stockBalancesLoading ? "loading" : `${stockBalances.length} balances`}>
           <div className="module-intro module-intro-actions">
             <p>Posted transactions derive quantity on hand and inventory value by item and warehouse.</p>
-            <button className="control-button compact" disabled={stockBalancesLoading} onClick={onRefreshStockBalances} type="button">
-              <RefreshCw size={16} />
-              <span>Refresh</span>
-            </button>
+            <div className="table-actions">
+              <button className="control-button compact" onClick={onOpenInventoryValuation} type="button">
+                <FileOutput size={16} />
+                <span>Valuation Report</span>
+              </button>
+              <button className="control-button compact" disabled={stockBalancesLoading} onClick={onRefreshStockBalances} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+            </div>
           </div>
           {sortedBalances.length ? (
             <StockBalancesTable balances={sortedBalances} />
@@ -5534,12 +5620,12 @@ function InventoryPage({
             cards={[
               ["Preview", "Active", "Item create, edit, and status changes validate before writing CSV data."],
               ["Tracking", "Controlled", "Inventory and Consumable items default to tracked inventory."],
-              ["Cost", "Standard", "Standard cost is stored for future inventory valuation workflows."],
+              ["Cost", "Standard", "Standard cost feeds the current Inventory Valuation report."],
               ["Eligibility", "Active only", "Blocked, Inactive, and Retired items are excluded from future transactions."],
             ]}
           />
           <div className="status-detail">
-            <strong>Inventory transactions now use active, tracked items; cycle counts and valuation posting remain future workflows.</strong>
+            <strong>Inventory transactions and cycle counts feed the read-only valuation report; GL inventory posting remains future work.</strong>
           </div>
         </Panel>
       </section>
@@ -11053,40 +11139,49 @@ function PurchaseOrderModal({
 }
 
 function FinancialReportingPage({
-  error,
-  filters,
-  loading,
-  onFilterChange,
-  onReset,
-  onRun,
-  report,
+  inventoryValuationError,
+  inventoryValuationFilters,
+  inventoryValuationLoading,
+  inventoryValuationReport,
+  onInventoryValuationFilterChange,
+  onInventoryValuationReset,
+  onInventoryValuationRun,
+  onTrialBalanceFilterChange,
+  onTrialBalanceReset,
+  onTrialBalanceRun,
+  trialBalanceError,
+  trialBalanceFilters,
+  trialBalanceLoading,
+  trialBalanceReport,
 }) {
-  const rows = report?.rows ?? [];
-  const balanceTone = report?.is_balanced ? "green" : "red";
+  const trialRows = trialBalanceReport?.rows ?? [];
+  const valuationRows = inventoryValuationReport?.rows ?? [];
+  const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
+  const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
 
   return (
     <>
-      <section className="status-strip compact" aria-label="Trial Balance report status">
-        <Metric label="Rows" value={formatNumber(report?.row_count ?? rows.length)} tone="teal" />
-        <Metric label="Debits" value={formatMoney(report?.total_debits)} tone="green" />
-        <Metric label="Credits" value={formatMoney(report?.total_credits)} tone="violet" />
-        <Metric label="Net debits" value={formatMoney(report?.total_net_debits)} tone="green" />
-        <Metric label="Net credits" value={formatMoney(report?.total_net_credits)} tone="violet" />
-        <Metric label="Balance" value={report?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
+      <section className="status-strip compact" aria-label="Financial report status">
+        <Metric label="Trial rows" value={formatNumber(trialBalanceReport?.row_count ?? trialRows.length)} tone="teal" />
+        <Metric label="Balance" value={trialBalanceReport?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
+        <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
+        <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
+        <Metric label="Missing costs" value={formatNumber(missingCostCount)} tone={missingCostCount ? "amber" : "green"} />
+        <Metric label="Valuation" value={inventoryValuationReport?.valuation_method_basis || "Standard Cost"} tone="violet" />
       </section>
 
       <section className="content-grid">
-        <Panel title="Trial Balance" meta={loading ? "loading" : report?.generated_at || "not run"} wide>
+        <Panel title="Trial Balance" meta={trialBalanceLoading ? "loading" : trialBalanceReport?.generated_at || "not run"} wide>
           <div className="module-intro module-intro-actions">
             <p>
               Aggregates posted General Ledger journal lines by account. Draft, approval, rejected, and voided journals are excluded.
             </p>
             <div className="table-actions">
-              <button className="control-button compact" disabled={loading} onClick={onReset} type="button">
+              <button className="control-button compact" disabled={trialBalanceLoading} onClick={onTrialBalanceReset} type="button">
                 <RefreshCw size={16} />
                 <span>Reset</span>
               </button>
-              <button className="control-button compact primary" disabled={loading} onClick={onRun} type="button">
+              <button className="control-button compact primary" disabled={trialBalanceLoading} onClick={onTrialBalanceRun} type="button">
                 <Play size={16} />
                 <span>Run Report</span>
               </button>
@@ -11094,21 +11189,21 @@ function FinancialReportingPage({
           </div>
 
           <TrialBalanceFilters
-            filters={filters}
-            loading={loading}
-            onFilterChange={onFilterChange}
+            filters={trialBalanceFilters}
+            loading={trialBalanceLoading}
+            onFilterChange={onTrialBalanceFilterChange}
           />
 
-          {error && (
+          {trialBalanceError && (
             <ValidationErrors
-              errors={[{ field: "trial_balance", code: "load_failed", message: error }]}
+              errors={[{ field: "trial_balance", code: "load_failed", message: trialBalanceError }]}
             />
           )}
 
-          <TrialBalanceTotals report={report} />
+          <TrialBalanceTotals report={trialBalanceReport} />
 
-          {rows.length ? (
-            <TrialBalanceTable rows={rows} />
+          {trialRows.length ? (
+            <TrialBalanceTable rows={trialRows} />
           ) : (
             <div className="empty-state tall">
               No posted journal activity matches the current filters. Posted journal entries will appear here after the General Ledger workflow posts them.
@@ -11116,11 +11211,58 @@ function FinancialReportingPage({
           )}
         </Panel>
 
+        <Panel title="Inventory Valuation" meta={inventoryValuationLoading ? "loading" : inventoryValuationReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Values tracked inventory by item and warehouse from Posted inventory transactions, using Item Master Standard Cost.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={inventoryValuationLoading} onClick={onInventoryValuationReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={inventoryValuationLoading} onClick={onInventoryValuationRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <InventoryValuationFilters
+            filters={inventoryValuationFilters}
+            loading={inventoryValuationLoading}
+            onFilterChange={onInventoryValuationFilterChange}
+          />
+
+          {inventoryValuationError && (
+            <ValidationErrors
+              errors={[{ field: "inventory_valuation", code: "load_failed", message: inventoryValuationError }]}
+            />
+          )}
+
+          {missingCostCount > 0 && (
+            <div className="warning-note">
+              {formatNumber(missingCostCount)} valuation {missingCostCount === 1 ? "row is" : "rows are"} missing Standard Cost and are valued at 0.00.
+            </div>
+          )}
+
+          <InventoryValuationTotals report={inventoryValuationReport} />
+
+          {valuationRows.length ? (
+            <InventoryValuationTable rows={valuationRows} />
+          ) : (
+            <div className="empty-state tall">
+              No posted tracked inventory quantity matches the current filters. Posted inventory transactions and cycle-count adjustments will appear here.
+            </div>
+          )}
+        </Panel>
+
         <Panel title="Report Controls" meta="read only">
           <ReadinessCards
             cards={[
-              ["Posted Only", "Enforced", "Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded."],
-              ["Audit", "No Append", "Trial Balance GET requests do not write workflow operation events."],
+              ["Posted Only", "Enforced", "Trial Balance and Inventory Valuation both exclude draft and voided source activity."],
+              ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
+              ["Inventory Cost", "Standard", "Average Cost and FIFO operational costing remain future Inventory work."],
               ["CSV Export", "Follow-up", "CSV export is documented as a near-term reporting enhancement."],
             ]}
           />
@@ -11206,6 +11348,88 @@ function TrialBalanceFilters({ filters, loading, onFilterChange }) {
   );
 }
 
+function InventoryValuationFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Item number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("item_number", event.target.value)}
+          placeholder="ITEM-100"
+          value={filters.item_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Warehouse code</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("warehouse_code", event.target.value)}
+          placeholder="MAIN"
+          value={filters.warehouse_code}
+        />
+      </label>
+      <label className="form-field">
+        <span>Category</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("category", event.target.value)}
+          placeholder="Finished Goods"
+          value={filters.category}
+        />
+      </label>
+      <label className="form-field">
+        <span>Item type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("item_type", event.target.value)}
+          value={filters.item_type}
+        >
+          <option value="">All item types</option>
+          {itemTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Valuation method</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("valuation_method", event.target.value)}
+          value={filters.valuation_method}
+        >
+          <option value="">All methods</option>
+          {itemValuationMethods.map((method) => (
+            <option key={method} value={method}>
+              {method}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_quantity)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_quantity", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero quantity</span>
+      </label>
+    </div>
+  );
+}
+
 function TrialBalanceTotals({ report }) {
   const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
   return (
@@ -11229,6 +11453,38 @@ function TrialBalanceTotals({ report }) {
       <div>
         <span>Status</span>
         <strong>{report?.is_balanced ? "Balanced" : "Out of balance"}</strong>
+      </div>
+    </div>
+  );
+}
+
+function InventoryValuationTotals({ report }) {
+  const hasMissingCosts = Number(report?.missing_cost_count || 0) > 0;
+  return (
+    <div className={`trial-balance-totals inventory-valuation-totals ${hasMissingCosts ? "out-of-balance" : "balanced"}`}>
+      <div>
+        <span>Total quantity</span>
+        <strong>{formatNumber(report?.total_quantity_on_hand)}</strong>
+      </div>
+      <div>
+        <span>Total value</span>
+        <strong>{formatMoney(report?.total_inventory_value)}</strong>
+      </div>
+      <div>
+        <span>Rows</span>
+        <strong>{formatNumber(report?.row_count)}</strong>
+      </div>
+      <div>
+        <span>Items</span>
+        <strong>{formatNumber(report?.item_count)}</strong>
+      </div>
+      <div>
+        <span>Warehouses</span>
+        <strong>{formatNumber(report?.warehouse_count)}</strong>
+      </div>
+      <div>
+        <span>Missing costs</span>
+        <strong>{formatNumber(report?.missing_cost_count)}</strong>
       </div>
     </div>
   );
@@ -11267,6 +11523,51 @@ function TrialBalanceTable({ rows }) {
               <td>{formatNumber(row.activity_count)}</td>
               <td>{row.first_posting_date || "None"}</td>
               <td>{row.last_posting_date || "None"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function InventoryValuationTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Category</th>
+            <th>Warehouse</th>
+            <th>Qty on hand</th>
+            <th>Unit cost</th>
+            <th>Inventory value</th>
+            <th>Last transaction</th>
+            <th>Cost status</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.item_id}-${row.warehouse_id}`}>
+              <td>{row.item_number}</td>
+              <td>{row.item_name}</td>
+              <td>{row.item_type || "Unknown"}</td>
+              <td>{row.category || "Uncategorized"}</td>
+              <td>{row.warehouse_code}</td>
+              <td>{formatNumber(row.quantity_on_hand)}</td>
+              <td>{formatMoney(row.unit_cost)}</td>
+              <td>{formatMoney(row.inventory_value)}</td>
+              <td>{row.last_transaction_number || "None"}</td>
+              <td>
+                <span className={`status-badge ${row.has_missing_cost ? "blocked" : "posted"}`}>
+                  {row.has_missing_cost ? "Missing" : "Costed"}
+                </span>
+              </td>
+              <td>{row.valuation_note || "Standard Cost valuation."}</td>
             </tr>
           ))}
         </tbody>

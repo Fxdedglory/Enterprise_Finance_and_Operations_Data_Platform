@@ -1057,6 +1057,10 @@ td {
   background: #e9eef0;
 }
 
+.inventory-valuation-totals {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .trial-balance-totals div {
   min-height: 72px;
   display: grid;

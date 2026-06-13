@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, and Cycle Counts with approved adjustment posting. Cash Management, bank reconciliation, AR, Inventory receiving integration/valuation reports, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. Cash Management, bank reconciliation, AR, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, and Stock Balance backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes.
 
 ## Request Models
 
@@ -243,6 +243,65 @@ filters_applied
 
 Trial Balance includes only Journal Entries with `status = Posted`. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded. The endpoint is read-only and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-03-04.
 
+### ERP Reports Inventory Valuation
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/reports/inventory-valuation` | Return a read-only Inventory Valuation report over posted inventory transaction lines and Item Master Standard Cost | None |
+
+Supported query filters:
+
+```text
+as_of_date
+item_id
+item_number
+warehouse_id
+warehouse_code
+category
+item_type
+valuation_method
+include_zero_quantity
+```
+
+Output row fields:
+
+```text
+item_id
+item_number
+item_name
+item_type
+category
+uom
+valuation_method
+warehouse_id
+warehouse_code
+warehouse_name
+quantity_on_hand
+unit_cost
+inventory_value
+last_transaction_date
+last_transaction_number
+has_missing_cost
+valuation_note
+```
+
+Report-level fields:
+
+```text
+total_quantity_on_hand
+total_inventory_value
+row_count
+item_count
+warehouse_count
+missing_cost_count
+generated_at
+as_of_date
+filters_applied
+valuation_method_basis
+```
+
+Inventory Valuation includes only Inventory Transactions with `status = Posted`. Draft and Voided transactions are excluded. Quantities follow the Inventory Transaction stock effect rules for Receipt, Issue, Transfer, and Adjustment. Cycle Count effects are included through posted Inventory Transaction Adjustment records. The endpoint uses Item Master Standard Cost as the report valuation basis, surfaces missing Standard Cost without failing, is read-only, and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-06-04.
+
 ### ERP Accounts Payable Vendor Management
 
 | Method | Route | Purpose | Confirmation |
@@ -451,7 +510,7 @@ Transaction type support is limited to Receipt, Issue, Transfer, and Adjustment.
 | POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/preview` | Validate and preview canceling Draft, Counting, or Rejected count | None |
 | POST | `/api/erp/inventory/cycle-counts/{cycle_count_id}/cancel/commit` | Commit cancellation and append audit | `X-Confirm-Generation: true` |
 
-Cycle count type support is limited to Cycle, Full, Spot, and ABC. Status support is limited to Draft, Counting, Pending Review, Approved, Posted, Rejected, and Canceled. System quantities derive from posted stock balances. Variance posting creates a posted Inventory Transaction of type Adjustment when approved counts have non-zero variances. Zero-variance counts can post without creating adjustment transaction records. ERP-06-03 does not implement receiving-to-inventory integration, inventory valuation reports, or automated General Ledger inventory journals.
+Cycle count type support is limited to Cycle, Full, Spot, and ABC. Status support is limited to Draft, Counting, Pending Review, Approved, Posted, Rejected, and Canceled. System quantities derive from posted stock balances. Variance posting creates a posted Inventory Transaction of type Adjustment when approved counts have non-zero variances. Zero-variance counts can post without creating adjustment transaction records. ERP-06-03 does not implement receiving-to-inventory integration or automated General Ledger inventory journals; ERP-06-04 reads the posted adjustment transactions for Inventory Valuation.
 
 ## ERP-02-01 Frontend Route Inventory
 
@@ -476,7 +535,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders Trial Balance and Inventory Valuation reports. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -531,7 +590,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Inventory Valuation:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -542,7 +601,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 | POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
-| GET | `/api/erp/reports/inventory-valuation` | Read future inventory valuation report |
 
 Remaining common backend primitives before broader domain expansion:
 
@@ -617,6 +675,19 @@ Implemented tests in `tests/test_erp_trial_balance.py`:
 - Balanced posted journal data returns `is_balanced=true`.
 - Account code filter works.
 - Period and date filters work.
+- Report GET does not mutate CSV files.
+- Report GET does not append workflow audit events.
+
+Implemented tests in `tests/test_erp_inventory_valuation.py`:
+
+- Inventory Valuation endpoint returns 200 with empty data.
+- Draft and Voided inventory transactions are excluded.
+- Posted inventory transactions are included.
+- Receipt, Issue, Transfer, and Adjustment quantities calculate by item and warehouse.
+- Cycle Count adjustment transactions are reflected in valuation.
+- Inventory value and report total value calculate from Item Master Standard Cost.
+- Item number, warehouse code, category, as-of date, and include-zero-quantity filters work.
+- Missing Standard Cost is surfaced without crashing.
 - Report GET does not mutate CSV files.
 - Report GET does not append workflow audit events.
 
