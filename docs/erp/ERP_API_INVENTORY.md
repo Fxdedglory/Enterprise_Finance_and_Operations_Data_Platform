@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, Transfer/Disposal lifecycle routes, and read-only Fixed Asset reports with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append for transactional workflows. ERP-09 adds read-only AP Aging and Vendor Balance reports over Posted AP invoices, payment statuses, payment run effects, vendor master data, and currency-grouped totals. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, impairment accounting, and broader close workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, Transfer/Disposal lifecycle routes, and read-only Fixed Asset reports with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append for transactional workflows. ERP-09 adds read-only AP Aging and Vendor Balance reports over Posted AP invoices, payment statuses, payment run effects, vendor master data, and currency-grouped totals, plus read-only GL Detail and Journal Register reports over General Ledger journal headers and lines. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, impairment accounting, and broader close workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, Asset Disposal, and Fixed Asset report backend routes. ERP-09 added Accounts Payable AP Aging and Vendor Balance report backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, Asset Disposal, and Fixed Asset report backend routes. ERP-09 added Accounts Payable AP Aging, Vendor Balance, GL Detail, and Journal Register report backend routes.
 
 ## Request Models
 
@@ -31,6 +31,7 @@ Current request models:
 | `JournalEntryUpdateRequest` | `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/commit` |
 | `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
 | `TrialBalanceFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `include_zero_activity` | `GET /api/erp/reports/trial-balance` query parameters |
+| `GLReportFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `department`, `project`, `source`, `journal_status`, `journal_number`, `created_by`, `approved_by`, `posted_by`, `include_unposted` | `GET /api/erp/reports/gl-detail`, `GET /api/erp/reports/journal-register` query parameters |
 | `APReportFilters` | `as_of_date`, `vendor_id`, `vendor_number`, `vendor_status`, `currency`, `aging_bucket`, `payment_status`, `include_zero_balance`, `include_scheduled_payments` | `GET /api/erp/reports/ap-aging`, `GET /api/erp/reports/vendor-balances` query parameters |
 | `ARReportFilters` | `as_of_date`, `customer_id`, `customer_number`, `customer_status`, `currency`, `aging_bucket`, `include_zero_balance`, `include_unapplied_cash` | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances` query parameters |
 | `FixedAssetReportFilters` | `as_of_date`, `asset_id`, `asset_number`, `asset_category`, `asset_type`, `status`, `capitalization_status`, `department`, `location`, `custodian`, `depreciation_method`, `disposal_method`, `approval_status`, `start_date`, `end_date`, `include_disposed`, `include_retired`, `include_zero_book_value` | `GET /api/erp/reports/fixed-asset-register`, `GET /api/erp/reports/depreciation-forecast`, `GET /api/erp/reports/fixed-asset-disposals` query parameters |
@@ -269,6 +270,54 @@ filters_applied
 ```
 
 Trial Balance includes only Journal Entries with `status = Posted`. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded. The endpoint is read-only and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-03-04.
+
+### ERP Reports General Ledger Detail and Register
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/reports/gl-detail` | Return read-only journal line detail over General Ledger journals, accounts, and fiscal periods | None |
+| GET | `/api/erp/reports/journal-register` | Return read-only journal header register with lifecycle actors and status counts | None |
+
+Supported GL Detail query filters:
+
+```text
+fiscal_year
+period_id
+start_date
+end_date
+account_code
+account_type
+department
+project
+source
+journal_status
+journal_number
+created_by
+approved_by
+posted_by
+include_unposted
+```
+
+Supported Journal Register query filters:
+
+```text
+fiscal_year
+period_id
+start_date
+end_date
+source
+journal_status
+journal_number
+created_by
+approved_by
+posted_by
+```
+
+GL Detail row fields include journal id/number/status, journal date, posting date, fiscal period id/year/number, account code/name/type/normal balance, line number, department, project, debit, credit, net debit, net credit, memo, source, description, created by, approved by, posted by, and posted timestamp. Totals include total debits, total credits, total net debits, total net credits, row count, journal count, account count, balanced state, generated timestamp, filters applied, and report basis.
+
+Journal Register row fields include journal id/number, journal date, posting date, period id/year/number, source, description, status, total debit, total credit, line count, created/submitted/approved/rejected/posted/voided timestamps and actors. Totals include journal count, line count, total debits, total credits, counts by supported journal status, generated timestamp, and filters applied.
+
+GL Detail defaults to Posted journals only and uses `posting_date` for date filters. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded from default ledger totals. `include_unposted=true` includes unposted rows with their `journal_status` visible and sets `report_basis` to `posted_and_unposted_journals`. Journal Register includes all journal statuses by default and uses `journal_date` as the document date filter basis. Both endpoints are read-only, do not create missing CSV files, do not mutate source CSV files, and do not append workflow operation audit events.
 
 ### ERP Reports Accounts Payable
 
@@ -759,7 +808,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. ERP Administration and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. ERP Administration and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 

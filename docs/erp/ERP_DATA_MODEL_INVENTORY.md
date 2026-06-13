@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs. ERP-09 AP reports are read-only and do not add a new operational CSV file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs. ERP-09 reports are read-only and do not add new operational CSV files.
 
 ## NetSuite-Like Source Tables
 
@@ -345,6 +345,123 @@ Calculation contract:
 - Zero-activity accounts are excluded by default unless `include_zero_activity=true`.
 - Report reads do not mutate the operational CSV files.
 - Report reads do not append to `metadata/workflow_operations.json`.
+
+## ERP-09-02 GL Detail and Journal Register Report Models
+
+GL Detail and Journal Register are read-only derived reports. They do not add new persisted ERP tables.
+
+Inputs:
+
+```text
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+```
+
+GL Detail row fields:
+
+```text
+journal_id
+journal_number
+journal_status
+journal_date
+posting_date
+period_id
+fiscal_year
+period_number
+account_code
+account_name
+account_type
+normal_balance
+line_number
+department
+project
+debit
+credit
+net_debit
+net_credit
+memo
+source
+description
+created_by
+approved_by
+posted_by
+posted_at
+```
+
+GL Detail report fields:
+
+```text
+total_debits
+total_credits
+total_net_debits
+total_net_credits
+row_count
+journal_count
+account_count
+is_balanced
+generated_at
+filters_applied
+report_basis
+```
+
+Journal Register row fields:
+
+```text
+journal_id
+journal_number
+journal_date
+posting_date
+period_id
+fiscal_year
+period_number
+source
+description
+status
+total_debit
+total_credit
+line_count
+created_at
+created_by
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+posted_at
+posted_by
+voided_at
+voided_by
+```
+
+Journal Register report fields:
+
+```text
+journal_count
+line_count
+total_debits
+total_credits
+posted_journal_count
+draft_journal_count
+pending_approval_journal_count
+approved_journal_count
+rejected_journal_count
+voided_journal_count
+generated_at
+filters_applied
+```
+
+Calculation contract:
+
+- GL Detail includes only `Posted` journals by default.
+- `include_unposted=true` includes Draft, Pending Approval, Approved, Rejected, and Voided rows, marks them with `journal_status`, and sets `report_basis` to `posted_and_unposted_journals`.
+- GL Detail uses `posting_date` for date filters and Journal Register uses `journal_date` as the document date basis.
+- Journal Register includes all supported journal statuses by default and exposes optional status, source, journal number, fiscal, date, creator, approver, and poster filters.
+- Posted GL Detail totals reconcile to the Trial Balance source data because both reports read the same posted journal lines.
+- Voided journals are excluded from posted ledger totals.
+- Report reads do not create missing CSV files, mutate operational CSV files, or append to `metadata/workflow_operations.json`.
 
 ## ERP-04-01 Vendors Operational File
 

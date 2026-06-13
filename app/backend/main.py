@@ -89,6 +89,7 @@ from app.backend.erp_fixed_assets import (
     FixedAssetStatusRequest,
     FixedAssetUpdateRequest,
 )
+from app.backend.erp_gl_reports import GLReportFilters, GLReportsService
 from app.backend.erp_inventory import (
     InventoryItemCreateRequest,
     InventoryItemsService,
@@ -559,6 +560,7 @@ journal_entries_service = JournalEntriesService(
     fiscal_periods_service=fiscal_periods_service,
 )
 trial_balance_service = TrialBalanceService()
+gl_reports_service = GLReportsService()
 vendor_management_service = VendorManagementService()
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
@@ -1358,6 +1360,74 @@ def trial_balance_report(
             account_code=account_code.strip(),
             account_type=account_type.strip(),
             include_zero_activity=include_zero_activity,
+        )
+    )
+
+
+@app.get("/api/erp/reports/gl-detail")
+def gl_detail_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    department: str = "",
+    project: str = "",
+    source: str = "",
+    journal_status: str = "",
+    journal_number: str = "",
+    created_by: str = "",
+    approved_by: str = "",
+    posted_by: str = "",
+    include_unposted: bool = False,
+) -> dict[str, Any]:
+    return gl_reports_service.build_gl_detail_report(
+        GLReportFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            source=source.strip(),
+            journal_status=journal_status.strip(),
+            journal_number=journal_number.strip(),
+            created_by=created_by.strip(),
+            approved_by=approved_by.strip(),
+            posted_by=posted_by.strip(),
+            include_unposted=include_unposted,
+        )
+    )
+
+
+@app.get("/api/erp/reports/journal-register")
+def journal_register_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    source: str = "",
+    journal_status: str = "",
+    journal_number: str = "",
+    created_by: str = "",
+    approved_by: str = "",
+    posted_by: str = "",
+) -> dict[str, Any]:
+    return gl_reports_service.build_journal_register_report(
+        GLReportFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            source=source.strip(),
+            journal_status=journal_status.strip(),
+            journal_number=journal_number.strip(),
+            created_by=created_by.strip(),
+            approved_by=approved_by.strip(),
+            posted_by=posted_by.strip(),
         )
     )
 

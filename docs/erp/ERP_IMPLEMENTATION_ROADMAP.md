@@ -27,11 +27,12 @@ Already present:
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting pages; ERP Administration and Audit Log remain placeholder pages.
-- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
+- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-09-02 GL Detail and Journal Register reports, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
 - ERP-03-04 General Ledger Trial Balance report with posted-journal-only aggregation and read-only report API/UI.
+- ERP-09-02 General Ledger GL Detail and Journal Register read-only reports over journal headers, lines, accounts, and fiscal periods.
 - ERP-04-01 Accounts Payable Vendor Management workflow with modal preview, confirmed commit, CSV persistence, Active-only transaction eligibility helper, and audit append.
 - ERP-04-02 Procurement Purchase Requisitions workflow with header/line CSV persistence, approval threshold scaffold, modal preview, confirmed commit, audit append, and PO-conversion eligibility helper.
 - ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
@@ -54,7 +55,6 @@ Already present:
 
 Not present yet:
 
-- GL detail reporting and journal register reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
 - Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
@@ -228,7 +228,7 @@ ERP-03-04 calculation rules:
 
 Explicitly not implemented in ERP-03:
 
-- GL detail reporting.
+- GL Detail and Journal Register reporting, implemented later in ERP-09-02.
 - Posted journal reversal workflow.
 - Subledger workflows.
 - Broader reporting workflows beyond Trial Balance.
@@ -971,9 +971,9 @@ Explicitly not implemented in ERP-08-04:
 - Cash Management or bank reconciliation.
 - Source-linked General Ledger journal creation or posted lifecycle reversals.
 
-## Sprint ERP-09: Accounts Payable Reporting
+## Sprint ERP-09: Accounts Payable and General Ledger Reporting
 
-Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. Cash Management, payment files, bank reconciliation, automated payment journals, GL Detail, Journal Register, financial close dashboard, and Enterprise RBAC hardening remain unimplemented.
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Cash Management, payment files, bank reconciliation, automated payment journals, financial close dashboard, and Enterprise RBAC hardening remain unimplemented.
 
 ERP-09-01 implemented:
 
@@ -1004,25 +1004,51 @@ ERP-09-01 validation:
 - Empty AP Aging and Vendor Balance endpoints return HTTP 200 with clean empty report payloads.
 - Non-Posted AP invoice status exclusions, Posted unpaid inclusion, scheduled payment visibility, paid payment reductions, voided/canceled payment exclusion, aging buckets, vendor balance aggregation, filters, multi-currency totals, helper surfaces, and read-only/no-audit behavior are covered in `tests/test_erp_ap_reports.py`.
 
-Explicitly not implemented in ERP-09-01:
+ERP-09-02 implemented:
 
-- GL Detail or Journal Register reports.
+- `app/backend/erp_gl_reports.py` read-only GL reporting service.
+- `GET /api/erp/reports/gl-detail`.
+- `GET /api/erp/reports/journal-register`.
+- GL Detail report over journal headers, journal lines, Chart of Accounts, and Fiscal Periods.
+- Journal Register report over journal headers, line counts, lifecycle actors, status counts, and document totals.
+- Financial Reporting page sections for GL Detail and Journal Register with filters, run/reset actions, totals, balanced/out-of-balance state, status summary, tables, empty states, and error states.
+- General Ledger page includes a lightweight link to the broader GL report sections.
+
+ERP-09-02 calculation and audit rules:
+
+- GL Detail defaults to Posted journals only.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded from posted ledger totals by default.
+- `include_unposted=true` includes unposted rows, exposes `journal_status`, and sets `report_basis` to `posted_and_unposted_journals`.
+- GL Detail date filters use `posting_date`; Journal Register date filters use `journal_date` as the document basis.
+- Journal Register includes all supported journal statuses by default and supports status, journal number, source, fiscal, date, creator, approver, and poster filters.
+- Posted GL Detail totals reconcile to Trial Balance source data.
+- Voided journals are not included in posted ledger totals.
+- Report GET calls are read-only, do not create missing CSV files, do not mutate CSV data, and do not append workflow operation audit events.
+- CSV export remains a near-term reporting follow-up.
+
+ERP-09-02 validation:
+
+- Empty GL Detail and Journal Register endpoints return HTTP 200 with clean empty report payloads.
+- GL Detail posted-only default, include-unposted basis, posting-date filters, account/dimension filters, Trial Balance reconciliation, and read-only/no-audit behavior are covered in `tests/test_erp_gl_reports.py`.
+- Journal Register all-status default, status counts, totals, actor/status/journal-number filters, and read-only/no-audit behavior are covered in `tests/test_erp_gl_reports.py`.
+
+Explicitly not implemented in ERP-09:
+
 - Cash Management, payment files, bank reconciliation, and automated payment journals.
 - Financial close dashboard.
 - Enterprise RBAC hardening.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, and Fixed Assets are stable:
+After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, and Fixed Assets are stable:
 
-1. GL detail reporting and journal register reporting.
-2. Posted journal reversal workflow.
-3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
-4. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-5. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
-6. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
-7. Financial reporting package and close dashboard.
-8. ERP Administration, RBAC hardening, and analytics readiness.
+1. Posted journal reversal workflow.
+2. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
+3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
+4. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
+5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
+6. Financial reporting package and close dashboard.
+7. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails
 

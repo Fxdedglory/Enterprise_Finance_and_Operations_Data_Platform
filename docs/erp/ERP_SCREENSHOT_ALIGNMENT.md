@@ -16,7 +16,7 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-08-03:
+Current UI after ERP-09-02:
 
 - Single-page React admin console.
 - Dark left sidebar.
@@ -28,7 +28,7 @@ Current UI after ERP-08-03:
 - Procurement page with active Purchase Requisitions, Purchase Orders, and Receiving tables; create/edit/action/void modals; line-entry grids; receipt remaining quantity display; live totals; validation display; preview summary; confirmed commit controls; approved requisition to PO conversion; and PO received quantity visibility.
 - Inventory page with active Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts sections; create/edit/status/post/void/results/action modals; item and warehouse selectors; transaction and count line grids; stock availability warning; live variance summaries; status badges; validation display; preview summary; confirmed commit controls; and a Stock Balances link to Inventory Valuation.
 - Fixed Assets page with active Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals workflows; asset table; depreciation schedule table; transfer table; disposal table; create/edit/capitalize/status/generate/submit/approve/reject/post/void modals; Chart of Accounts selectors; Fiscal Period capitalization and posting fields; transfer before/after preview; disposal book value and gain/loss preview; accounting impact previews; generated depreciation line preview; depreciation readiness indicators; accumulated depreciation and net book value display; validation display; capitalization status badges; schedule/transfer/disposal status badges; approval status badges; empty states; and confirmed commit controls.
-- Financial Reporting page with active Trial Balance, Inventory Valuation, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register filters, report totals, currency-grouped AR totals, balanced/out-of-balance and missing-cost indicators, report tables, error states, and empty states.
+- Financial Reporting page with active Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balance, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register filters, report totals, currency-grouped AP/AR totals, balanced/out-of-balance and missing-cost indicators, status summaries, report tables, error states, and empty states.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
@@ -100,6 +100,8 @@ Inventory
 
 Reporting
   Trial Balance
+  GL Detail
+  Journal Register
   AP Aging
   Vendor Balance
   AR Aging
@@ -123,13 +125,13 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Fixed Assets Asset Register, Depreciation Schedules, Asset Transfers, Asset Disposals, Trial Balance, Inventory Valuation, AP Aging, Vendor Balance, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register tables exist | Domain records and reports | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Fixed Assets Asset Register, Depreciation Schedules, Asset Transfers, Asset Disposals, Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balance, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register tables exist | Domain records and reports | Partial |
 | Actions | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
 | Forms | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals create/edit/status/action/results/capitalize/posting modals exist | Modal forms per workflow | Partial |
 | Preview | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
-| Reporting | Trial Balance reads posted journals only; Inventory Valuation reads posted inventory transactions only and shows Standard Cost value plus missing-cost state; AP Aging and Vendor Balance reports read Posted AP invoices and payment run effects; AR Aging and Customer Balance reports read Posted AR invoices and cash receipt effects; Fixed Asset reports read committed assets, posted depreciation, transfers, and disposals without audit append | Financial reporting package | Partial |
+| Reporting | Trial Balance and GL Detail read posted journals only by default; Journal Register includes all journal statuses; Inventory Valuation reads posted inventory transactions only and shows Standard Cost value plus missing-cost state; AP Aging and Vendor Balance reports read Posted AP invoices and payment run effects; AR Aging and Customer Balance reports read Posted AR invoices and cash receipt effects; Fixed Asset reports read committed assets, posted depreciation, transfers, and disposals without audit append | Financial reporting package | Partial |
 | Visual assets | No screenshots/assets found | Approved screenshots/Figma should drive final alignment | Missing input |
 | Responsive base | CSS includes responsive shell/table patterns | All ERP pages should preserve layout on mobile/desktop | Partial |
 
@@ -195,6 +197,8 @@ Before pixel-level alignment, obtain or create approved references for:
 - Asset Transfers table, create/edit modal, submit/approve/reject/post/void action modals, Active capitalized asset selector, current and target location/department/custodian display, transfer before/after preview, status badges, approval status badges, and mobile table/form layout.
 - Asset Disposals table, create/edit modal, submit/approve/reject/post/void action modals, Active capitalized asset selector, Open Fiscal Period posting fields, disposal proceeds/costs, book value preview, gain/loss preview, disposal accounting impact preview, status badges, approval status badges, and mobile table/form layout.
 - Trial Balance report with no data, balanced, out-of-balance filtered, and mobile table states.
+- GL Detail report with no data, posted-only default, include-unposted warning, account/dimension filters, balanced/out-of-balance totals, journal status badges, and mobile table states.
+- Journal Register report with no data, all-status summary, status/journal/actor filters, lifecycle actor columns, and mobile table states.
 - Inventory Valuation report with no data, posted stock, missing Standard Cost warning, zero-quantity inclusion, as-of/date filtered, cycle-count-adjusted, and mobile table states.
 - AP Aging and Vendor Balance reports with filters, bucket/balance totals, scheduled payment visibility, paid-run balance reduction examples, vendor hold/blocked indicators, currency-grouped totals, empty states, error states, Accounts Payable page report link, and mobile table states.
 - AR Aging and Customer Balance reports with filters, bucket/balance totals, currency-grouped totals, credit hold indicators, unapplied cash visibility, empty states, error states, Accounts Receivable page report link, and mobile table states.
@@ -205,7 +209,7 @@ Before pixel-level alignment, obtain or create approved references for:
 
 ## Implementation Guidance
 
-Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 added AP Invoices, PO/receipt matching, and Payment Runs on the Accounts Payable page. ERP-06 added Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, and Inventory Valuation. ERP-07 added AR Customer Management, AR Invoices, and Cash Receipts. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, Asset Disposals, and Fixed Asset reporting. ERP-09 added AP Aging and Vendor Balance reporting. Future UI work should add:
+Reuse the current shell and table components where practical. ERP-02-01 added grouped navigation and shell placeholders. ERP-03 added General Ledger modal workflows and the first Financial Reporting view. ERP-04 added AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 added AP Invoices, PO/receipt matching, and Payment Runs on the Accounts Payable page. ERP-06 added Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, and Inventory Valuation. ERP-07 added AR Customer Management, AR Invoices, and Cash Receipts. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, Asset Disposals, and Fixed Asset reporting. ERP-09 added AP Aging, Vendor Balance, GL Detail, and Journal Register reporting. Future UI work should add:
 
 - Shared modal, form field, and preview summary components if another workflow repeats the General Ledger patterns.
 - Receiving-to-inventory integration, FIFO/Average Cost costing, and GL inventory posting screens only after their backend workflows exist.

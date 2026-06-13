@@ -987,6 +987,42 @@ const emptyTrialBalanceReport = {
   filters_applied: {},
 };
 
+const emptyGlDetailReport = {
+  report: "GL Detail",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  journal_count: 0,
+  account_count: 0,
+  total_debits: "0.00",
+  total_credits: "0.00",
+  total_net_debits: "0.00",
+  total_net_credits: "0.00",
+  is_balanced: true,
+  generated_at: "",
+  filters_applied: {},
+  report_basis: "posted_journals",
+};
+
+const emptyJournalRegisterReport = {
+  report: "Journal Register",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  journal_count: 0,
+  line_count: 0,
+  total_debits: "0.00",
+  total_credits: "0.00",
+  posted_journal_count: 0,
+  draft_journal_count: 0,
+  pending_approval_journal_count: 0,
+  approved_journal_count: 0,
+  rejected_journal_count: 0,
+  voided_journal_count: 0,
+  generated_at: "",
+  filters_applied: {},
+};
+
 const emptyInventoryValuationReport = {
   report: "Inventory Valuation",
   status: "ok",
@@ -1145,6 +1181,36 @@ function defaultTrialBalanceFilters() {
     account_code: "",
     account_type: "",
     include_zero_activity: false,
+  };
+}
+
+function defaultGlDetailFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    account_code: "",
+    account_type: "",
+    department: "",
+    project: "",
+    source: "",
+    include_unposted: false,
+  };
+}
+
+function defaultJournalRegisterFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    source: "",
+    journal_status: "",
+    journal_number: "",
+    created_by: "",
+    approved_by: "",
+    posted_by: "",
   };
 }
 
@@ -2738,6 +2804,14 @@ function App() {
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
   const [trialBalanceError, setTrialBalanceError] = useState("");
+  const [glDetailReport, setGlDetailReport] = useState(emptyGlDetailReport);
+  const [glDetailFilters, setGlDetailFilters] = useState(() => defaultGlDetailFilters());
+  const [glDetailLoading, setGlDetailLoading] = useState(false);
+  const [glDetailError, setGlDetailError] = useState("");
+  const [journalRegisterReport, setJournalRegisterReport] = useState(emptyJournalRegisterReport);
+  const [journalRegisterFilters, setJournalRegisterFilters] = useState(() => defaultJournalRegisterFilters());
+  const [journalRegisterLoading, setJournalRegisterLoading] = useState(false);
+  const [journalRegisterError, setJournalRegisterError] = useState("");
   const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
@@ -3165,6 +3239,40 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setTrialBalanceLoading(false);
+    }
+  }, []);
+
+  const fetchGlDetailReport = useCallback(async (filters) => {
+    setGlDetailLoading(true);
+    setGlDetailError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/gl-detail${trialBalanceQuery(filters)}`);
+      setGlDetailReport(payload);
+      setMessage(`GL Detail refreshed with ${formatNumber(payload.row_count ?? 0)} journal lines`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "GL Detail unavailable";
+      setGlDetailReport(emptyGlDetailReport);
+      setGlDetailError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setGlDetailLoading(false);
+    }
+  }, []);
+
+  const fetchJournalRegisterReport = useCallback(async (filters) => {
+    setJournalRegisterLoading(true);
+    setJournalRegisterError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/journal-register${trialBalanceQuery(filters)}`);
+      setJournalRegisterReport(payload);
+      setMessage(`Journal Register refreshed with ${formatNumber(payload.journal_count ?? 0)} journals`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Journal Register unavailable";
+      setJournalRegisterReport(emptyJournalRegisterReport);
+      setJournalRegisterError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setJournalRegisterLoading(false);
     }
   }, []);
 
@@ -4810,11 +4918,21 @@ function App() {
   useEffect(() => {
     if (active === "Financial Reporting") {
       fetchTrialBalanceReport(trialBalanceFilters);
+      fetchGlDetailReport(glDetailFilters);
+      fetchJournalRegisterReport(journalRegisterFilters);
       fetchInventoryValuationReport(inventoryValuationFilters);
       fetchArAgingReport(arAgingFilters);
       fetchCustomerBalanceReport(customerBalanceFilters);
     }
-  }, [active, fetchArAgingReport, fetchCustomerBalanceReport, fetchInventoryValuationReport, fetchTrialBalanceReport]);
+  }, [
+    active,
+    fetchArAgingReport,
+    fetchCustomerBalanceReport,
+    fetchGlDetailReport,
+    fetchInventoryValuationReport,
+    fetchJournalRegisterReport,
+    fetchTrialBalanceReport,
+  ]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -6509,6 +6627,26 @@ function App() {
     fetchTrialBalanceReport(nextFilters);
   }
 
+  function updateGlDetailFilter(field, value) {
+    setGlDetailFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetGlDetailFilters() {
+    const nextFilters = defaultGlDetailFilters();
+    setGlDetailFilters(nextFilters);
+    fetchGlDetailReport(nextFilters);
+  }
+
+  function updateJournalRegisterFilter(field, value) {
+    setJournalRegisterFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetJournalRegisterFilters() {
+    const nextFilters = defaultJournalRegisterFilters();
+    setJournalRegisterFilters(nextFilters);
+    fetchJournalRegisterReport(nextFilters);
+  }
+
   function updateInventoryValuationFilter(field, value) {
     setInventoryValuationFilters((current) => ({ ...current, [field]: value }));
   }
@@ -6659,7 +6797,7 @@ function App() {
                 : active === "Fixed Assets"
                 ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
                 : active === "Financial Reporting"
-                ? "Financial Reporting: Trial Balance, Inventory Valuation, AP, AR, and Fixed Asset reports read posted ERP records without workflow audit append."
+                ? "Financial Reporting: Trial Balance, GL Detail, Journal Register, Inventory, AP, AR, and Fixed Asset reports read ERP records without workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -6757,10 +6895,18 @@ function App() {
             fixedAssetRegisterFilters={fixedAssetRegisterFilters}
             fixedAssetRegisterLoading={fixedAssetRegisterLoading}
             fixedAssetRegisterReport={fixedAssetRegisterReport}
+            glDetailError={glDetailError}
+            glDetailFilters={glDetailFilters}
+            glDetailLoading={glDetailLoading}
+            glDetailReport={glDetailReport}
             inventoryValuationError={inventoryValuationError}
             inventoryValuationFilters={inventoryValuationFilters}
             inventoryValuationLoading={inventoryValuationLoading}
             inventoryValuationReport={inventoryValuationReport}
+            journalRegisterError={journalRegisterError}
+            journalRegisterFilters={journalRegisterFilters}
+            journalRegisterLoading={journalRegisterLoading}
+            journalRegisterReport={journalRegisterReport}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -6776,9 +6922,15 @@ function App() {
             onFixedAssetRegisterFilterChange={updateFixedAssetRegisterFilter}
             onFixedAssetRegisterReset={resetFixedAssetRegisterFilters}
             onFixedAssetRegisterRun={() => fetchFixedAssetRegisterReport(fixedAssetRegisterFilters)}
+            onGlDetailFilterChange={updateGlDetailFilter}
+            onGlDetailReset={resetGlDetailFilters}
+            onGlDetailRun={() => fetchGlDetailReport(glDetailFilters)}
             onInventoryValuationFilterChange={updateInventoryValuationFilter}
             onInventoryValuationReset={resetInventoryValuationFilters}
             onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
+            onJournalRegisterFilterChange={updateJournalRegisterFilter}
+            onJournalRegisterReset={resetJournalRegisterFilters}
+            onJournalRegisterRun={() => fetchJournalRegisterReport(journalRegisterFilters)}
             onApAgingFilterChange={updateApAgingFilter}
             onApAgingReset={resetApAgingFilters}
             onApAgingRun={() => fetchApAgingReport(apAgingFilters)}
@@ -7435,10 +7587,10 @@ function GeneralLedgerPage({
             ]}
           />
           <div className="status-detail">
-            <strong>Posted journal balances feed the Trial Balance report.</strong>
+            <strong>Posted journal balances feed Trial Balance, GL Detail, and Journal Register reporting.</strong>
             <button className="control-button compact" onClick={onOpenTrialBalance} type="button">
               <ClipboardList size={16} />
-              <span>Open Trial Balance</span>
+              <span>Open GL Reports</span>
             </button>
           </div>
         </Panel>
@@ -16276,10 +16428,18 @@ function FinancialReportingPage({
   fixedAssetRegisterFilters,
   fixedAssetRegisterLoading,
   fixedAssetRegisterReport,
+  glDetailError,
+  glDetailFilters,
+  glDetailLoading,
+  glDetailReport,
   inventoryValuationError,
   inventoryValuationFilters,
   inventoryValuationLoading,
   inventoryValuationReport,
+  journalRegisterError,
+  journalRegisterFilters,
+  journalRegisterLoading,
+  journalRegisterReport,
   onApAgingFilterChange,
   onApAgingReset,
   onApAgingRun,
@@ -16298,9 +16458,15 @@ function FinancialReportingPage({
   onFixedAssetRegisterFilterChange,
   onFixedAssetRegisterReset,
   onFixedAssetRegisterRun,
+  onGlDetailFilterChange,
+  onGlDetailReset,
+  onGlDetailRun,
   onInventoryValuationFilterChange,
   onInventoryValuationReset,
   onInventoryValuationRun,
+  onJournalRegisterFilterChange,
+  onJournalRegisterReset,
+  onJournalRegisterRun,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -16317,6 +16483,8 @@ function FinancialReportingPage({
   vendorBalanceReport,
 }) {
   const trialRows = trialBalanceReport?.rows ?? [];
+  const glDetailRows = glDetailReport?.rows ?? [];
+  const journalRegisterRows = journalRegisterReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
   const apAgingRows = apAgingReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
@@ -16326,6 +16494,7 @@ function FinancialReportingPage({
   const fixedAssetForecastRows = fixedAssetForecastReport?.rows ?? [];
   const fixedAssetDisposalRows = fixedAssetDisposalReport?.rows ?? [];
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
+  const glDetailTone = glDetailReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
   const apAgingMultiCurrency = (apAgingReport?.totals_by_currency?.length ?? 0) > 1;
   const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
@@ -16337,6 +16506,10 @@ function FinancialReportingPage({
       <section className="status-strip compact" aria-label="Financial report status">
         <Metric label="Trial rows" value={formatNumber(trialBalanceReport?.row_count ?? trialRows.length)} tone="teal" />
         <Metric label="Balance" value={trialBalanceReport?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
+        <Metric label="GL detail" value={formatNumber(glDetailReport?.row_count ?? glDetailRows.length)} tone="teal" />
+        <Metric label="GL basis" value={glDetailReport?.is_balanced ? "Balanced" : "Out"} tone={glDetailTone} />
+        <Metric label="Register" value={formatNumber(journalRegisterReport?.journal_count ?? journalRegisterRows.length)} tone="teal" />
+        <Metric label="Posted journals" value={formatNumber(journalRegisterReport?.posted_journal_count)} tone="green" />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
         <Metric label="AP aging rows" value={formatNumber(apAgingReport?.row_count ?? apAgingRows.length)} tone="teal" />
@@ -16399,6 +16572,104 @@ function FinancialReportingPage({
           ) : (
             <div className="empty-state tall">
               No posted journal activity matches the current filters. Posted journal entries will appear here after the General Ledger workflow posts them.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="GL Detail" meta={glDetailLoading ? "loading" : glDetailReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Lists General Ledger journal lines by posting date. Posted journals are the default basis; unposted rows can be included for operational review.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={glDetailLoading} onClick={onGlDetailReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={glDetailLoading} onClick={onGlDetailRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <GlDetailFilters
+            filters={glDetailFilters}
+            loading={glDetailLoading}
+            onFilterChange={onGlDetailFilterChange}
+          />
+
+          {glDetailError && (
+            <ValidationErrors errors={[{ field: "gl_detail", code: "load_failed", message: glDetailError }]} />
+          )}
+
+          {glDetailReport?.report_basis === "posted_and_unposted_journals" && (
+            <div className="warning-note">
+              This run includes unposted journals. Use the Journal Status column to separate operational rows from posted ledger activity.
+            </div>
+          )}
+
+          <GlDetailTotals report={glDetailReport} />
+
+          {glDetailRows.length ? (
+            <GlDetailTable rows={glDetailRows} />
+          ) : (
+            <div className="empty-state tall">
+              No General Ledger detail rows match the current filters. Posted journal lines appear here by default after journals are posted.
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Journal Register"
+          meta={journalRegisterLoading ? "loading" : journalRegisterReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Lists journal documents across Draft, approval, Posted, Rejected, and Voided states with totals and lifecycle actors.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={journalRegisterLoading}
+                onClick={onJournalRegisterReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={journalRegisterLoading}
+                onClick={onJournalRegisterRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <JournalRegisterFilters
+            filters={journalRegisterFilters}
+            loading={journalRegisterLoading}
+            onFilterChange={onJournalRegisterFilterChange}
+          />
+
+          {journalRegisterError && (
+            <ValidationErrors
+              errors={[{ field: "journal_register", code: "load_failed", message: journalRegisterError }]}
+            />
+          )}
+
+          <JournalRegisterTotals report={journalRegisterReport} />
+
+          {journalRegisterRows.length ? (
+            <JournalRegisterTable rows={journalRegisterRows} />
+          ) : (
+            <div className="empty-state tall">
+              No journal documents match the current filters. Draft through Voided journals appear here as the journal workflow creates them.
             </div>
           )}
         </Panel>
@@ -16797,6 +17068,8 @@ function FinancialReportingPage({
           <ReadinessCards
             cards={[
               ["Posted Only", "Enforced", "Trial Balance, Inventory Valuation, and AR reports exclude draft and voided source activity."],
+              ["GL Detail", "Read Only", "Posted journals are the default ledger basis; unposted rows are opt-in and visibly marked."],
+              ["Journal Register", "All Statuses", "Journal document reporting includes Draft through Voided with lifecycle actor filters."],
               ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
               ["Fixed Assets", "Read Only", "Asset Register, Depreciation Forecast, and Disposal Register reports read committed FA records."],
               ["Currency", "Grouped", "AR Aging and Customer Balance totals are grouped by currency when more than one currency is present."],
@@ -16880,6 +17153,212 @@ function TrialBalanceFilters({ filters, loading, onFilterChange }) {
           type="checkbox"
         />
         <span>Include zero activity</span>
+      </label>
+    </div>
+  );
+}
+
+function GlDetailFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Fiscal year</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("fiscal_year", event.target.value)}
+          placeholder="2026"
+          value={filters.fiscal_year}
+        />
+      </label>
+      <label className="form-field">
+        <span>Period ID</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("period_id", event.target.value)}
+          placeholder="FP-2026-1"
+          value={filters.period_id}
+        />
+      </label>
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account code</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_code", event.target.value)}
+          placeholder="1000"
+          value={filters.account_code}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_type", event.target.value)}
+          value={filters.account_type}
+        >
+          <option value="">All account types</option>
+          {chartAccountTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Department</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("department", event.target.value)}
+          placeholder="Ops"
+          value={filters.department}
+        />
+      </label>
+      <label className="form-field">
+        <span>Project</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("project", event.target.value)}
+          placeholder="ERP"
+          value={filters.project}
+        />
+      </label>
+      <label className="form-field">
+        <span>Source</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("source", event.target.value)}
+          placeholder="Manual"
+          value={filters.source}
+        />
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_unposted)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_unposted", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include unposted</span>
+      </label>
+    </div>
+  );
+}
+
+function JournalRegisterFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Fiscal year</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("fiscal_year", event.target.value)}
+          placeholder="2026"
+          value={filters.fiscal_year}
+        />
+      </label>
+      <label className="form-field">
+        <span>Period ID</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("period_id", event.target.value)}
+          placeholder="FP-2026-1"
+          value={filters.period_id}
+        />
+      </label>
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Source</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("source", event.target.value)}
+          placeholder="Manual"
+          value={filters.source}
+        />
+      </label>
+      <label className="form-field">
+        <span>Status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("journal_status", event.target.value)}
+          value={filters.journal_status}
+        >
+          <option value="">All statuses</option>
+          {journalEntryStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Journal number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("journal_number", event.target.value)}
+          placeholder="JE-100"
+          value={filters.journal_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Created by</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("created_by", event.target.value)}
+          placeholder="creator@example.com"
+          value={filters.created_by}
+        />
+      </label>
+      <label className="form-field">
+        <span>Approved by</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("approved_by", event.target.value)}
+          placeholder="approver@example.com"
+          value={filters.approved_by}
+        />
+      </label>
+      <label className="form-field">
+        <span>Posted by</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("posted_by", event.target.value)}
+          placeholder="poster@example.com"
+          value={filters.posted_by}
+        />
       </label>
     </div>
   );
@@ -17593,6 +18072,98 @@ function TrialBalanceTotals({ report }) {
   );
 }
 
+function GlDetailTotals({ report }) {
+  const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
+  const basisLabel = report?.report_basis === "posted_and_unposted_journals" ? "Posted + unposted" : "Posted";
+  return (
+    <div className={`trial-balance-totals ${statusClass}`}>
+      <div>
+        <span>Total debits</span>
+        <strong>{formatMoney(report?.total_debits)}</strong>
+      </div>
+      <div>
+        <span>Total credits</span>
+        <strong>{formatMoney(report?.total_credits)}</strong>
+      </div>
+      <div>
+        <span>Net debits</span>
+        <strong>{formatMoney(report?.total_net_debits)}</strong>
+      </div>
+      <div>
+        <span>Net credits</span>
+        <strong>{formatMoney(report?.total_net_credits)}</strong>
+      </div>
+      <div>
+        <span>Rows</span>
+        <strong>{formatNumber(report?.row_count)}</strong>
+      </div>
+      <div>
+        <span>Journals</span>
+        <strong>{formatNumber(report?.journal_count)}</strong>
+      </div>
+      <div>
+        <span>Accounts</span>
+        <strong>{formatNumber(report?.account_count)}</strong>
+      </div>
+      <div>
+        <span>Basis</span>
+        <strong>{basisLabel}</strong>
+      </div>
+      <div>
+        <span>Status</span>
+        <strong>{report?.is_balanced ? "Balanced" : "Out of balance"}</strong>
+      </div>
+    </div>
+  );
+}
+
+function JournalRegisterTotals({ report }) {
+  return (
+    <div className="trial-balance-totals ar-report-totals balanced">
+      <div>
+        <span>Journals</span>
+        <strong>{formatNumber(report?.journal_count)}</strong>
+      </div>
+      <div>
+        <span>Lines</span>
+        <strong>{formatNumber(report?.line_count)}</strong>
+      </div>
+      <div>
+        <span>Total debits</span>
+        <strong>{formatMoney(report?.total_debits)}</strong>
+      </div>
+      <div>
+        <span>Total credits</span>
+        <strong>{formatMoney(report?.total_credits)}</strong>
+      </div>
+      <div>
+        <span>Posted</span>
+        <strong>{formatNumber(report?.posted_journal_count)}</strong>
+      </div>
+      <div>
+        <span>Draft</span>
+        <strong>{formatNumber(report?.draft_journal_count)}</strong>
+      </div>
+      <div>
+        <span>Pending</span>
+        <strong>{formatNumber(report?.pending_approval_journal_count)}</strong>
+      </div>
+      <div>
+        <span>Approved</span>
+        <strong>{formatNumber(report?.approved_journal_count)}</strong>
+      </div>
+      <div>
+        <span>Rejected</span>
+        <strong>{formatNumber(report?.rejected_journal_count)}</strong>
+      </div>
+      <div>
+        <span>Voided</span>
+        <strong>{formatNumber(report?.voided_journal_count)}</strong>
+      </div>
+    </div>
+  );
+}
+
 function InventoryValuationTotals({ report }) {
   const hasMissingCosts = Number(report?.missing_cost_count || 0) > 0;
   return (
@@ -18121,6 +18692,162 @@ function TrialBalanceTable({ rows }) {
               <td>{formatNumber(row.activity_count)}</td>
               <td>{row.first_posting_date || "None"}</td>
               <td>{row.last_posting_date || "None"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function GlDetailTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Journal</th>
+            <th>Posting</th>
+            <th>Period</th>
+            <th>Account</th>
+            <th>Dimensions</th>
+            <th>Debit</th>
+            <th>Credit</th>
+            <th>Net</th>
+            <th>Source</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.journal_id}-${row.line_number}-${row.account_code}`}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.journal_number}</span>
+                  <small>{row.description || "No description"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.posting_date || "No posting date"}</span>
+                  <small>Journal {row.journal_date || "undated"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.period_id || "No period"}</span>
+                  <small>
+                    FY {row.fiscal_year || "unknown"} P{row.period_number || "?"}
+                  </small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.account_code}</span>
+                  <small>{row.account_name || row.account_type || "Unmapped account"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.department || "No department"}</span>
+                  <small>{row.project || "No project"}</small>
+                </div>
+              </td>
+              <td>{formatMoney(row.debit)}</td>
+              <td>{formatMoney(row.credit)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.net_debit)}</span>
+                  <small>{formatMoney(row.net_credit)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.source || "Manual"}</span>
+                  <small>{row.memo || "No memo"}</small>
+                </div>
+              </td>
+              <td>
+                <StatusBadge status={row.journal_status || "Unknown"} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function JournalRegisterTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Journal</th>
+            <th>Dates</th>
+            <th>Period</th>
+            <th>Source</th>
+            <th>Status</th>
+            <th>Totals</th>
+            <th>Lines</th>
+            <th>Created</th>
+            <th>Approval</th>
+            <th>Posting</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.journal_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.journal_number}</span>
+                  <small>{row.description || "No description"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.journal_date || "No journal date"}</span>
+                  <small>{row.posting_date ? `Post ${row.posting_date}` : "No posting date"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.period_id || "No period"}</span>
+                  <small>
+                    FY {row.fiscal_year || "unknown"} P{row.period_number || "?"}
+                  </small>
+                </div>
+              </td>
+              <td>{row.source || "Manual"}</td>
+              <td>
+                <StatusBadge status={row.status || "Unknown"} />
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.total_debit)}</span>
+                  <small>{formatMoney(row.total_credit)}</small>
+                </div>
+              </td>
+              <td>{formatNumber(row.line_count)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.created_by || "Unknown"}</span>
+                  <small>{row.created_at || "No timestamp"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.approved_by || row.rejected_by || row.submitted_by || "Pending"}</span>
+                  <small>{row.approved_at || row.rejected_at || row.submitted_at || "No approval event"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.posted_by || row.voided_by || "Not posted"}</span>
+                  <small>{row.posted_at || row.voided_at || "No posting event"}</small>
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
