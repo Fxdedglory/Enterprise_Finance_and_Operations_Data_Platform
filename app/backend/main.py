@@ -32,6 +32,13 @@ from app.backend.erp_ar_invoices import (
     ARInvoicesService,
     ARInvoiceUpdateRequest,
 )
+from app.backend.erp_cash_receipts import (
+    CashReceiptActionRequest,
+    CashReceiptApplyRequest,
+    CashReceiptCreateRequest,
+    CashReceiptsService,
+    CashReceiptUpdateRequest,
+)
 from app.backend.erp_chart_of_accounts import (
     ChartAccountCreateRequest,
     ChartAccountStatusRequest,
@@ -553,6 +560,11 @@ customer_management_service = CustomerManagementService()
 ar_invoices_service = ARInvoicesService(
     customer_management_service=customer_management_service,
     accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
+cash_receipts_service = CashReceiptsService(
+    customer_management_service=customer_management_service,
+    ar_invoices_service=ar_invoices_service,
     fiscal_periods_service=fiscal_periods_service,
 )
 inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
@@ -1512,6 +1524,105 @@ def commit_ar_invoice_action(
 ) -> dict[str, Any]:
     return ar_invoices_service.commit_action(
         ar_invoice_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/ar/cash-receipts")
+def list_cash_receipts() -> dict[str, Any]:
+    receipts = cash_receipts_service.list_cash_receipts()
+    return {"cash_receipts": receipts, "count": len(receipts)}
+
+
+@app.get("/api/erp/ar/cash-receipts/eligible-invoices")
+def list_cash_receipt_eligible_invoices(customer_id: str = Query(default="")) -> dict[str, Any]:
+    invoices = cash_receipts_service.list_eligible_ar_invoices(customer_id=customer_id)
+    return {"eligible_ar_invoices": invoices, "count": len(invoices)}
+
+
+@app.get("/api/erp/ar/cash-receipts/{cash_receipt_id}")
+def get_cash_receipt(cash_receipt_id: str) -> dict[str, Any]:
+    return cash_receipts_service.get_cash_receipt(cash_receipt_id)
+
+
+@app.post("/api/erp/ar/cash-receipts/preview")
+def preview_create_cash_receipt(request: CashReceiptCreateRequest) -> dict[str, Any]:
+    return cash_receipts_service.preview_create(request)
+
+
+@app.post("/api/erp/ar/cash-receipts/commit")
+def commit_create_cash_receipt(
+    request: CashReceiptCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_receipts_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/preview")
+def preview_update_cash_receipt(
+    cash_receipt_id: str,
+    request: CashReceiptUpdateRequest,
+) -> dict[str, Any]:
+    return cash_receipts_service.preview_update(cash_receipt_id, request)
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/commit")
+def commit_update_cash_receipt(
+    cash_receipt_id: str,
+    request: CashReceiptUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_receipts_service.commit_update(
+        cash_receipt_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/apply/preview")
+def preview_apply_cash_receipt(
+    cash_receipt_id: str,
+    request: CashReceiptApplyRequest,
+) -> dict[str, Any]:
+    return cash_receipts_service.preview_apply(cash_receipt_id, request)
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/apply/commit")
+def commit_apply_cash_receipt(
+    cash_receipt_id: str,
+    request: CashReceiptApplyRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_receipts_service.commit_apply(
+        cash_receipt_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/preview")
+def preview_cash_receipt_action(
+    cash_receipt_id: str,
+    action_key: str,
+    request: CashReceiptActionRequest,
+) -> dict[str, Any]:
+    return cash_receipts_service.preview_action(cash_receipt_id, action_key, request)
+
+
+@app.post("/api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/commit")
+def commit_cash_receipt_action(
+    cash_receipt_id: str,
+    action_key: str,
+    request: CashReceiptActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_receipts_service.commit_action(
+        cash_receipt_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

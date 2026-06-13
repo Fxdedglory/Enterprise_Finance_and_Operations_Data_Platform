@@ -278,7 +278,10 @@ class ARInvoicesService:
                 or invoice["customer_number"].lower() == lookup
             )
         ]
-        total = sum((self._parse_decimal(invoice["open_amount"]) or ZERO_MONEY) for invoice in open_invoices)
+        total = sum(
+            (self._parse_decimal(invoice["open_amount"]) or ZERO_MONEY for invoice in open_invoices),
+            ZERO_MONEY,
+        )
         return {
             "customer_id": open_invoices[0]["customer_id"] if open_invoices else customer_id_or_number,
             "customer_number": open_invoices[0]["customer_number"] if open_invoices else "",
@@ -310,6 +313,37 @@ class ARInvoicesService:
             for invoice in self._read_invoices_without_mutation()
             if self._is_open_balance_invoice(invoice)
         ]
+
+    def update_invoice_cash_receipt_balances(
+        self,
+        updates: dict[str, dict[str, str]],
+        *,
+        timestamp: str,
+        actor: str,
+        operation_id: str,
+        source_workflow: str,
+    ) -> list[dict[str, Any]]:
+        invoices = self._read_invoices_without_mutation()
+        updated_records = []
+        next_invoices = []
+        for invoice in invoices:
+            update = updates.get(invoice["ar_invoice_id"])
+            if update:
+                updated = {
+                    **invoice,
+                    "open_amount": update["open_amount"],
+                    "payment_status": update["payment_status"],
+                    "updated_at": timestamp,
+                    "updated_by": actor,
+                    "source_workflow": source_workflow,
+                    "source_operation_id": operation_id,
+                }
+                updated_records.append(self._public_invoice(updated))
+                next_invoices.append(updated)
+            else:
+                next_invoices.append(invoice)
+        self._write_invoices(next_invoices)
+        return updated_records
 
     def preview_create(self, request: ARInvoiceCreateRequest) -> dict[str, Any]:
         invoices = self._read_invoices_without_mutation()

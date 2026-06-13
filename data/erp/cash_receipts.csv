@@ -1,0 +1,1 @@
+cash_receipt_id,receipt_number,customer_id,customer_number,receipt_date,posting_date,period_id,payment_method,payment_reference,currency,receipt_amount,applied_amount,unapplied_amount,status,notes,posted_at,posted_by,voided_at,voided_by,void_reason,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

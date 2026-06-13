@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, and Inventory Valuation reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance and Inventory Valuation are read-only reports.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, and Inventory Valuation reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance and Inventory Valuation are read-only reports.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -59,6 +59,10 @@ The repository supports simulator operations, General Ledger transactional workf
 | AR Invoices list/detail | Accounts Receivable page | `GET /api/erp/ar/invoices`, `GET /api/erp/ar/invoices/{ar_invoice_id}` | No | None | Reads `data/erp/ar_invoices.csv`, `data/erp/ar_invoice_lines.csv`, and `data/erp/ar_invoice_distributions.csv` |
 | AR Invoices preview | Accounts Receivable modal | `POST /api/erp/ar/invoices/preview`, `POST /api/erp/ar/invoices/{ar_invoice_id}/preview`, `POST /api/erp/ar/invoices/{ar_invoice_id}/{action_key}/preview` | No | None | Standard preview response, accounting impact preview, open-balance preview, credit-hold controls, and preview hash |
 | AR Invoices commit | Accounts Receivable modal | `POST /api/erp/ar/invoices/commit`, `POST /api/erp/ar/invoices/{ar_invoice_id}/commit`, `POST /api/erp/ar/invoices/{ar_invoice_id}/{action_key}/commit` | Writes/updates AR invoice header, line, and distribution CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Cash Receipts list/detail | Accounts Receivable page | `GET /api/erp/ar/cash-receipts`, `GET /api/erp/ar/cash-receipts/{cash_receipt_id}` | No | None | Reads `data/erp/cash_receipts.csv` and `data/erp/cash_receipt_applications.csv` |
+| Cash Receipts eligible invoices | Accounts Receivable modal/API helper | `GET /api/erp/ar/cash-receipts/eligible-invoices` | No | None | Reads Posted open AR invoices for optional customer filter |
+| Cash Receipts preview | Accounts Receivable modal | `POST /api/erp/ar/cash-receipts/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/apply/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/preview` | No | None | Standard preview response, application summary, accounting impact preview, invoice balance update preview, and preview hash |
+| Cash Receipts commit | Accounts Receivable modal | `POST /api/erp/ar/cash-receipts/commit`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/commit`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/apply/commit`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/commit` | Writes/updates receipt header/application CSV records and updates AR invoice open balances for post/void where safe | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Inventory Transactions list/detail | Inventory page | `GET /api/erp/inventory/transactions`, `GET /api/erp/inventory/transactions/{inventory_transaction_id}` | No | None | Reads `data/erp/inventory_transactions.csv` and `data/erp/inventory_transaction_lines.csv` |
 | Stock Balances | Inventory page/API helper | `GET /api/erp/inventory/stock-balances`, `GET /api/erp/inventory/stock-balances/{item_id_or_number}/{warehouse_id_or_code}` | No | None | Derives quantity/value from Posted inventory transaction lines |
 | Inventory Transactions preview | Inventory modal | `POST /api/erp/inventory/transactions/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/post/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/void/preview` | No | None | Standard preview response, stock effect, accounting placeholder, and preview hash |
@@ -79,7 +83,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, and ERP-07 uses it for Customer Management and AR Invoices. Inventory Valuation is read-only and intentionally does not append audit events. Cash receipts, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, and ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts. Inventory Valuation is read-only and intentionally does not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -110,7 +114,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management and AR Invoices. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Financial Reporting now hosts Trial Balance and Inventory Valuation. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Financial Reporting now hosts Trial Balance and Inventory Valuation. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -616,7 +620,7 @@ Implemented behavior:
 - Operational customer records persist to `data/erp/customers.csv`.
 - Active customers are invoice eligible for AR invoice workflows.
 - Credit Hold helper identifies customers blocked from future invoice posting without override.
-- Customer balance helper remains a zero-balance scaffold while AR Invoice helpers expose posted open balances until Cash Receipts exist.
+- Customer balance helper remains a zero-balance scaffold while AR Invoice and Cash Receipt helpers expose posted open balances and unapplied cash after ERP-07-03.
 
 Validation and transition behavior:
 
@@ -636,7 +640,7 @@ Validation and transition behavior:
 Explicitly not implemented:
 
 - AR invoices, approval, posting, voiding, and customer balance updates, implemented later in ERP-07-02.
-- Cash receipts or cash application.
+- Cash receipts or cash application, implemented later in ERP-07-03.
 - AR aging, statements, collections, and credit override workflow.
 - GL posting for AR subledger activity.
 
@@ -658,7 +662,7 @@ Implemented behavior:
 - Operational invoice accounting distributions persist to `data/erp/ar_invoice_distributions.csv`.
 - Posting validates Open fiscal periods through the Fiscal Periods helper.
 - Line revenue account codes are optional, but supplied codes validate against Active posting Chart of Accounts records.
-- Reusable helper surfaces expose open invoice balance, customer open balance, cash receipt application eligibility, and AR aging input records for future Cash Receipts and AR Aging.
+- Reusable helper surfaces expose open invoice balance, customer open balance, cash receipt application eligibility, and AR aging input records for Cash Receipts and future AR Aging.
 
 Validation and transition behavior:
 
@@ -678,20 +682,66 @@ Validation and transition behavior:
 - Approved invoices can be posted.
 - Rejected invoices can be voided; rejected-to-Draft resubmission is a future workflow.
 - Posted and Voided invoices are immutable.
-- Posted invoices with open unpaid balances feed the future cash receipt and AR aging helpers.
+- Posted invoices with open unpaid balances feed Cash Receipts and future AR aging helpers.
 - Preview paths do not mutate AR invoice header, line, distribution, or audit data.
 
 Explicitly not implemented:
 
-- Cash receipt entry or application.
+- Cash receipt entry or application, implemented later in ERP-07-03.
 - AR aging report UI/API beyond helper inputs.
 - Customer statements, collections, credit memo/reversal workflow, and automated GL journal creation for AR invoice posting.
 
+## ERP-07-03 Accounts Receivable Cash Receipts Status
+
+ERP-07-03 added the first Accounts Receivable cash application workflow.
+
+Implemented behavior:
+
+- Accounts Receivable page renders a Cash Receipts section alongside Customer Management and AR Invoices.
+- Cash receipt table shows receipt number, customer, receipt/posting dates, payment method/reference, receipt amount, applied amount, unapplied amount, workflow status, updated timestamp, and valid actions.
+- Create and Draft edit modals support customer selection, receipt header fields, payment method/reference, eligible Posted AR invoice selection, application grid, live applied/unapplied totals, validation display, preview, and confirmed commit.
+- Action modals support post and void transitions where valid.
+- Draft receipts persist without mutating AR invoice balances.
+- Posting commits validate an Open fiscal period, update selected AR invoice `open_amount`, and set payment status to `Partially Paid` or `Paid`.
+- Void commits restore invoice open amount and payment status when the current invoice balance matches the posted application state.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every commit appends a Cash Receipts audit event to `metadata/workflow_operations.json`.
+- Operational receipt headers persist to `data/erp/cash_receipts.csv`.
+- Operational receipt applications persist to `data/erp/cash_receipt_applications.csv`.
+- Reusable helper surfaces expose posted receipt history, unapplied cash, customer balance reporting, and adjusted AR aging inputs.
+
+Validation and transition behavior:
+
+- Receipt number is required and unique.
+- Customer is required, must exist, and must be Active.
+- Receipt date is required.
+- Posting requires posting date and period ID; the date must resolve to the selected Open fiscal period.
+- ACH, Check, Wire, Card, and Electronic methods require a payment reference.
+- Currency is normalized to uppercase three-letter format.
+- Receipt amount must be greater than zero.
+- Application lines are optional for fully unapplied cash.
+- Application lines must reference Posted AR invoices for the same customer and currency.
+- Application amount must be greater than zero and cannot exceed invoice open amount.
+- Discount and writeoff amounts must be greater than or equal to zero.
+- Invoice open amount after application equals open amount before minus application, discount, and writeoff.
+- Applied amount is the sum of cash application amounts only; discounts and writeoffs reduce invoice balance but do not consume receipt cash.
+- Unapplied amount equals receipt amount minus applied cash and cannot be negative.
+- Draft receipts can be edited, applied, or posted.
+- Posted receipts are immutable except void.
+- Voided receipts are immutable.
+- Preview paths do not mutate cash receipt, application, AR invoice, or audit data.
+
+Explicitly not implemented:
+
+- AR aging report UI/API beyond adjusted helper inputs.
+- Customer statements, collections, credit memo/reversal workflow, and automated GL journal creation for cash receipt posting.
+- Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
-- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, and `cycle_count_lines.csv`.
+- Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
+- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, and `cycle_count_lines.csv`.
 - Reporting APIs beyond Trial Balance and Inventory Valuation.
 - No role-aware workflow gates.
 
@@ -707,7 +757,7 @@ Explicitly not implemented:
 | AP-03 Payment Run | `data/erp/payment_runs.csv`, `data/erp/payment_run_lines.csv`, AP modal UI, preview/commit endpoints, eligible invoice selector, schedule/paid invoice payment status updates, Cash Management obligation helper, audit append | Implemented |
 | AR-01 Customer Management | `data/erp/customers.csv`, AR modal UI, preview/commit endpoints, invoice eligibility helper, credit hold helper, audit append | Implemented |
 | AR-02 Customer Invoice | `data/erp/ar_invoices.csv`, `data/erp/ar_invoice_lines.csv`, `data/erp/ar_invoice_distributions.csv`, AR modal UI, preview/commit endpoints, approval/post/void transitions, open-balance helpers, audit append | Implemented |
-| AR-03 Cash Receipt Application | Generated `payments.csv` exists | Not implemented as operational workflow |
+| AR-03 Cash Receipt Application | `data/erp/cash_receipts.csv`, `data/erp/cash_receipt_applications.csv`, AR modal UI, preview/commit endpoints, eligible invoice selector, posted invoice balance updates, void reversal, audit append | Implemented |
 | PR-01 Purchase Requisition | `data/erp/requisitions.csv`, `data/erp/requisition_lines.csv`, Procurement modal UI, preview/commit endpoints, approval scaffold, PO eligibility helper, audit append | Implemented |
 | PO-01 Purchase Order | `data/erp/purchase_orders.csv`, `data/erp/purchase_order_lines.csv`, Procurement modal UI, preview/commit endpoints, requisition conversion, issue transition, receiving/matching helpers, audit append | Implemented |
 | REC-01 Receiving | `data/erp/receipts.csv`, `data/erp/receipt_lines.csv`, Procurement Receiving UI, preview/commit/void endpoints, PO quantity updates, audit append | Implemented |

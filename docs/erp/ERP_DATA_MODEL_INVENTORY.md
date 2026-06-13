@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management and AR Invoice operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -900,7 +900,7 @@ Blocked
 Inactive
 ```
 
-Only Active customers are eligible for AR invoice creation. Credit Hold, Draft, Blocked, and Inactive customers are not invoice eligible. `CustomerManagementService.is_customer_invoice_eligible` exposes the AR invoice gate. `CustomerManagementService.is_customer_on_credit_hold` exposes credit-control state for invoice posting and future collections workflows. `CustomerManagementService.customer_balance_summary` remains a zero-balance scaffold; posted AR invoice balances are now exposed by `ARInvoicesService.customer_open_balance` until Cash Receipts are implemented.
+Only Active customers are eligible for AR invoice creation and cash receipt entry. Credit Hold, Draft, Blocked, and Inactive customers are not invoice eligible. `CustomerManagementService.is_customer_invoice_eligible` exposes the AR invoice gate. `CustomerManagementService.is_customer_on_credit_hold` exposes credit-control state for invoice posting and future collections workflows. `CustomerManagementService.customer_balance_summary` remains a zero-balance scaffold; posted AR invoice balances and unapplied cash are exposed by AR Invoice and Cash Receipt helpers.
 
 Customer Management validates required customer number, customer name, customer type, payment terms, default currency, and billing country. Default currency is normalized to uppercase three-letter format. Credit limit must be valid and greater than or equal to zero. Contact email must be valid when supplied. Inactive-to-Active reactivation is documented as a future explicit workflow and is rejected in ERP-07-01.
 
@@ -1014,11 +1014,88 @@ Partially Paid
 Paid
 ```
 
-`Partially Paid` and `Paid` are reserved for future Cash Receipts. ERP-07-02 sets posted invoices to `Unpaid` with `open_amount = total_amount`. Draft, Pending Approval, Approved, Rejected, and Voided invoices do not contribute to open AR helper balances.
+ERP-07-02 sets newly posted invoices to `Unpaid` with `open_amount = total_amount`. ERP-07-03 Cash Receipts update posted invoice `open_amount` and move payment status to `Partially Paid` or `Paid`. Draft, Pending Approval, Approved, Rejected, and Voided invoices do not contribute to open AR helper balances.
 
 `ARInvoicesService.get_open_invoice_balance` returns a posted unpaid/partially-paid invoice balance snapshot. `ARInvoicesService.customer_open_balance` aggregates posted open invoices by customer. `ARInvoicesService.is_cash_receipt_application_eligible` returns true only for posted invoices with open amount greater than zero. `ARInvoicesService.ar_aging_inputs` returns due date, invoice date, customer, invoice number, total amount, open amount, and payment status for future AR Aging.
 
 AR Invoices validate required invoice number, customer, invoice date, due date, payment terms, currency, and invoice lines. Customers must exist and be Active for invoice creation. Credit Hold customers block posting unless a credit-hold override and reason are supplied. Revenue account codes are optional, but supplied codes must reference Active posting Chart of Accounts records. Posting requires posting date and a matching Open fiscal period. Posted and Voided invoices are immutable. Automated GL journal creation is documented as a near-term follow-up; persisted distribution rows retain accounting impact scaffolding.
+
+## ERP-07-03 Cash Receipt Operational Files
+
+`data/erp/cash_receipts.csv` is the operational Accounts Receivable cash receipt header file. `data/erp/cash_receipt_applications.csv` stores invoice application lines and the invoice balance snapshot used for post and void actions. These files are maintained by `app/backend/erp_cash_receipts.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+cash_receipt_id
+receipt_number
+customer_id
+customer_number
+receipt_date
+posting_date
+period_id
+payment_method
+payment_reference
+currency
+receipt_amount
+applied_amount
+unapplied_amount
+status
+notes
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Application fields:
+
+```text
+cash_receipt_application_id
+cash_receipt_id
+line_number
+ar_invoice_id
+invoice_number
+customer_id
+invoice_total_amount
+invoice_open_amount_before
+application_amount
+discount_taken
+writeoff_amount
+invoice_open_amount_after
+invoice_payment_status_before
+invoice_payment_status_after
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported cash receipt statuses:
+
+```text
+Draft
+Posted
+Voided
+```
+
+Draft receipts persist receipt/application rows without mutating AR invoices. Posted receipts reduce selected posted invoice `open_amount`; invoices remain `status = Posted` and payment status becomes `Partially Paid` when open balance remains or `Paid` when open balance reaches zero. Voided receipts restore invoice open amount and payment status from the stored application snapshot when no later balance change makes reversal unsafe.
+
+`applied_amount` is the sum of cash `application_amount` values only. `discount_taken` and `writeoff_amount` reduce invoice open balance but do not consume receipt cash. `unapplied_amount` equals `receipt_amount - applied_amount` and cannot be negative. Empty application lines are allowed for fully unapplied receipts.
+
+Cash Receipts validate unique required receipt number, Active customer, required receipt date, required payment method, payment reference for ACH/Check/Wire/Card/Electronic methods, uppercase three-letter currency, positive receipt amount, same-customer Posted AR invoices, positive application amounts within open invoice balance, nonnegative discounts/writeoffs, Open fiscal period on posting, Draft-only edits, Posted-only voids, and immutable Voided receipts.
+
+Helper surfaces include posted cash receipt history, unapplied cash, customer balance reporting with unapplied cash offset, adjusted AR aging inputs based on invoice open balances, and eligible AR invoice lookup for application selection. Automated GL journal creation, bank deposit matching, and bank reconciliation remain future work.
 
 ## ERP-06-01 Inventory Operational Files
 
@@ -1397,7 +1474,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/ar_invoices.csv` | Present | `data/synthetic/netsuite/invoices.csv` |
 | `data/erp/ar_invoice_lines.csv` | Present | `data/synthetic/netsuite/invoice_lines.csv` |
 | `data/erp/ar_invoice_distributions.csv` | Present | None found |
-| `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |
+| `data/erp/cash_receipts.csv` | Present | `data/synthetic/netsuite/payments.csv` |
+| `data/erp/cash_receipt_applications.csv` | Present | None found |
 | `data/erp/requisitions.csv` | Present | None found |
 | `data/erp/requisition_lines.csv` | Present | None found |
 | `data/erp/purchase_orders.csv` | Present | `data/synthetic/netsuite/purchase_orders.csv` |

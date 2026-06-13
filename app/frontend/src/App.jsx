@@ -337,6 +337,7 @@ const customerPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "N
 const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
+const cashReceiptPaymentMethods = ["ACH", "Check", "Wire", "Card", "Electronic", "Cash", "Manual"];
 const itemTypes = ["Inventory", "Non-Inventory", "Service", "Consumable"];
 const itemValuationMethods = ["Standard Cost", "Average Cost", "FIFO"];
 const itemStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
@@ -511,6 +512,71 @@ function defaultArInvoiceForm(invoice = {}) {
     actor: invoice.updated_by || invoice.created_by || "ar.user@example.com",
     reason: "",
     lines: sourceLines.map((line) => defaultArInvoiceLine(line)),
+  };
+}
+
+function cashReceiptApplicationReduction(line) {
+  const applicationAmount = Number(line.application_amount || 0);
+  const discountTaken = Number(line.discount_taken || 0);
+  const writeoffAmount = Number(line.writeoff_amount || 0);
+  const safeApplication = Number.isFinite(applicationAmount) ? applicationAmount : 0;
+  const safeDiscount = Number.isFinite(discountTaken) ? discountTaken : 0;
+  const safeWriteoff = Number.isFinite(writeoffAmount) ? writeoffAmount : 0;
+  return safeApplication + safeDiscount + safeWriteoff;
+}
+
+function cashReceiptOpenAfter(line) {
+  const openBefore = Number(line.invoice_open_amount_before || 0);
+  const safeOpenBefore = Number.isFinite(openBefore) ? openBefore : 0;
+  return (safeOpenBefore - cashReceiptApplicationReduction(line)).toFixed(2);
+}
+
+function defaultCashReceiptApplication(line = {}, invoice = null) {
+  const source = invoice ?? line;
+  const applicationAmount = line.application_amount ?? source.suggested_application_amount ?? source.open_amount ?? "0.00";
+  const discountTaken = line.discount_taken ?? "0.00";
+  const writeoffAmount = line.writeoff_amount ?? "0.00";
+  const openBefore = line.invoice_open_amount_before ?? source.open_amount ?? "0.00";
+  const nextLine = {
+    ar_invoice_id: line.ar_invoice_id ?? source.ar_invoice_id ?? "",
+    invoice_number: line.invoice_number ?? source.invoice_number ?? "",
+    customer_id: line.customer_id ?? source.customer_id ?? "",
+    customer_number: line.customer_number ?? source.customer_number ?? "",
+    invoice_total_amount: line.invoice_total_amount ?? source.total_amount ?? "0.00",
+    invoice_open_amount_before: openBefore,
+    application_amount: applicationAmount,
+    discount_taken: discountTaken,
+    writeoff_amount: writeoffAmount,
+    invoice_open_amount_after: line.invoice_open_amount_after ?? "0.00",
+    invoice_payment_status_before: line.invoice_payment_status_before ?? source.payment_status ?? "Unpaid",
+    invoice_payment_status_after: line.invoice_payment_status_after ?? source.payment_status ?? "Unpaid",
+    memo: line.memo ?? "",
+  };
+  return {
+    ...nextLine,
+    invoice_open_amount_after: line.invoice_open_amount_after ?? cashReceiptOpenAfter(nextLine),
+  };
+}
+
+function defaultCashReceiptForm(receipt = {}) {
+  const sourceApplications = Array.isArray(receipt.applications) && receipt.applications.length
+    ? receipt.applications
+    : [];
+  return {
+    receipt_number: receipt.receipt_number ?? "",
+    customer_id: receipt.customer_id ?? "",
+    receipt_date: receipt.receipt_date || todayIso(),
+    posting_date: receipt.posting_date || todayIso(),
+    period_id: receipt.period_id ?? "",
+    payment_method: receipt.payment_method ?? "ACH",
+    payment_reference: receipt.payment_reference ?? "",
+    currency: receipt.currency ?? "USD",
+    receipt_amount: receipt.receipt_amount ?? "0.00",
+    notes: receipt.notes ?? "",
+    actor: receipt.updated_by || receipt.created_by || "ar.receipts@example.com",
+    void_reason: "",
+    selected_invoice_id: "",
+    applications: sourceApplications.map((line) => defaultCashReceiptApplication(line)),
   };
 }
 
@@ -1138,6 +1204,89 @@ function arInvoiceWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "action") {
     return `${basePath}/${modal.invoice.ar_invoice_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function cashReceiptTotals(form) {
+  const receiptAmount = Number(form.receipt_amount || 0);
+  const appliedAmount = form.applications.reduce(
+    (sum, line) => sum + Number(line.application_amount || 0),
+    0,
+  );
+  const invoiceReduction = form.applications.reduce(
+    (sum, line) => sum + cashReceiptApplicationReduction(line),
+    0,
+  );
+  const safeReceipt = Number.isFinite(receiptAmount) ? receiptAmount : 0;
+  const safeApplied = Number.isFinite(appliedAmount) ? appliedAmount : 0;
+  const safeReduction = Number.isFinite(invoiceReduction) ? invoiceReduction : 0;
+  return {
+    receiptAmount: safeReceipt,
+    appliedAmount: safeApplied,
+    invoiceReduction: safeReduction,
+    unappliedAmount: safeReceipt - safeApplied,
+    applicationCount: form.applications.length,
+  };
+}
+
+function cashReceiptRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+      void_reason: form.void_reason,
+    };
+  }
+  if (modal?.mode === "apply") {
+    return {
+      actor: form.actor,
+      applications: form.applications.map((line) => ({
+        ar_invoice_id: line.ar_invoice_id,
+        application_amount: line.application_amount,
+        discount_taken: line.discount_taken,
+        writeoff_amount: line.writeoff_amount,
+        memo: line.memo,
+      })),
+    };
+  }
+  const common = {
+    customer_id: form.customer_id,
+    receipt_date: form.receipt_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    payment_method: form.payment_method,
+    payment_reference: form.payment_reference,
+    currency: form.currency,
+    receipt_amount: form.receipt_amount,
+    notes: form.notes,
+    actor: form.actor,
+    applications: form.applications.map((line) => ({
+      ar_invoice_id: line.ar_invoice_id,
+      application_amount: line.application_amount,
+      discount_taken: line.discount_taken,
+      writeoff_amount: line.writeoff_amount,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    receipt_number: form.receipt_number,
+    ...common,
+  };
+}
+
+function cashReceiptWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ar/cash-receipts";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.cashReceipt.cash_receipt_id}/${phase}`;
+  }
+  if (modal?.mode === "apply") {
+    return `${basePath}/${modal.cashReceipt.cash_receipt_id}/apply/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.cashReceipt.cash_receipt_id}/${modal.action}/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -1938,6 +2087,14 @@ function App() {
   const [arInvoiceForm, setArInvoiceForm] = useState(() => defaultArInvoiceForm());
   const [arInvoicePreview, setArInvoicePreview] = useState(null);
   const [arInvoiceErrors, setArInvoiceErrors] = useState([]);
+  const [cashReceipts, setCashReceipts] = useState([]);
+  const [cashReceiptsLoading, setCashReceiptsLoading] = useState(false);
+  const [eligibleCashReceiptInvoices, setEligibleCashReceiptInvoices] = useState([]);
+  const [cashReceiptBusy, setCashReceiptBusy] = useState(false);
+  const [cashReceiptModal, setCashReceiptModal] = useState(null);
+  const [cashReceiptForm, setCashReceiptForm] = useState(() => defaultCashReceiptForm());
+  const [cashReceiptPreview, setCashReceiptPreview] = useState(null);
+  const [cashReceiptErrors, setCashReceiptErrors] = useState([]);
   const [apInvoices, setApInvoices] = useState([]);
   const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
   const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
@@ -2142,6 +2299,33 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setArInvoicesLoading(false);
+    }
+  }, []);
+
+  const loadCashReceipts = useCallback(async () => {
+    setCashReceiptsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ar/cash-receipts");
+      setCashReceipts(payload.cash_receipts ?? []);
+      setCashReceiptErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cash Receipts unavailable";
+      setCashReceiptErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCashReceiptsLoading(false);
+    }
+  }, []);
+
+  const loadEligibleCashReceiptInvoices = useCallback(async (customerId = "") => {
+    try {
+      const query = customerId ? `?customer_id=${encodeURIComponent(customerId)}` : "";
+      const payload = await getJson(`/api/erp/ar/cash-receipts/eligible-invoices${query}`);
+      setEligibleCashReceiptInvoices(payload.eligible_ar_invoices ?? []);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Eligible AR invoices unavailable";
+      setCashReceiptErrors([{ field: "workflow", message: nextMessage, code: "eligible_load_failed" }]);
+      setMessage(nextMessage);
     }
   }, []);
 
@@ -2762,6 +2946,70 @@ function App() {
       setMessage(fallback);
     } finally {
       setArInvoiceBusy(false);
+    }
+  }
+
+  async function postCashReceiptWorkflow(phase, { confirm = false } = {}) {
+    if (!cashReceiptModal) return null;
+    const response = await fetch(apiUrl(cashReceiptWorkflowPath(cashReceiptModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(cashReceiptRequestBody(cashReceiptForm, cashReceiptModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewCashReceiptWorkflow() {
+    if (!cashReceiptModal) return;
+    setCashReceiptBusy(true);
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+    try {
+      const payload = await postCashReceiptWorkflow("preview");
+      setCashReceiptPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setCashReceiptErrors(errors);
+      setMessage(errors.length ? "Cash Receipt validation needs attention" : "Cash Receipt preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setCashReceiptErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCashReceiptBusy(false);
+    }
+  }
+
+  async function commitCashReceiptWorkflow() {
+    if (!cashReceiptModal || !cashReceiptPreview?.validation?.valid) return;
+    setCashReceiptBusy(true);
+    setCashReceiptErrors([]);
+    try {
+      await postCashReceiptWorkflow("commit", { confirm: true });
+      setMessage("Cash Receipt workflow committed");
+      setCashReceiptModal(null);
+      setCashReceiptPreview(null);
+      setCashReceiptForm(defaultCashReceiptForm());
+      await Promise.all([loadCashReceipts(), loadArInvoices(), loadEligibleCashReceiptInvoices()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setCashReceiptErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCashReceiptBusy(false);
     }
   }
 
@@ -3428,11 +3676,26 @@ function App() {
 
   useEffect(() => {
     if (active === "Accounts Receivable") {
-      Promise.all([loadCustomers(), loadArInvoices(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+      Promise.all([
+        loadCustomers(),
+        loadArInvoices(),
+        loadCashReceipts(),
+        loadEligibleCashReceiptInvoices(),
+        loadChartAccounts(),
+        loadFiscalPeriods(),
+      ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Accounts Receivable data unavailable");
       });
     }
-  }, [active, loadArInvoices, loadChartAccounts, loadCustomers, loadFiscalPeriods]);
+  }, [
+    active,
+    loadArInvoices,
+    loadCashReceipts,
+    loadChartAccounts,
+    loadCustomers,
+    loadEligibleCashReceiptInvoices,
+    loadFiscalPeriods,
+  ]);
 
   useEffect(() => {
     if (active === "Procurement") {
@@ -3827,6 +4090,121 @@ function App() {
     }));
     setArInvoicePreview(null);
     setArInvoiceErrors([]);
+  }
+
+  function resetCashReceiptModal() {
+    setCashReceiptModal(null);
+    setCashReceiptForm(defaultCashReceiptForm());
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+  }
+
+  function openCashReceiptCreate() {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setCashReceiptModal({ mode: "create", title: "Create Cash Receipt" });
+    setCashReceiptForm(defaultCashReceiptForm({ period_id: openPeriod?.period_id ?? "" }));
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+    loadEligibleCashReceiptInvoices().catch(() => {});
+  }
+
+  async function openCashReceiptEdit(cashReceipt) {
+    setCashReceiptBusy(true);
+    setCashReceiptErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/ar/cash-receipts/${cashReceipt.cash_receipt_id}`);
+      setCashReceiptModal({ mode: "edit", title: "Edit Draft Cash Receipt", cashReceipt: detail });
+      setCashReceiptForm(defaultCashReceiptForm(detail));
+      setCashReceiptPreview(null);
+      await loadEligibleCashReceiptInvoices(detail.customer_id);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Cash receipt detail unavailable";
+      setCashReceiptErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCashReceiptBusy(false);
+    }
+  }
+
+  function openCashReceiptAction(cashReceipt, action, targetStatus) {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setCashReceiptModal({
+      mode: "action",
+      title: cashReceiptActionTitle(action),
+      cashReceipt,
+      action,
+      targetStatus,
+    });
+    setCashReceiptForm(
+      defaultCashReceiptForm({
+        ...cashReceipt,
+        posting_date: cashReceipt.posting_date || openPeriod?.start_date || todayIso(),
+        period_id: cashReceipt.period_id || openPeriod?.period_id || "",
+      }),
+    );
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+  }
+
+  function updateCashReceiptForm(field, value) {
+    setCashReceiptForm((current) => {
+      if (field === "customer_id") {
+        const selectedCustomer = customers.find((customer) => customer.customer_id === value);
+        return {
+          ...current,
+          customer_id: value,
+          currency: selectedCustomer?.default_currency ?? current.currency,
+          selected_invoice_id: "",
+          applications: [],
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+  }
+
+  function addCashReceiptApplication() {
+    setCashReceiptForm((current) => {
+      const invoice = eligibleCashReceiptInvoices.find((item) => item.ar_invoice_id === current.selected_invoice_id);
+      if (!invoice || current.applications.some((line) => line.ar_invoice_id === invoice.ar_invoice_id)) {
+        return current;
+      }
+      return {
+        ...current,
+        customer_id: current.customer_id || invoice.customer_id,
+        currency: current.currency || invoice.currency || "USD",
+        selected_invoice_id: "",
+        applications: [...current.applications, defaultCashReceiptApplication({}, invoice)],
+      };
+    });
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+  }
+
+  function updateCashReceiptApplication(index, field, value) {
+    setCashReceiptForm((current) => ({
+      ...current,
+      applications: current.applications.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        const nextLine = { ...line, [field]: value };
+        if (["application_amount", "discount_taken", "writeoff_amount"].includes(field)) {
+          return { ...nextLine, invoice_open_amount_after: cashReceiptOpenAfter(nextLine) };
+        }
+        return nextLine;
+      }),
+    }));
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
+  }
+
+  function removeCashReceiptApplication(index) {
+    setCashReceiptForm((current) => ({
+      ...current,
+      applications: current.applications.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setCashReceiptPreview(null);
+    setCashReceiptErrors([]);
   }
 
   function resetApInvoiceModal() {
@@ -4906,30 +5284,49 @@ function App() {
             arInvoicePreview={arInvoicePreview}
             arInvoices={arInvoices}
             busy={customerBusy}
+            cashReceiptBusy={cashReceiptBusy}
+            cashReceiptErrors={cashReceiptErrors}
+            cashReceiptForm={cashReceiptForm}
+            cashReceiptLoading={cashReceiptsLoading}
+            cashReceiptModal={cashReceiptModal}
+            cashReceiptPreview={cashReceiptPreview}
+            cashReceipts={cashReceipts}
             customers={customers}
+            eligibleCashReceiptInvoices={eligibleCashReceiptInvoices}
             errors={customerErrors}
             fiscalPeriods={fiscalPeriods}
             form={customerForm}
             loading={customersLoading}
             modal={customerModal}
             onAddArInvoiceLine={addArInvoiceLine}
+            onAddCashReceiptApplication={addCashReceiptApplication}
             onArInvoiceAction={openArInvoiceAction}
             onArInvoiceFormChange={updateArInvoiceForm}
             onArInvoiceLineChange={updateArInvoiceLine}
+            onCashReceiptAction={openCashReceiptAction}
+            onCashReceiptApplicationChange={updateCashReceiptApplication}
+            onCashReceiptFormChange={updateCashReceiptForm}
             onCloseArInvoiceModal={resetArInvoiceModal}
+            onCloseCashReceiptModal={resetCashReceiptModal}
             onCloseModal={resetCustomerModal}
             onCommit={commitCustomerWorkflow}
             onCommitArInvoice={commitArInvoiceWorkflow}
+            onCommitCashReceipt={commitCashReceiptWorkflow}
             onCreate={openCustomerCreate}
             onCreateArInvoice={openArInvoiceCreate}
+            onCreateCashReceipt={openCashReceiptCreate}
             onEdit={openCustomerEdit}
             onEditArInvoice={openArInvoiceEdit}
+            onEditCashReceipt={openCashReceiptEdit}
             onFormChange={updateCustomerForm}
             onPreview={previewCustomerWorkflow}
             onPreviewArInvoice={previewArInvoiceWorkflow}
+            onPreviewCashReceipt={previewCashReceiptWorkflow}
             onRefresh={loadCustomers}
             onRefreshArInvoices={loadArInvoices}
+            onRefreshCashReceipts={loadCashReceipts}
             onRemoveArInvoiceLine={removeArInvoiceLine}
+            onRemoveCashReceiptApplication={removeCashReceiptApplication}
             onStatusChange={openCustomerStatus}
             preview={customerPreview}
           />
@@ -5508,30 +5905,49 @@ function AccountsReceivablePage({
   arInvoicePreview,
   arInvoices,
   busy,
+  cashReceiptBusy,
+  cashReceiptErrors,
+  cashReceiptForm,
+  cashReceiptLoading,
+  cashReceiptModal,
+  cashReceiptPreview,
+  cashReceipts,
   customers,
+  eligibleCashReceiptInvoices,
   errors,
   fiscalPeriods,
   form,
   loading,
   modal,
   onAddArInvoiceLine,
+  onAddCashReceiptApplication,
   onArInvoiceAction,
   onArInvoiceFormChange,
   onArInvoiceLineChange,
+  onCashReceiptAction,
+  onCashReceiptApplicationChange,
+  onCashReceiptFormChange,
   onCloseArInvoiceModal,
+  onCloseCashReceiptModal,
   onCloseModal,
   onCommit,
   onCommitArInvoice,
+  onCommitCashReceipt,
   onCreate,
   onCreateArInvoice,
+  onCreateCashReceipt,
   onEdit,
   onEditArInvoice,
+  onEditCashReceipt,
   onFormChange,
   onPreview,
   onPreviewArInvoice,
+  onPreviewCashReceipt,
   onRefresh,
   onRefreshArInvoices,
+  onRefreshCashReceipts,
   onRemoveArInvoiceLine,
+  onRemoveCashReceiptApplication,
   onStatusChange,
   preview,
 }) {
@@ -5541,6 +5957,10 @@ function AccountsReceivablePage({
   const sortedInvoices = [...arInvoices].sort((left, right) =>
     String(right.invoice_date).localeCompare(String(left.invoice_date)) ||
     String(right.invoice_number).localeCompare(String(left.invoice_number)),
+  );
+  const sortedCashReceipts = [...cashReceipts].sort((left, right) =>
+    String(right.receipt_date).localeCompare(String(left.receipt_date)) ||
+    String(right.receipt_number).localeCompare(String(left.receipt_number)),
   );
   const activeCount = customers.filter((customer) => customer.status === "Active").length;
   const creditHoldCount = customers.filter((customer) => customer.status === "Credit Hold").length;
@@ -5552,6 +5972,13 @@ function AccountsReceivablePage({
   const postedOpenAmount = arInvoices
     .filter((invoice) => invoice.status === "Posted" && invoice.payment_status !== "Paid")
     .reduce((total, invoice) => total + Number(invoice.open_amount || 0), 0);
+  const postedCashAmount = cashReceipts
+    .filter((receipt) => receipt.status === "Posted")
+    .reduce((total, receipt) => total + Number(receipt.receipt_amount || 0), 0);
+  const unappliedCashAmount = cashReceipts
+    .filter((receipt) => receipt.status === "Posted")
+    .reduce((total, receipt) => total + Number(receipt.unapplied_amount || 0), 0);
+  const draftCashCount = cashReceipts.filter((receipt) => receipt.status === "Draft").length;
 
   return (
     <>
@@ -5566,6 +5993,9 @@ function AccountsReceivablePage({
         <Metric label="Pending approval" value={formatNumber(pendingApprovalCount)} tone="amber" />
         <Metric label="Approved" value={formatNumber(approvedCount)} tone="green" />
         <Metric label="Open AR" value={formatMoney(postedOpenAmount)} tone="violet" />
+        <Metric label="Cash receipts" value={formatNumber(cashReceipts.length)} tone="teal" />
+        <Metric label="Posted cash" value={formatMoney(postedCashAmount)} tone="green" />
+        <Metric label="Unapplied cash" value={formatMoney(unappliedCashAmount)} tone="amber" />
       </section>
 
       <section className="content-grid">
@@ -5661,12 +6091,66 @@ function AccountsReceivablePage({
             cards={[
               ["Preview", "Active", "Create, edit, submit, approve, reject, post, and void actions validate before writing."],
               ["Credit", "Controlled", "Credit Hold customers block posting unless an override and reason are supplied."],
-              ["Posting", "Open period", "Posting requires an Open fiscal period and exposes open amount for future receipts."],
+              ["Posting", "Open period", "Posting requires an Open fiscal period and exposes open amount for cash application."],
               ["Accounting", "Previewed", "Debit AR and credit revenue, tax, shipping, and discount distributions persist for future reporting."],
             ]}
           />
           <div className="status-detail">
-            <strong>Cash Receipts, AR Aging, collections, and credit memo reversals remain future workflows.</strong>
+            <strong>AR Aging, collections, and credit memo reversals remain future workflows.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Cash Receipts" meta={cashReceiptLoading ? "loading" : `${cashReceipts.length} receipts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Record customer cash, apply it to Posted AR invoices, preview invoice balance updates, post receipts into open periods, and void posted receipts with controlled reversal.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cashReceiptBusy} onClick={onRefreshCashReceipts} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={cashReceiptBusy || activeCount === 0}
+                onClick={onCreateCashReceipt}
+                type="button"
+              >
+                <CircleDollarSign size={16} />
+                <span>Create Cash Receipt</span>
+              </button>
+            </div>
+          </div>
+
+          {cashReceiptErrors.length > 0 && !cashReceiptModal && <ValidationErrors errors={cashReceiptErrors} />}
+
+          {sortedCashReceipts.length ? (
+            <CashReceiptsTable
+              busy={cashReceiptBusy}
+              cashReceipts={sortedCashReceipts}
+              onAction={onCashReceiptAction}
+              onEdit={onEditCashReceipt}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No cash receipts exist yet. Create a receipt for an Active customer, optionally apply it to eligible Posted invoices, then preview and post it.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Receipt Controls" meta="ERP-07 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, apply, post, and void actions validate before writing."],
+              ["Application", "Invoice-safe", "Draft receipts do not touch invoices; Posted receipts reduce open AR balances."],
+              ["Unapplied", "Supported", "Receipts can retain unapplied cash when cash exceeds applied invoice amounts."],
+              ["Reversal", "Controlled", "Void restores invoice balances when no later balance changes make reversal unsafe."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>{formatNumber(draftCashCount)} draft cash receipts are waiting for preview and post.</strong>
           </div>
         </Panel>
       </section>
@@ -5701,6 +6185,25 @@ function AccountsReceivablePage({
           onPreview={onPreviewArInvoice}
           onRemoveLine={onRemoveArInvoiceLine}
           preview={arInvoicePreview}
+        />
+      )}
+      {cashReceiptModal && (
+        <CashReceiptModal
+          busy={cashReceiptBusy}
+          customers={customers}
+          eligibleInvoices={eligibleCashReceiptInvoices}
+          errors={cashReceiptErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={cashReceiptForm}
+          modal={cashReceiptModal}
+          onAddApplication={onAddCashReceiptApplication}
+          onApplicationChange={onCashReceiptApplicationChange}
+          onClose={onCloseCashReceiptModal}
+          onCommit={onCommitCashReceipt}
+          onFormChange={onCashReceiptFormChange}
+          onPreview={onPreviewCashReceipt}
+          onRemoveApplication={onRemoveCashReceiptApplication}
+          preview={cashReceiptPreview}
         />
       )}
     </>
@@ -8264,6 +8767,104 @@ function arInvoiceActionTitle(action) {
     void: "Void AR Invoice",
   };
   return titles[action] ?? "AR Invoice Action";
+}
+
+function CashReceiptsTable({ busy, cashReceipts, onAction, onEdit }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Receipt</th>
+            <th>Customer</th>
+            <th>Dates</th>
+            <th>Method</th>
+            <th>Receipt</th>
+            <th>Applied</th>
+            <th>Unapplied</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cashReceipts.map((receipt) => (
+            <tr key={receipt.cash_receipt_id}>
+              <td>{receipt.receipt_number}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{receipt.customer_number || receipt.customer_id}</span>
+                  <small>{receipt.customer_id}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{receipt.receipt_date}</span>
+                  <small>{receipt.posting_date ? `Posted ${receipt.posting_date}` : "Not posted"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{receipt.payment_method}</span>
+                  <small>{receipt.payment_reference || "No reference"}</small>
+                </div>
+              </td>
+              <td>{formatMoney(receipt.receipt_amount)}</td>
+              <td>{formatMoney(receipt.applied_amount)}</td>
+              <td>{formatMoney(receipt.unapplied_amount)}</td>
+              <td>
+                <StatusBadge status={receipt.status} />
+              </td>
+              <td>{receipt.updated_at || receipt.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || receipt.status !== "Draft"}
+                    onClick={() => onEdit(receipt)}
+                    title="Edit draft cash receipt"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {cashReceiptActionsFor(receipt).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(receipt, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function cashReceiptActionsFor(receipt) {
+  if (receipt.status === "Draft") {
+    return [{ action: "post", status: "Posted", label: "Post cash receipt", icon: FileOutput }];
+  }
+  if (receipt.status === "Posted") {
+    return [{ action: "void", status: "Voided", label: "Void cash receipt", icon: Archive }];
+  }
+  return [];
+}
+
+function cashReceiptActionTitle(action) {
+  const titles = {
+    post: "Post Cash Receipt",
+    void: "Void Cash Receipt",
+  };
+  return titles[action] ?? "Cash Receipt Action";
 }
 
 function CustomersTable({ busy, customers, onEdit, onStatusChange }) {
@@ -12532,6 +13133,435 @@ function InventoryValuationTable({ rows }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function CashReceiptModal({
+  busy,
+  customers,
+  eligibleInvoices,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onAddApplication,
+  onApplicationChange,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  onRemoveApplication,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewReceipt = preview?.preview?.cash_receipt;
+  const invoiceUpdates = preview?.preview?.invoice_balance_updates ?? [];
+  const accountingImpact = preview?.preview?.accounting_impact;
+  const totals = cashReceiptTotals(form);
+  const activeCustomers = customers.filter((customer) => customer.status === "Active");
+  const activeCustomerIds = new Set(activeCustomers.map((customer) => customer.customer_id));
+  const selectedLineIds = new Set(form.applications.map((line) => line.ar_invoice_id));
+  const selectableInvoices = eligibleInvoices.filter((invoice) => {
+    if (selectedLineIds.has(invoice.ar_invoice_id)) return false;
+    if (!form.customer_id) return true;
+    return invoice.customer_id === form.customer_id;
+  });
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+  const isAction = modal.mode === "action";
+  const needsPosting = isAction && modal.action === "post";
+  const needsVoidReason = isAction && modal.action === "void";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Cash Receipts</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.cashReceipt.receipt_number} from {modal.cashReceipt.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Cash Receipt actions are previewed before commit. Posting reduces eligible AR invoice open balances; void reverses posted applications when balances are unchanged.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {needsPosting && (
+              <div className="form-grid">
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input
+                    onChange={(event) => onFormChange("posting_date", event.target.value)}
+                    type="date"
+                    value={form.posting_date}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select
+                    onChange={(event) => onFormChange("period_id", event.target.value)}
+                    value={form.period_id}
+                  >
+                    <option value="">Select open period</option>
+                    {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
+                      <option value={form.period_id}>{form.period_id}</option>
+                    )}
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.fiscal_year} P{period.period_number} - {period.period_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {needsVoidReason && (
+              <label className="form-field">
+                <span>Void reason</span>
+                <input
+                  onChange={(event) => onFormChange("void_reason", event.target.value)}
+                  value={form.void_reason}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Receipt number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("receipt_number", event.target.value)}
+                  value={form.receipt_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Customer</span>
+                <select
+                  onChange={(event) => onFormChange("customer_id", event.target.value)}
+                  value={form.customer_id}
+                >
+                  <option value="">Select customer</option>
+                  {form.customer_id && !activeCustomerIds.has(form.customer_id) && (
+                    <option value={form.customer_id}>{form.customer_id}</option>
+                  )}
+                  {activeCustomers.map((customer) => (
+                    <option key={customer.customer_id} value={customer.customer_id}>
+                      {customer.customer_number} - {customer.customer_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Receipt date</span>
+                <input
+                  onChange={(event) => onFormChange("receipt_date", event.target.value)}
+                  type="date"
+                  value={form.receipt_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Payment method</span>
+                <select
+                  onChange={(event) => onFormChange("payment_method", event.target.value)}
+                  value={form.payment_method}
+                >
+                  {!cashReceiptPaymentMethods.includes(form.payment_method) && <option value={form.payment_method}>{form.payment_method}</option>}
+                  {cashReceiptPaymentMethods.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Payment reference</span>
+                <input
+                  onChange={(event) => onFormChange("payment_reference", event.target.value)}
+                  value={form.payment_reference}
+                />
+              </label>
+              <label className="form-field">
+                <span>Currency</span>
+                <select
+                  onChange={(event) => onFormChange("currency", event.target.value)}
+                  value={form.currency}
+                >
+                  {!customerCurrencies.includes(form.currency) && <option value={form.currency}>{form.currency}</option>}
+                  {customerCurrencies.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Receipt amount</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("receipt_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.receipt_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input
+                  onChange={(event) => onFormChange("notes", event.target.value)}
+                  value={form.notes}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Invoice Applications</span>
+                  <strong>Apply cash to eligible Posted invoices; discounts and writeoffs reduce invoice balance but not applied cash</strong>
+                </div>
+                <div className="table-actions">
+                  <select
+                    aria-label="Eligible AR invoice"
+                    disabled={busy || !form.customer_id}
+                    onChange={(event) => onFormChange("selected_invoice_id", event.target.value)}
+                    value={form.selected_invoice_id}
+                  >
+                    <option value="">Select eligible invoice</option>
+                    {selectableInvoices.map((invoice) => (
+                      <option key={invoice.ar_invoice_id} value={invoice.ar_invoice_id}>
+                        {invoice.invoice_number} - {invoice.customer_number || invoice.customer_id} - {formatMoney(invoice.open_amount)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="control-button compact"
+                    disabled={busy || !form.selected_invoice_id}
+                    onClick={onAddApplication}
+                    type="button"
+                  >
+                    <Plus size={16} />
+                    <span>Add Invoice</span>
+                  </button>
+                </div>
+              </div>
+              <div className="cash-receipt-line-grid header" aria-hidden="true">
+                <span>Invoice</span>
+                <span>Open before</span>
+                <span>Apply</span>
+                <span>Discount</span>
+                <span>Writeoff</span>
+                <span>Open after</span>
+                <span>Status</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.applications.length ? (
+                form.applications.map((line, index) => {
+                  const openAfter = cashReceiptOpenAfter(line);
+                  const reduction = cashReceiptApplicationReduction(line);
+                  const nextStatus = reduction > 0 ? (Number(openAfter) <= 0 ? "Paid" : "Partially Paid") : line.invoice_payment_status_before;
+                  return (
+                    <div className="cash-receipt-line-grid" key={`cash-receipt-line-${line.ar_invoice_id || index}`}>
+                      <output aria-label={`Cash receipt line ${index + 1} invoice`}>
+                        {line.invoice_number || line.ar_invoice_id}
+                      </output>
+                      <output aria-label={`Cash receipt line ${index + 1} open before`}>
+                        {formatMoney(line.invoice_open_amount_before)}
+                      </output>
+                      <input
+                        aria-label={`Cash receipt line ${index + 1} application amount`}
+                        min="0"
+                        onChange={(event) => onApplicationChange(index, "application_amount", event.target.value)}
+                        step="0.01"
+                        type="number"
+                        value={line.application_amount}
+                      />
+                      <input
+                        aria-label={`Cash receipt line ${index + 1} discount taken`}
+                        min="0"
+                        onChange={(event) => onApplicationChange(index, "discount_taken", event.target.value)}
+                        step="0.01"
+                        type="number"
+                        value={line.discount_taken}
+                      />
+                      <input
+                        aria-label={`Cash receipt line ${index + 1} writeoff amount`}
+                        min="0"
+                        onChange={(event) => onApplicationChange(index, "writeoff_amount", event.target.value)}
+                        step="0.01"
+                        type="number"
+                        value={line.writeoff_amount}
+                      />
+                      <output aria-label={`Cash receipt line ${index + 1} open after`}>
+                        {formatMoney(openAfter)}
+                      </output>
+                      <output aria-label={`Cash receipt line ${index + 1} payment status`}>{nextStatus}</output>
+                      <input
+                        aria-label={`Cash receipt line ${index + 1} memo`}
+                        onChange={(event) => onApplicationChange(index, "memo", event.target.value)}
+                        value={line.memo}
+                      />
+                      <button
+                        className="icon-button"
+                        disabled={busy}
+                        onClick={() => onRemoveApplication(index)}
+                        title="Remove application"
+                        type="button"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="empty-state">Leave the grid empty to hold the full receipt as unapplied cash.</div>
+              )}
+            </div>
+
+            <div className={totals.unappliedAmount < 0 ? "journal-totals out-of-balance" : "journal-totals balanced"}>
+              <div>
+                <span>Receipt</span>
+                <strong>{formatMoney(totals.receiptAmount)}</strong>
+              </div>
+              <div>
+                <span>Applied cash</span>
+                <strong>{formatMoney(totals.appliedAmount)}</strong>
+              </div>
+              <div>
+                <span>Invoice reduction</span>
+                <strong>{formatMoney(totals.invoiceReduction)}</strong>
+              </div>
+              <div>
+                <span>Unapplied</span>
+                <strong>{formatMoney(totals.unappliedAmount)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewReceipt && (
+          <div className="preview-summary">
+            <div>
+              <span>Receipt</span>
+              <strong>{previewReceipt.receipt_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Receipt amount</span>
+              <strong>{formatMoney(previewReceipt.receipt_amount)}</strong>
+            </div>
+            <div>
+              <span>Applied</span>
+              <strong>{formatMoney(previewReceipt.applied_amount)}</strong>
+            </div>
+            <div>
+              <span>Unapplied</span>
+              <strong>{formatMoney(previewReceipt.unapplied_amount)}</strong>
+            </div>
+            <div>
+              <span>Applications</span>
+              <strong>{formatNumber(preview.preview.applications?.length ?? 0)}</strong>
+            </div>
+          </div>
+        )}
+
+        {accountingImpact && (
+          <div className="preview-summary">
+            <div>
+              <span>Cash debit</span>
+              <strong>{formatMoney(accountingImpact.cash_debit)}</strong>
+            </div>
+            <div>
+              <span>AR reduction</span>
+              <strong>{formatMoney(accountingImpact.accounts_receivable_reduction)}</strong>
+            </div>
+            <div>
+              <span>Unapplied</span>
+              <strong>{formatMoney(accountingImpact.unapplied_cash)}</strong>
+            </div>
+            <div>
+              <span>GL journal</span>
+              <strong>{accountingImpact.journal_creation === "not_implemented" ? "Future" : "Ready"}</strong>
+            </div>
+          </div>
+        )}
+
+        {invoiceUpdates.length > 0 && (
+          <div className="preview-summary">
+            <div>
+              <span>Invoice updates</span>
+              <strong>{formatNumber(invoiceUpdates.length)}</strong>
+            </div>
+            <div>
+              <span>First invoice</span>
+              <strong>{invoiceUpdates[0]?.invoice_number ?? "Pending"}</strong>
+            </div>
+            <div>
+              <span>Open before</span>
+              <strong>{formatMoney(invoiceUpdates[0]?.open_amount_before)}</strong>
+            </div>
+            <div>
+              <span>Open after</span>
+              <strong>{formatMoney(invoiceUpdates[0]?.open_amount_after)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

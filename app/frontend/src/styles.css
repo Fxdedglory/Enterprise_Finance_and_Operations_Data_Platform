@@ -1153,7 +1153,9 @@ td {
 .ap-invoice-line-grid select,
 .ap-invoice-line-grid output,
 .payment-run-line-grid input,
-.payment-run-line-grid output {
+.payment-run-line-grid output,
+.cash-receipt-line-grid input,
+.cash-receipt-line-grid output {
   min-height: 36px;
   width: 100%;
   border: 1px solid var(--line);
@@ -1200,6 +1202,13 @@ td {
   align-items: center;
 }
 
+.cash-receipt-line-grid {
+  display: grid;
+  grid-template-columns: minmax(142px, 1fr) minmax(108px, 0.7fr) minmax(92px, 0.58fr) minmax(92px, 0.58fr) minmax(92px, 0.58fr) minmax(108px, 0.7fr) minmax(126px, 0.78fr) minmax(150px, 1fr) 36px;
+  gap: 8px;
+  align-items: center;
+}
+
 .requisition-line-grid.header {
   padding: 0 4px;
   color: var(--text-muted);
@@ -1240,11 +1249,20 @@ td {
   text-transform: uppercase;
 }
 
+.cash-receipt-line-grid.header {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
 .requisition-line-grid output,
 .purchase-order-line-grid output,
 .receipt-line-grid output,
 .ap-invoice-line-grid output,
-.payment-run-line-grid output {
+.payment-run-line-grid output,
+.cash-receipt-line-grid output {
   display: inline-flex;
   align-items: center;
   background: #f8fafb;
@@ -1398,7 +1416,9 @@ td {
   .ap-invoice-line-grid,
   .ap-invoice-line-grid.header,
   .payment-run-line-grid,
-  .payment-run-line-grid.header {
+  .payment-run-line-grid.header,
+  .cash-receipt-line-grid,
+  .cash-receipt-line-grid.header {
     grid-template-columns: 1fr;
   }
 
@@ -1407,7 +1427,8 @@ td {
   .purchase-order-line-grid.header,
   .receipt-line-grid.header,
   .ap-invoice-line-grid.header,
-  .payment-run-line-grid.header {
+  .payment-run-line-grid.header,
+  .cash-receipt-line-grid.header {
     display: none;
   }
 

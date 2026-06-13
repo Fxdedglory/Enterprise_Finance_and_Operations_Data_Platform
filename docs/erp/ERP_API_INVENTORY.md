@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility, credit hold, and balance scaffold helpers plus AR Invoices with approval/posting, accounting distribution scaffolding, open-balance helpers, and future Cash Receipt/AR Aging inputs. Cash Management, bank reconciliation, cash receipts, AR aging reports, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, and Cash Receipts with invoice application, posted invoice balance updates, void reversal, and unapplied cash helpers. Cash Management, bank reconciliation, AR aging reports, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management and AR Invoice backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, and Cash Receipt backend routes.
 
 ## Request Models
 
@@ -41,6 +41,11 @@ Current request models:
 | `ARInvoiceCreateRequest` | `invoice_number`, `customer_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `discount_amount`, `credit_hold_override`, `credit_hold_override_reason`, `notes`, `lines`, `actor` | `POST /api/erp/ar/invoices/preview`, `POST /api/erp/ar/invoices/commit` |
 | `ARInvoiceUpdateRequest` | `customer_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `discount_amount`, `credit_hold_override`, `credit_hold_override_reason`, `notes`, `lines`, `actor` | `POST /api/erp/ar/invoices/{ar_invoice_id}/preview`, `POST /api/erp/ar/invoices/{ar_invoice_id}/commit` |
 | `ARInvoiceActionRequest` | `actor`, `reason`, `posting_date`, `period_id`, `credit_hold_override`, `credit_hold_override_reason` | `POST /api/erp/ar/invoices/{ar_invoice_id}/{action_key}/preview`, `POST /api/erp/ar/invoices/{ar_invoice_id}/{action_key}/commit` |
+| `CashReceiptApplicationRequest` | `ar_invoice_id`, `application_amount`, `discount_taken`, `writeoff_amount`, `memo` | Nested in cash receipt create, update, and apply requests |
+| `CashReceiptCreateRequest` | `receipt_number`, `customer_id`, `receipt_date`, `posting_date`, `period_id`, `payment_method`, `payment_reference`, `currency`, `receipt_amount`, `notes`, `applications`, `actor` | `POST /api/erp/ar/cash-receipts/preview`, `POST /api/erp/ar/cash-receipts/commit` |
+| `CashReceiptUpdateRequest` | `customer_id`, `receipt_date`, `posting_date`, `period_id`, `payment_method`, `payment_reference`, `currency`, `receipt_amount`, `notes`, `applications`, `actor` | `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/commit` |
+| `CashReceiptApplyRequest` | `applications`, `actor` | `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/apply/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/apply/commit` |
+| `CashReceiptActionRequest` | `actor`, `posting_date`, `period_id`, `void_reason` | `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/preview`, `POST /api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/commit` |
 | `APInvoiceLineRequest` | `po_line_id`, `receipt_line_id`, `item_description`, `category`, `quantity_invoiced`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in AP invoice create and update requests |
 | `APInvoiceCreateRequest` | `invoice_number`, `vendor_id`, `vendor_invoice_number`, `invoice_type`, `po_id`, `receipt_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `hold_reason`, `lines`, `actor` | `POST /api/erp/ap/invoices/preview`, `POST /api/erp/ap/invoices/commit` |
 | `APInvoiceUpdateRequest` | `vendor_id`, `vendor_invoice_number`, `invoice_type`, `po_id`, `receipt_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `hold_reason`, `lines`, `actor` | `POST /api/erp/ap/invoices/{ap_invoice_id}/preview`, `POST /api/erp/ap/invoices/{ap_invoice_id}/commit` |
@@ -321,7 +326,7 @@ Inventory Valuation includes only Inventory Transactions with `status = Posted`.
 | POST | `/api/erp/ar/customers/{customer_id}/status/preview` | Validate and preview customer status transition | None |
 | POST | `/api/erp/ar/customers/{customer_id}/status/commit` | Commit customer status transition and append audit | `X-Confirm-Generation: true` |
 
-Status support is limited to Draft, Active, Credit Hold, Blocked, and Inactive. Only Active customers are invoice eligible for AR invoice creation. Credit Hold customers are visible through the credit-hold helper and block invoice posting unless the AR invoice posting action supplies an explicit override and reason. Draft, Blocked, and Inactive customers are not invoice eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. The customer balance helper remains a zero-balance scaffold; posted open invoice balances are exposed by AR Invoice helpers until Cash Receipts are implemented.
+Status support is limited to Draft, Active, Credit Hold, Blocked, and Inactive. Only Active customers are invoice eligible for AR invoice creation and cash receipt entry. Credit Hold customers are visible through the credit-hold helper and block invoice posting unless the AR invoice posting action supplies an explicit override and reason. Draft, Blocked, and Inactive customers are not invoice eligible. Inactive-to-Active reactivation is deferred to a future explicit workflow. The customer balance helper remains a zero-balance scaffold; posted open invoice balances and unapplied cash are exposed by AR Invoice and Cash Receipt helpers.
 
 ### ERP Accounts Receivable AR Invoices
 
@@ -336,7 +341,25 @@ Status support is limited to Draft, Active, Credit Hold, Blocked, and Inactive. 
 | POST | `/api/erp/ar/invoices/{ar_invoice_id}/{action_key}/preview` | Validate and preview submit, approve, reject, post, or void action | None |
 | POST | `/api/erp/ar/invoices/{ar_invoice_id}/{action_key}/commit` | Commit submit, approve, reject, post, or void action and append audit | `X-Confirm-Generation: true` |
 
-Supported action keys are `submit`, `approve`, `reject`, `post`, and `void`. AR invoice posting requires a posting date and matching Open fiscal period. Posted invoices expose `open_amount` for future Cash Receipts. `Partially Paid` and `Paid` payment statuses are reserved for future Cash Receipts and are not direct user actions in ERP-07-02. Accounting impact is previewed and persisted as AR invoice distribution rows; automated GL journal creation is deferred.
+Supported action keys are `submit`, `approve`, `reject`, `post`, and `void`. AR invoice posting requires a posting date and matching Open fiscal period. Posted invoices expose `open_amount` for Cash Receipts. ERP-07-03 Cash Receipts update `open_amount` and payment status to `Partially Paid` or `Paid`; those payment statuses are not direct AR invoice user actions. Accounting impact is previewed and persisted as AR invoice distribution rows; automated GL journal creation is deferred.
+
+### ERP Accounts Receivable Cash Receipts
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/ar/cash-receipts` | List committed operational cash receipt records with application count | None |
+| GET | `/api/erp/ar/cash-receipts/eligible-invoices` | List Posted open AR invoices eligible for cash application, optionally filtered by `customer_id` | None |
+| GET | `/api/erp/ar/cash-receipts/{cash_receipt_id}` | Read committed cash receipt header and application lines | None |
+| POST | `/api/erp/ar/cash-receipts/preview` | Validate and preview cash receipt creation | None |
+| POST | `/api/erp/ar/cash-receipts/commit` | Commit cash receipt header/applications and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/preview` | Validate and preview Draft cash receipt update | None |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/commit` | Commit Draft cash receipt update and replace applications | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/apply/preview` | Validate and preview Draft application replacement | None |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/apply/commit` | Commit Draft application replacement and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/preview` | Validate and preview post or void action | None |
+| POST | `/api/erp/ar/cash-receipts/{cash_receipt_id}/{action_key}/commit` | Commit post or void action, update invoice balances where safe, and append audit | `X-Confirm-Generation: true` |
+
+Supported action keys are `post` and `void`. Posting requires a posting date and matching Open fiscal period. Draft receipts do not mutate AR invoices. Posted receipts reduce selected invoice `open_amount` and set payment status to `Partially Paid` or `Paid`. Void restores invoice balances from the stored application snapshot when the current invoice open amount still matches the posted receipt result. `applied_amount` sums cash application amounts only; discounts and writeoffs reduce invoice balance but do not consume receipt cash. Automated GL journal creation, bank deposit matching, and bank reconciliation are deferred.
 
 ### ERP Accounts Payable Vendor Management
 
@@ -571,7 +594,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management and AR Invoices instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders Trial Balance and Inventory Valuation reports. Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders Trial Balance and Inventory Valuation reports. Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -595,7 +618,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, and Cycle Counts commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, and Cycle Counts commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -626,7 +649,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Inventory Valuation:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Inventory Valuation:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -634,7 +657,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
-| POST | `/api/erp/ar/cash-receipts/preview` | Validate and preview future cash receipt application workflow |
 | GET | `/api/erp/reports/ar-aging` | Read future AR aging report |
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
@@ -781,6 +803,21 @@ Implemented tests in `tests/test_erp_ar_invoices.py`:
 - Posted invoices cannot be edited.
 - Invalid status transitions are rejected.
 - Open invoice balance, customer open balance, cash receipt eligibility, and AR aging input helpers return expected values.
+
+Implemented tests in `tests/test_erp_cash_receipts.py`:
+
+- Eligible invoice endpoint lists Posted open AR invoices and excludes Draft invoices.
+- Cash receipt create preview does not mutate receipt/application files or AR invoices.
+- Cash receipt create commit requires `X-Confirm-Generation: true`.
+- Cash receipt create commit writes Draft header/application records without updating invoices and appends audit.
+- Duplicate receipt numbers, missing customer ID, inactive customers, nonpositive receipt amount, customer mismatch, non-Posted invoices, over-application, and closed-period posting are rejected.
+- Post preview does not mutate receipt/application files or AR invoices.
+- Post commit updates cash receipt status, invoice open amount, invoice payment status, application snapshot fields, and audit event.
+- Full application marks invoices Paid; partial application marks invoices Partially Paid.
+- Unapplied cash is allowed and reported through helper surfaces.
+- Posted receipts are immutable except void.
+- Void commit restores invoice open amount/payment status and appends audit.
+- Invalid status transitions are rejected.
 
 Implemented tests in `tests/test_erp_purchase_requisitions.py`:
 
