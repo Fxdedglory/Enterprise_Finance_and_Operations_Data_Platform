@@ -37,11 +37,12 @@ Already present:
 - ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
 - ERP-04-04 Procurement Receiving workflow with receipt header/line CSV persistence, Issued/Partially Received PO eligibility, PO line received quantity updates, void reversal, receipt-backed matching helper, modal preview, confirmed commit, and audit append.
 - ERP-05-01 Accounts Payable AP Invoices workflow with Non-PO invoices, PO-backed receipt matching, match detail persistence, approval/post/void transitions, payment eligibility helper, modal preview, confirmed commit, and audit append.
+- ERP-05-02 Accounts Payable Payment Runs workflow with eligible Posted invoice selection, header/line CSV persistence, submit/approve/reject/schedule/paid/cancel/void transitions, invoice payment status updates, future Cash Management obligation helper, modal preview, confirmed commit, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
-- Payment run and vendor payment workflows.
+- Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
 - AR, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -221,7 +222,7 @@ Explicitly not implemented in ERP-03:
 
 ## Sprint ERP-04: Accounts Payable Foundations
 
-Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving implemented as ERP-04-04. AP Invoices are implemented in ERP-05-01. Payment runs remain intentionally unimplemented.
+Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving implemented as ERP-04-04. AP Invoices are implemented in ERP-05-01. Payment Runs are implemented in ERP-05-02.
 
 ERP-04-01 implemented:
 
@@ -251,7 +252,7 @@ ERP-04-01 validation:
 Explicitly not implemented in ERP-04-01:
 
 - AP invoices, implemented later in ERP-05-01.
-- Payment runs.
+- Payment runs, implemented later in ERP-05-02.
 - Procurement workflows beyond requisitions and purchase orders.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
@@ -293,7 +294,7 @@ Explicitly not implemented in ERP-04-02:
 
 - Receiving.
 - AP invoice matching, implemented later in ERP-05-01.
-- Payment runs.
+- Payment runs, implemented later in ERP-05-02.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
 ERP-04-03 implemented:
@@ -335,7 +336,7 @@ ERP-04-03 validation:
 
 Explicitly not implemented in ERP-04-03:
 
-- Payment runs and vendor payments.
+- Payment runs, implemented later in ERP-05-02, and vendor payments.
 - PO revision and manual close workflows.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
@@ -371,14 +372,14 @@ ERP-04-04 validation:
 
 Explicitly not implemented in ERP-04-04:
 
-- Payment runs and vendor payments.
+- Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Full Inventory item master or inventory transactions.
 - PO revision and manual close workflows.
 - AR, Fixed Assets, reporting package beyond Trial Balance, and close workflows.
 
-## Sprint ERP-05: Accounts Payable Invoices
+## Sprint ERP-05: Accounts Payable Invoices and Payment Runs
 
-Status: AP Invoices and PO/Receipt Matching implemented as ERP-05-01. Payment Runs remain intentionally unimplemented.
+Status: AP Invoices and PO/Receipt Matching implemented as ERP-05-01. Payment Runs implemented as ERP-05-02.
 
 ERP-05-01 implemented:
 
@@ -420,11 +421,52 @@ ERP-05-01 validation:
 
 Explicitly not implemented in ERP-05-01:
 
-- Payment runs and vendor payments.
+- Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
 - AR, Inventory item master/transactions, Fixed Assets, and financial close.
+
+ERP-05-02 implemented:
+
+- `data/erp/payment_runs.csv`.
+- `data/erp/payment_run_lines.csv`.
+- `app/backend/erp_payment_runs.py` service.
+- `GET /api/erp/ap/payment-runs`, detail `GET /api/erp/ap/payment-runs/{payment_run_id}`, and eligible invoice `GET /api/erp/ap/payment-runs/eligible-invoices`.
+- `GET /api/erp/ap/payment-runs/cash-management-obligations` helper surface for future Cash Management to read Scheduled and Paid AP obligations.
+- Preview and commit endpoints for create, Draft update, submit, approve, reject, schedule, mark paid, cancel, and void.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Payment run header and line persistence with source workflow and source operation linkage.
+- Eligible invoice selection using the AP invoice payment eligibility helper and Active vendor status validation.
+- Scheduled payment run commits update included AP invoice `payment_status` values to `Payment Scheduled`.
+- Paid payment run commits require a payment reference and update included AP invoice `payment_status` values to `Paid`.
+- Scheduled void commits revert invoice payment status where no later active payment run owns the invoice.
+- Accounts Payable page now includes Vendor Management, AP Invoices, and Payment Runs with table, create/edit/action modal, eligible invoice selector, live totals, preview state, status badges, validation display, and confirmed commit.
+
+ERP-05-02 validation:
+
+- Payment run number is required and unique.
+- Payment date, payment method, currency, actor, and at least one line are required.
+- Currency is normalized to uppercase and must be a three-letter code.
+- Payment method must be one of ACH, Check, Wire, Virtual Card, or Manual.
+- Selected invoices must be Posted, unpaid, unheld, not Voided, vendor Active, and not already in another active Scheduled or Paid payment run.
+- Payment amounts must be greater than zero and cannot exceed the open invoice amount.
+- Discounts must be non-negative and less than the payment amount.
+- Net payment amount equals payment amount minus discount amount, and total payment amount equals the line net total.
+- Draft payment runs may be edited; Pending Approval, Scheduled, Paid, Voided, and Canceled runs are protected by workflow transitions.
+- Supported transitions include Draft to Pending Approval or Canceled, Pending Approval to Approved or Rejected, Approved to Scheduled or Canceled, Scheduled to Paid or Voided.
+- Paid, Voided, and Canceled payment runs are immutable.
+- Preview paths do not mutate payment run, payment run line, AP invoice, or audit files.
+
+Explicitly not implemented in ERP-05-02:
+
+- Cash Management bank ledger posting, bank account master data, and bank reconciliation.
+- Automated General Ledger journal entry creation for AP payments.
+- Vendor payment file generation, positive pay, and remittance advice output.
+- Paid payment reversal workflow.
+- Rejected payment run resubmission to Draft.
+- AP aging report.
 
 ## Later Domain Sprints
 
@@ -432,7 +474,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 
 1. GL detail reporting.
 2. Posted journal reversal workflow.
-3. AP payment runs and vendor payments.
+3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
 5. Item master, warehouses, inventory transactions, cycle counts.
 6. Customer management, AR invoices, cash receipts, AR aging.

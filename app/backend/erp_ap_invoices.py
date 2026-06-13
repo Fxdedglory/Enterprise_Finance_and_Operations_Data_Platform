@@ -283,6 +283,56 @@ class APInvoicesService:
         invoice = self._find_by_id_or_number(self._read_invoices_without_mutation(), ap_invoice_id_or_number)
         return bool(invoice and self._is_payment_eligible_record(invoice))
 
+    def get_invoice_payment_snapshot(self, ap_invoice_id: str) -> dict[str, Any] | None:
+        invoice = self._find_invoice(self._read_invoices_without_mutation(), ap_invoice_id)
+        if not invoice:
+            return None
+        return {
+            **self._public_invoice(invoice),
+            "payment_eligible": self._is_payment_eligible_record(invoice),
+        }
+
+    def list_payment_candidate_invoices(self) -> list[dict[str, Any]]:
+        invoices = []
+        for invoice in self._read_invoices_without_mutation():
+            if self._is_payment_eligible_record(invoice):
+                invoices.append(
+                    {
+                        **self._public_invoice(invoice),
+                        "payment_eligible": True,
+                    }
+                )
+        return sorted(invoices, key=lambda item: (item["due_date"], item["invoice_number"]))
+
+    def update_invoice_payment_statuses(
+        self,
+        updates: dict[str, str],
+        *,
+        timestamp: str,
+        actor: str,
+        operation_id: str,
+        source_workflow: str,
+    ) -> list[dict[str, Any]]:
+        invoices = self._read_invoices_without_mutation()
+        updated_records = []
+        next_invoices = []
+        for invoice in invoices:
+            if invoice["ap_invoice_id"] in updates:
+                updated = {
+                    **invoice,
+                    "payment_status": updates[invoice["ap_invoice_id"]],
+                    "updated_at": timestamp,
+                    "updated_by": actor,
+                    "source_workflow": source_workflow,
+                    "source_operation_id": operation_id,
+                }
+                updated_records.append(self._public_invoice(updated))
+                next_invoices.append(updated)
+            else:
+                next_invoices.append(invoice)
+        self._write_invoices(next_invoices)
+        return updated_records
+
     def preview_create(self, request: APInvoiceCreateRequest) -> dict[str, Any]:
         invoices = self._read_invoices_without_mutation()
         record, lines = self._new_invoice(request)

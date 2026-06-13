@@ -44,6 +44,12 @@ from app.backend.erp_journal_entries import (
     JournalEntryCreateRequest,
     JournalEntryUpdateRequest,
 )
+from app.backend.erp_payment_runs import (
+    PaymentRunActionRequest,
+    PaymentRunCreateRequest,
+    PaymentRunsService,
+    PaymentRunUpdateRequest,
+)
 from app.backend.erp_purchase_orders import (
     PurchaseOrderActionRequest,
     PurchaseOrderCreateRequest,
@@ -502,6 +508,10 @@ ap_invoices_service = APInvoicesService(
     receiving_service=receiving_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+)
+payment_runs_service = PaymentRunsService(
+    ap_invoices_service=ap_invoices_service,
+    vendor_management_service=vendor_management_service,
 )
 
 
@@ -1357,6 +1367,90 @@ def commit_ap_invoice_action(
 ) -> dict[str, Any]:
     return ap_invoices_service.commit_action(
         ap_invoice_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/ap/payment-runs")
+def list_payment_runs() -> dict[str, Any]:
+    payment_runs = payment_runs_service.list_payment_runs()
+    return {"payment_runs": payment_runs, "count": len(payment_runs)}
+
+
+@app.get("/api/erp/ap/payment-runs/eligible-invoices")
+def list_payment_run_eligible_invoices() -> dict[str, Any]:
+    invoices = payment_runs_service.list_eligible_invoices()
+    return {"eligible_invoices": invoices, "count": len(invoices)}
+
+
+@app.get("/api/erp/ap/payment-runs/cash-management-obligations")
+def list_payment_run_cash_management_obligations() -> dict[str, Any]:
+    obligations = payment_runs_service.list_cash_management_obligations()
+    return {"obligations": obligations, "count": len(obligations)}
+
+
+@app.get("/api/erp/ap/payment-runs/{payment_run_id}")
+def get_payment_run(payment_run_id: str) -> dict[str, Any]:
+    return payment_runs_service.get_payment_run(payment_run_id)
+
+
+@app.post("/api/erp/ap/payment-runs/preview")
+def preview_create_payment_run(request: PaymentRunCreateRequest) -> dict[str, Any]:
+    return payment_runs_service.preview_create(request)
+
+
+@app.post("/api/erp/ap/payment-runs/commit")
+def commit_create_payment_run(
+    request: PaymentRunCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return payment_runs_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/payment-runs/{payment_run_id}/preview")
+def preview_update_payment_run(
+    payment_run_id: str,
+    request: PaymentRunUpdateRequest,
+) -> dict[str, Any]:
+    return payment_runs_service.preview_update(payment_run_id, request)
+
+
+@app.post("/api/erp/ap/payment-runs/{payment_run_id}/commit")
+def commit_update_payment_run(
+    payment_run_id: str,
+    request: PaymentRunUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return payment_runs_service.commit_update(
+        payment_run_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ap/payment-runs/{payment_run_id}/{action_key}/preview")
+def preview_payment_run_action(
+    payment_run_id: str,
+    action_key: str,
+    request: PaymentRunActionRequest,
+) -> dict[str, Any]:
+    return payment_runs_service.preview_action(payment_run_id, action_key, request)
+
+
+@app.post("/api/erp/ap/payment-runs/{payment_run_id}/{action_key}/commit")
+def commit_payment_run_action(
+    payment_run_id: str,
+    action_key: str,
+    request: PaymentRunActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return payment_runs_service.commit_action(
+        payment_run_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, and the ERP-05 AP Invoice operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, and the ERP-05 AP Invoice and Payment Run operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -760,9 +760,96 @@ Payment Scheduled
 Paid
 ```
 
-Payment Scheduled and Paid are reserved for future Payment Runs and are not exposed as user actions in ERP-05-01.
+Payment Scheduled and Paid are controlled by ERP-05-02 Payment Runs and are not exposed as direct AP invoice user actions.
 
 Non-PO invoice lines require an Active posting GL account from `data/erp/chart_of_accounts.csv`. PO-backed invoice lines validate against invoice-matching eligible purchase orders, PO vendor, PO lines, and receipt-backed quantities from the Receiving workflow. Posting records status, posting date, period, and audit metadata, but does not create automated General Ledger journal entries yet. `source_operation_id` links each committed invoice, line, and match snapshot to the corresponding event in `metadata/workflow_operations.json`.
+
+## ERP-05-02 Payment Runs Operational Files
+
+`data/erp/payment_runs.csv` is the operational Accounts Payable payment run header file. It is maintained by `app/backend/erp_payment_runs.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+payment_run_id
+payment_run_number
+payment_date
+payment_method
+currency
+status
+total_invoice_count
+total_payment_amount
+payment_reference
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+scheduled_at
+scheduled_by
+paid_at
+paid_by
+voided_at
+voided_by
+void_reason
+canceled_at
+canceled_by
+cancel_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/payment_run_lines.csv` is the operational payment run invoice selection and amount file.
+
+Line fields:
+
+```text
+payment_run_line_id
+payment_run_id
+line_number
+ap_invoice_id
+invoice_number
+vendor_id
+vendor_invoice_number
+due_date
+invoice_total_amount
+payment_amount
+discount_amount
+net_payment_amount
+payment_status_before
+payment_status_after
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported payment run statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Scheduled
+Paid
+Rejected
+Voided
+Canceled
+```
+
+Payment Runs select eligible AP invoices through the ERP-05-01 AP invoice payment eligibility helper and Active vendor validation. Creation and Draft updates write payment run records without marking AP invoices paid. Schedule commits update included AP invoice `payment_status` values to `Payment Scheduled`. Paid commits require a payment reference and update included AP invoice `payment_status` values to `Paid`. Scheduled void commits revert invoice payment statuses where no later active Scheduled or Paid payment run owns the invoice.
+
+The future Cash Management integration can read Scheduled and Paid obligations through `PaymentRunsService.list_cash_management_obligations` and `GET /api/erp/ap/payment-runs/cash-management-obligations`. ERP-05-02 does not create bank ledger records, bank account master data, bank reconciliation records, payment files, remittance advice, or automated General Ledger payment journals. `source_operation_id` links each committed payment run header and line to the corresponding event in `metadata/workflow_operations.json`.
 
 ## Target Operational ERP Files
 
@@ -778,7 +865,8 @@ Most roadmap domain files are not present yet.
 | `data/erp/ap_invoices.csv` | Present | `data/synthetic/netsuite/vendor_bills.csv` |
 | `data/erp/ap_invoice_lines.csv` | Present | `data/synthetic/netsuite/vendor_bill_lines.csv` |
 | `data/erp/ap_invoice_matches.csv` | Present | None found |
-| `data/erp/payment_runs.csv` | Missing | None found |
+| `data/erp/payment_runs.csv` | Present | None found |
+| `data/erp/payment_run_lines.csv` | Present | None found |
 | `data/erp/customers.csv` | Missing | `data/synthetic/netsuite/customers.csv` |
 | `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |
 | `data/erp/ar_invoice_lines.csv` | Missing | `data/synthetic/netsuite/invoice_lines.csv` |

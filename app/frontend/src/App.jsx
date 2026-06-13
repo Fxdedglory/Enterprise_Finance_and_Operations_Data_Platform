@@ -268,7 +268,7 @@ const erpPageConfig = {
     statusCards: [
       ["Vendor Management", "Active", "Create, edit, hold, block, and inactive controls use ERP preview and audit controls."],
       ["AP Invoices", "Active", "Non-PO and PO-backed invoices support matching, approval, posting, and void controls."],
-      ["Payment Runs", "Pending", "Batch preview, approval, and cash-impact commit controls remain future scope."],
+      ["Payment Runs", "Active", "Eligible posted invoices can be batched, approved, scheduled, and marked paid."],
     ],
   },
   "Accounts Receivable": {
@@ -331,6 +331,7 @@ const vendorTypes = ["Supplier", "Service Provider", "Contractor", "Tax Authorit
 const vendorPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
+const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -476,6 +477,42 @@ function defaultApInvoiceForm(invoice = {}, sourceOrder = null) {
     actor: invoice.updated_by || invoice.created_by || "erp.user@example.com",
     reason: "",
     lines: sourceLines.map((line) => defaultApInvoiceLine(line)),
+  };
+}
+
+function defaultPaymentRunLine(line = {}, invoice = null) {
+  const source = invoice ?? line;
+  const paymentAmount = line.payment_amount ?? source.suggested_payment_amount ?? source.open_amount ?? source.total_amount ?? "0.00";
+  const discountAmount = line.discount_amount ?? "0.00";
+  return {
+    ap_invoice_id: line.ap_invoice_id ?? source.ap_invoice_id ?? "",
+    invoice_number: line.invoice_number ?? source.invoice_number ?? "",
+    vendor_id: line.vendor_id ?? source.vendor_id ?? "",
+    vendor_invoice_number: line.vendor_invoice_number ?? source.vendor_invoice_number ?? "",
+    due_date: line.due_date ?? source.due_date ?? "",
+    invoice_total_amount: line.invoice_total_amount ?? source.total_amount ?? source.open_amount ?? "0.00",
+    payment_amount: paymentAmount,
+    discount_amount: discountAmount,
+    net_payment_amount: line.net_payment_amount ?? (Number(paymentAmount || 0) - Number(discountAmount || 0)).toFixed(2),
+    payment_status_before: line.payment_status_before ?? source.payment_status ?? "Not Scheduled",
+    payment_status_after: line.payment_status_after ?? source.payment_status ?? "Not Scheduled",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultPaymentRunForm(paymentRun = {}) {
+  const sourceLines = Array.isArray(paymentRun.lines) && paymentRun.lines.length ? paymentRun.lines : [];
+  return {
+    payment_run_number: paymentRun.payment_run_number ?? "",
+    payment_date: paymentRun.payment_date || todayIso(),
+    payment_method: paymentRun.payment_method ?? "ACH",
+    currency: paymentRun.currency ?? "USD",
+    payment_reference: paymentRun.payment_reference ?? "",
+    notes: paymentRun.notes ?? "",
+    actor: paymentRun.updated_by || paymentRun.created_by || "ap.payments@example.com",
+    reason: "",
+    selected_invoice_id: "",
+    lines: sourceLines.map((line) => defaultPaymentRunLine(line)),
   };
 }
 
@@ -821,6 +858,61 @@ function apInvoiceWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "action") {
     return `${basePath}/${modal.invoice.ap_invoice_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function paymentRunLineNet(line) {
+  const paymentAmount = Number(line.payment_amount || 0);
+  const discountAmount = Number(line.discount_amount || 0);
+  if (!Number.isFinite(paymentAmount) || !Number.isFinite(discountAmount)) return "0.00";
+  return (paymentAmount - discountAmount).toFixed(2);
+}
+
+function paymentRunTotals(form) {
+  const total = form.lines.reduce((sum, line) => sum + Number(paymentRunLineNet(line)), 0);
+  return {
+    invoiceCount: form.lines.length,
+    totalPaymentAmount: Number.isFinite(total) ? total : 0,
+  };
+}
+
+function paymentRunRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+      payment_reference: form.payment_reference,
+    };
+  }
+  const common = {
+    payment_date: form.payment_date,
+    payment_method: form.payment_method,
+    currency: form.currency,
+    payment_reference: form.payment_reference,
+    notes: form.notes,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      ap_invoice_id: line.ap_invoice_id,
+      payment_amount: line.payment_amount,
+      discount_amount: line.discount_amount,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    payment_run_number: form.payment_run_number,
+    ...common,
+  };
+}
+
+function paymentRunWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ap/payment-runs";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.paymentRun.payment_run_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.paymentRun.payment_run_id}/${modal.action}/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -1243,6 +1335,14 @@ function App() {
   const [apInvoiceForm, setApInvoiceForm] = useState(() => defaultApInvoiceForm());
   const [apInvoicePreview, setApInvoicePreview] = useState(null);
   const [apInvoiceErrors, setApInvoiceErrors] = useState([]);
+  const [paymentRuns, setPaymentRuns] = useState([]);
+  const [paymentRunsLoading, setPaymentRunsLoading] = useState(false);
+  const [eligiblePaymentInvoices, setEligiblePaymentInvoices] = useState([]);
+  const [paymentRunBusy, setPaymentRunBusy] = useState(false);
+  const [paymentRunModal, setPaymentRunModal] = useState(null);
+  const [paymentRunForm, setPaymentRunForm] = useState(() => defaultPaymentRunForm());
+  const [paymentRunPreview, setPaymentRunPreview] = useState(null);
+  const [paymentRunErrors, setPaymentRunErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -1383,6 +1483,32 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setApInvoicesLoading(false);
+    }
+  }, []);
+
+  const loadPaymentRuns = useCallback(async () => {
+    setPaymentRunsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ap/payment-runs");
+      setPaymentRuns(payload.payment_runs ?? []);
+      setPaymentRunErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Payment Runs unavailable";
+      setPaymentRunErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setPaymentRunsLoading(false);
+    }
+  }, []);
+
+  const loadEligiblePaymentInvoices = useCallback(async () => {
+    try {
+      const payload = await getJson("/api/erp/ap/payment-runs/eligible-invoices");
+      setEligiblePaymentInvoices(payload.eligible_invoices ?? []);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Eligible AP invoices unavailable";
+      setPaymentRunErrors([{ field: "eligible_invoices", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
     }
   }, []);
 
@@ -1804,6 +1930,70 @@ function App() {
     }
   }
 
+  async function postPaymentRunWorkflow(phase, { confirm = false } = {}) {
+    if (!paymentRunModal) return null;
+    const response = await fetch(apiUrl(paymentRunWorkflowPath(paymentRunModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(paymentRunRequestBody(paymentRunForm, paymentRunModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewPaymentRunWorkflow() {
+    if (!paymentRunModal) return;
+    setPaymentRunBusy(true);
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+    try {
+      const payload = await postPaymentRunWorkflow("preview");
+      setPaymentRunPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setPaymentRunErrors(errors);
+      setMessage(errors.length ? "Payment Run validation needs attention" : "Payment Run preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setPaymentRunErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setPaymentRunBusy(false);
+    }
+  }
+
+  async function commitPaymentRunWorkflow() {
+    if (!paymentRunModal || !paymentRunPreview?.validation?.valid) return;
+    setPaymentRunBusy(true);
+    setPaymentRunErrors([]);
+    try {
+      await postPaymentRunWorkflow("commit", { confirm: true });
+      setMessage("Payment Run workflow committed");
+      setPaymentRunModal(null);
+      setPaymentRunPreview(null);
+      setPaymentRunForm(defaultPaymentRunForm());
+      await Promise.all([loadPaymentRuns(), loadEligiblePaymentInvoices(), loadApInvoices()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setPaymentRunErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setPaymentRunBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -2052,11 +2242,30 @@ function App() {
 
   useEffect(() => {
     if (active === "Accounts Payable") {
-      Promise.all([loadVendors(), loadApInvoices(), loadPurchaseOrders(), loadReceipts(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+      Promise.all([
+        loadVendors(),
+        loadApInvoices(),
+        loadPaymentRuns(),
+        loadEligiblePaymentInvoices(),
+        loadPurchaseOrders(),
+        loadReceipts(),
+        loadChartAccounts(),
+        loadFiscalPeriods(),
+      ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Accounts Payable data unavailable");
       });
     }
-  }, [active, loadApInvoices, loadChartAccounts, loadFiscalPeriods, loadPurchaseOrders, loadReceipts, loadVendors]);
+  }, [
+    active,
+    loadApInvoices,
+    loadChartAccounts,
+    loadEligiblePaymentInvoices,
+    loadFiscalPeriods,
+    loadPaymentRuns,
+    loadPurchaseOrders,
+    loadReceipts,
+    loadVendors,
+  ]);
 
   useEffect(() => {
     if (active === "Procurement") {
@@ -2439,6 +2648,90 @@ function App() {
     setApInvoiceErrors([]);
   }
 
+  function resetPaymentRunModal() {
+    setPaymentRunModal(null);
+    setPaymentRunForm(defaultPaymentRunForm());
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  function openPaymentRunCreate() {
+    setPaymentRunModal({ mode: "create", title: "Create Payment Run" });
+    setPaymentRunForm(defaultPaymentRunForm());
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  async function openPaymentRunEdit(paymentRun) {
+    setPaymentRunBusy(true);
+    setPaymentRunErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/ap/payment-runs/${paymentRun.payment_run_id}`);
+      setPaymentRunModal({ mode: "edit", title: "Edit Draft Payment Run", paymentRun: detail });
+      setPaymentRunForm(defaultPaymentRunForm(detail));
+      setPaymentRunPreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Payment run detail unavailable";
+      setPaymentRunErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setPaymentRunBusy(false);
+    }
+  }
+
+  function openPaymentRunAction(paymentRun, action, targetStatus) {
+    setPaymentRunModal({
+      mode: "action",
+      title: paymentRunActionTitle(action),
+      paymentRun,
+      action,
+      targetStatus,
+    });
+    setPaymentRunForm(defaultPaymentRunForm(paymentRun));
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  function updatePaymentRunForm(field, value) {
+    setPaymentRunForm((current) => ({ ...current, [field]: value }));
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  function addPaymentRunLine() {
+    setPaymentRunForm((current) => {
+      const invoice = eligiblePaymentInvoices.find((item) => item.ap_invoice_id === current.selected_invoice_id);
+      if (!invoice || current.lines.some((line) => line.ap_invoice_id === invoice.ap_invoice_id)) {
+        return current;
+      }
+      return {
+        ...current,
+        selected_invoice_id: "",
+        lines: [...current.lines, defaultPaymentRunLine({}, invoice)],
+      };
+    });
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  function updatePaymentRunLine(index, field, value) {
+    setPaymentRunForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
+  function removePaymentRunLine(index) {
+    setPaymentRunForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setPaymentRunPreview(null);
+    setPaymentRunErrors([]);
+  }
+
   function resetPurchaseRequisitionModal() {
     setPurchaseRequisitionModal(null);
     setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
@@ -2805,7 +3098,7 @@ function App() {
               {active === "General Ledger"
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Accounts Payable"
-                ? "Accounts Payable: vendors and AP invoices use modal preview, confirmed commit, CSV persistence, matching controls, and workflow audit append."
+                ? "Accounts Payable: vendors, AP invoices, and payment runs use modal preview, confirmed commit, CSV persistence, matching/payment controls, and workflow audit append."
                 : active === "Procurement"
                 ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : isErpSection(active)
@@ -2916,19 +3209,38 @@ function App() {
             apInvoiceModal={apInvoiceModal}
             apInvoicePreview={apInvoicePreview}
             apInvoices={apInvoices}
+            eligiblePaymentInvoices={eligiblePaymentInvoices}
             fiscalPeriods={fiscalPeriods}
             onAddApInvoiceLine={addApInvoiceLine}
+            onAddPaymentRunLine={addPaymentRunLine}
             onApInvoiceAction={openApInvoiceAction}
             onApInvoiceFormChange={updateApInvoiceForm}
             onApInvoiceLineChange={updateApInvoiceLine}
             onCloseApInvoiceModal={resetApInvoiceModal}
+            onClosePaymentRunModal={resetPaymentRunModal}
             onCommitApInvoice={commitApInvoiceWorkflow}
+            onCommitPaymentRun={commitPaymentRunWorkflow}
             onCreateApInvoice={openApInvoiceCreate}
+            onCreatePaymentRun={openPaymentRunCreate}
             onEditApInvoice={openApInvoiceEdit}
+            onEditPaymentRun={openPaymentRunEdit}
+            onPaymentRunAction={openPaymentRunAction}
+            onPaymentRunFormChange={updatePaymentRunForm}
+            onPaymentRunLineChange={updatePaymentRunLine}
             onPreviewApInvoice={previewApInvoiceWorkflow}
+            onPreviewPaymentRun={previewPaymentRunWorkflow}
             onRefreshApInvoices={loadApInvoices}
+            onRefreshPaymentRuns={loadPaymentRuns}
             onRemoveApInvoiceLine={removeApInvoiceLine}
+            onRemovePaymentRunLine={removePaymentRunLine}
             orders={purchaseOrders}
+            paymentRunBusy={paymentRunBusy}
+            paymentRunErrors={paymentRunErrors}
+            paymentRunForm={paymentRunForm}
+            paymentRunLoading={paymentRunsLoading}
+            paymentRunModal={paymentRunModal}
+            paymentRunPreview={paymentRunPreview}
+            paymentRuns={paymentRuns}
             receipts={receipts}
           />
         )}
@@ -3368,31 +3680,50 @@ function AccountsPayablePage({
   apInvoicePreview,
   apInvoices,
   busy,
+  eligiblePaymentInvoices,
   errors,
   fiscalPeriods,
   form,
   loading,
   modal,
   onAddApInvoiceLine,
+  onAddPaymentRunLine,
   onApInvoiceAction,
   onApInvoiceFormChange,
   onApInvoiceLineChange,
   onCloseModal,
   onCloseApInvoiceModal,
+  onClosePaymentRunModal,
   onCommit,
   onCommitApInvoice,
+  onCommitPaymentRun,
   onCreate,
   onCreateApInvoice,
+  onCreatePaymentRun,
   onEdit,
   onEditApInvoice,
+  onEditPaymentRun,
   onFormChange,
+  onPaymentRunAction,
+  onPaymentRunFormChange,
+  onPaymentRunLineChange,
   onPreview,
   onPreviewApInvoice,
+  onPreviewPaymentRun,
   onRefresh,
   onRefreshApInvoices,
+  onRefreshPaymentRuns,
   onRemoveApInvoiceLine,
+  onRemovePaymentRunLine,
   onStatusChange,
   orders,
+  paymentRunBusy,
+  paymentRunErrors,
+  paymentRunForm,
+  paymentRunLoading,
+  paymentRunModal,
+  paymentRunPreview,
+  paymentRuns,
   preview,
   receipts,
   vendors,
@@ -3404,11 +3735,20 @@ function AccountsPayablePage({
     String(right.invoice_date).localeCompare(String(left.invoice_date)) ||
     String(right.invoice_number).localeCompare(String(left.invoice_number)),
   );
+  const sortedPaymentRuns = [...paymentRuns].sort((left, right) =>
+    String(right.payment_date).localeCompare(String(left.payment_date)) ||
+    String(right.payment_run_number).localeCompare(String(left.payment_run_number)),
+  );
   const activeCount = vendors.filter((vendor) => vendor.status === "Active").length;
   const onHoldCount = vendors.filter((vendor) => vendor.status === "On Hold").length;
   const blockedCount = vendors.filter((vendor) => vendor.status === "Blocked").length;
   const pendingApprovalCount = apInvoices.filter((invoice) => invoice.status === "Pending Approval").length;
   const matchExceptionCount = apInvoices.filter((invoice) => invoice.match_status === "Match Exception").length;
+  const scheduledRunCount = paymentRuns.filter((run) => run.status === "Scheduled").length;
+  const eligiblePaymentAmount = eligiblePaymentInvoices.reduce(
+    (total, invoice) => total + Number(invoice.open_amount || invoice.total_amount || 0),
+    0,
+  );
   const postedOpenAmount = apInvoices
     .filter((invoice) => invoice.status === "Posted" && invoice.payment_status !== "Paid")
     .reduce((total, invoice) => total + Number(invoice.total_amount || 0), 0);
@@ -3425,6 +3765,9 @@ function AccountsPayablePage({
         <Metric label="Pending approval" value={formatNumber(pendingApprovalCount)} tone="amber" />
         <Metric label="Match exceptions" value={formatNumber(matchExceptionCount)} tone="red" />
         <Metric label="Open liability" value={formatMoney(postedOpenAmount)} tone="violet" />
+        <Metric label="Payment runs" value={formatNumber(paymentRuns.length)} tone="teal" />
+        <Metric label="Pay eligible" value={formatMoney(eligiblePaymentAmount)} tone="green" />
+        <Metric label="Scheduled runs" value={formatNumber(scheduledRunCount)} tone="amber" />
       </section>
 
       <section className="content-grid">
@@ -3480,7 +3823,7 @@ function AccountsPayablePage({
         <Panel title="AP Invoices" meta={apInvoiceLoading ? "loading" : `${apInvoices.length} invoices`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Enter Non-PO and PO-backed supplier invoices, preview matching against receipt-backed quantities, route approvals, post liabilities, and preserve payment-run eligibility for a later sprint.
+              Enter Non-PO and PO-backed supplier invoices, preview matching against receipt-backed quantities, route approvals, post liabilities, and expose eligible invoices to Payment Runs.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={apInvoiceBusy} onClick={onRefreshApInvoices} type="button">
@@ -3521,11 +3864,65 @@ function AccountsPayablePage({
               ["Preview", "Active", "Create, edit, match, submit, approve, reject, post, and void actions validate before writing."],
               ["Matching", "Receipt backed", "PO-backed invoices compare vendor, PO line, received quantity, uninvoiced quantity, and price."],
               ["Posting", "Controlled", "Posting requires an open fiscal period and keeps GL journal automation as a near-term follow-up."],
-              ["Payment", "Prepared", "Posted, unheld, unpaid invoices expose eligibility for future Payment Runs."],
+              ["Payment", "Active", "Posted, unheld, unpaid invoices can be selected by Payment Runs."],
             ]}
           />
           <div className="status-detail">
-            <strong>Payment runs, vendor payments, and AP aging remain future workflows.</strong>
+            <strong>Vendor payments, bank posting, and AP aging remain future workflows.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Payment Runs" meta={paymentRunLoading ? "loading" : `${paymentRuns.length} runs`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Batch eligible posted AP invoices, preview cash impact, route approval, schedule payments, and mark disbursements paid without creating bank ledger entries yet.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={paymentRunBusy} onClick={onRefreshPaymentRuns} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={paymentRunBusy || eligiblePaymentInvoices.length === 0}
+                onClick={onCreatePaymentRun}
+                type="button"
+              >
+                <CircleDollarSign size={16} />
+                <span>Create Payment Run</span>
+              </button>
+            </div>
+          </div>
+
+          {paymentRunErrors.length > 0 && !paymentRunModal && <ValidationErrors errors={paymentRunErrors} />}
+
+          {sortedPaymentRuns.length ? (
+            <PaymentRunsTable
+              busy={paymentRunBusy}
+              onAction={onPaymentRunAction}
+              onEdit={onEditPaymentRun}
+              paymentRuns={sortedPaymentRuns}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No payment runs exist yet. Post AP invoices, then create a controlled payment batch from eligible unpaid obligations.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Payment Controls" meta="ERP-05 active">
+          <ReadinessCards
+            cards={[
+              ["Eligibility", "Active", "Only Posted, unpaid, unheld invoices with Active vendors can be selected."],
+              ["Approval", "Controlled", "Draft payment runs submit to approval before scheduling."],
+              ["Scheduling", "Status update", "Scheduled runs set invoice payment status to Payment Scheduled."],
+              ["Paid", "Reference required", "Paid commits require a payment reference and set invoices to Paid."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Cash Management, bank reconciliation, and payment reversal remain future integrations.</strong>
           </div>
         </Panel>
       </section>
@@ -3564,8 +3961,137 @@ function AccountsPayablePage({
           vendors={vendors}
         />
       )}
+      {paymentRunModal && (
+        <PaymentRunModal
+          busy={paymentRunBusy}
+          eligibleInvoices={eligiblePaymentInvoices}
+          errors={paymentRunErrors}
+          form={paymentRunForm}
+          modal={paymentRunModal}
+          onAddLine={onAddPaymentRunLine}
+          onClose={onClosePaymentRunModal}
+          onCommit={onCommitPaymentRun}
+          onFormChange={onPaymentRunFormChange}
+          onLineChange={onPaymentRunLineChange}
+          onPreview={onPreviewPaymentRun}
+          onRemoveLine={onRemovePaymentRunLine}
+          preview={paymentRunPreview}
+        />
+      )}
     </>
   );
+}
+
+function PaymentRunsTable({ busy, onAction, onEdit, paymentRuns }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Date</th>
+            <th>Method</th>
+            <th>Invoices</th>
+            <th>Amount</th>
+            <th>Reference</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {paymentRuns.map((run) => (
+            <tr key={run.payment_run_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{run.payment_run_number}</span>
+                  <small>{run.payment_run_id}</small>
+                </div>
+              </td>
+              <td>{run.payment_date}</td>
+              <td>{run.payment_method}</td>
+              <td>{formatNumber(run.total_invoice_count)}</td>
+              <td>{formatMoney(run.total_payment_amount)}</td>
+              <td>{run.payment_reference || "Not set"}</td>
+              <td>
+                <StatusBadge status={run.status} />
+              </td>
+              <td>{run.updated_at || run.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || run.status !== "Draft"}
+                    onClick={() => onEdit(run)}
+                    title="Edit draft payment run"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {paymentRunActionsFor(run).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(run, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function paymentRunActionsFor(run) {
+  if (run.status === "Draft") {
+    return [
+      { action: "submit", status: "Pending Approval", label: "Submit payment run", icon: Play },
+      { action: "cancel", status: "Canceled", label: "Cancel draft payment run", icon: Archive },
+    ];
+  }
+  if (run.status === "Pending Approval") {
+    return [
+      { action: "approve", status: "Approved", label: "Approve payment run", icon: CheckCircle2 },
+      { action: "reject", status: "Rejected", label: "Reject payment run", icon: Ban },
+    ];
+  }
+  if (run.status === "Approved") {
+    return [
+      { action: "schedule", status: "Scheduled", label: "Schedule payment run", icon: ClipboardCheck },
+      { action: "cancel", status: "Canceled", label: "Cancel approved payment run", icon: Archive },
+    ];
+  }
+  if (run.status === "Scheduled") {
+    return [
+      { action: "paid", status: "Paid", label: "Mark payment run paid", icon: CircleDollarSign },
+      { action: "void", status: "Voided", label: "Void scheduled payment run", icon: Archive },
+    ];
+  }
+  if (run.status === "Rejected") {
+    return [{ action: "cancel", status: "Canceled", label: "Cancel rejected payment run", icon: Archive }];
+  }
+  return [];
+}
+
+function paymentRunActionTitle(action) {
+  const titles = {
+    submit: "Submit Payment Run",
+    approve: "Approve Payment Run",
+    reject: "Reject Payment Run",
+    schedule: "Schedule Payment Run",
+    paid: "Mark Payment Run Paid",
+    cancel: "Cancel Payment Run",
+    void: "Void Payment Run",
+  };
+  return titles[action] ?? "Payment Run Action";
 }
 
 function ApInvoicesTable({ busy, invoices, onAction, onEdit }) {
@@ -3916,7 +4442,7 @@ function ProcurementPage({
             ]}
           />
           <div className="status-detail">
-            <strong>AP invoice matching, payment runs, and inventory updates remain future workflows.</strong>
+            <strong>PO revisions, payment reversals, and inventory updates remain future workflows.</strong>
           </div>
         </Panel>
       </section>
@@ -3970,7 +4496,7 @@ function ProcurementPage({
               ["Preview", "Active", "Create, conversion, edit, and status actions validate before writing CSV data."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before persistence and audit append."],
               ["Receiving", "Active", "Issued and partially received POs expose remaining quantities to the Receiving workflow."],
-              ["Invoice Match", "Scaffolded", "Receipt-backed quantities are available for future AP invoice matching helpers."],
+              ["Invoice Match", "Active", "Receipt-backed quantities feed PO-backed AP invoice matching."],
             ]}
           />
           <div className="status-detail">
@@ -4023,7 +4549,7 @@ function ProcurementPage({
               ["Preview", "Active", "Receipt create and void paths validate without mutating receipt or PO CSV data."],
               ["Commit", "Confirmed", "Posted receipts require X-Confirm-Generation: true and append Procurement Receiving audit events."],
               ["PO Quantities", "Updating", "Receipt commits update PO line quantity_received and recalculate Partially Received or Received status."],
-              ["Matching", "Prepared", "Receipt-backed PO quantities are exposed for future AP invoice matching."],
+              ["Matching", "Active", "Receipt-backed PO quantities are exposed to AP invoice matching."],
             ]}
           />
           <div className="status-detail">
@@ -5593,6 +6119,352 @@ function JournalEntryModal({
   );
 }
 
+function PaymentRunModal({
+  busy,
+  eligibleInvoices,
+  errors,
+  form,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewRun = preview?.preview?.payment_run;
+  const previewLines = preview?.preview?.lines ?? [];
+  const paymentStatusUpdates = preview?.preview?.payment_status_updates ?? [];
+  const cashImpact = preview?.preview?.cash_impact;
+  const totals = paymentRunTotals(form);
+  const selectedLineIds = new Set(form.lines.map((line) => line.ap_invoice_id));
+  const selectableInvoices = eligibleInvoices.filter((invoice) => !selectedLineIds.has(invoice.ap_invoice_id));
+  const isAction = modal.mode === "action";
+  const needsReason = isAction && ["reject", "cancel", "void"].includes(modal.action);
+  const needsReference = isAction && modal.action === "paid";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Payment Runs</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.paymentRun.payment_run_number} from {modal.paymentRun.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              Payment Run actions are previewed before commit. Scheduling and paid commits update AP invoice payment status without posting bank ledger entries.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {needsReference && (
+              <label className="form-field">
+                <span>Payment reference</span>
+                <input
+                  onChange={(event) => onFormChange("payment_reference", event.target.value)}
+                  value={form.payment_reference}
+                />
+              </label>
+            )}
+            {needsReason && (
+              <label className="form-field">
+                <span>Reason</span>
+                <input
+                  onChange={(event) => onFormChange("reason", event.target.value)}
+                  value={form.reason}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Run number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("payment_run_number", event.target.value)}
+                  value={form.payment_run_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Payment date</span>
+                <input
+                  onChange={(event) => onFormChange("payment_date", event.target.value)}
+                  type="date"
+                  value={form.payment_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Payment method</span>
+                <select
+                  onChange={(event) => onFormChange("payment_method", event.target.value)}
+                  value={form.payment_method}
+                >
+                  {!paymentMethods.includes(form.payment_method) && <option value={form.payment_method}>{form.payment_method}</option>}
+                  {paymentMethods.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Currency</span>
+                <select
+                  onChange={(event) => onFormChange("currency", event.target.value)}
+                  value={form.currency}
+                >
+                  {!vendorCurrencies.includes(form.currency) && <option value={form.currency}>{form.currency}</option>}
+                  {vendorCurrencies.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Payment reference</span>
+                <input
+                  onChange={(event) => onFormChange("payment_reference", event.target.value)}
+                  value={form.payment_reference}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input
+                  onChange={(event) => onFormChange("notes", event.target.value)}
+                  value={form.notes}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Eligible Invoices</span>
+                  <strong>Select Posted, unpaid AP invoices and preview payment amounts before commit</strong>
+                </div>
+                <div className="table-actions">
+                  <select
+                    aria-label="Eligible AP invoice"
+                    disabled={busy}
+                    onChange={(event) => onFormChange("selected_invoice_id", event.target.value)}
+                    value={form.selected_invoice_id}
+                  >
+                    <option value="">Select eligible invoice</option>
+                    {selectableInvoices.map((invoice) => (
+                      <option key={invoice.ap_invoice_id} value={invoice.ap_invoice_id}>
+                        {invoice.invoice_number} - {invoice.vendor_id} - {formatMoney(invoice.open_amount ?? invoice.total_amount)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="control-button compact"
+                    disabled={busy || !form.selected_invoice_id}
+                    onClick={onAddLine}
+                    type="button"
+                  >
+                    <Plus size={16} />
+                    <span>Add Invoice</span>
+                  </button>
+                </div>
+              </div>
+              <div className="payment-run-line-grid header" aria-hidden="true">
+                <span>Invoice</span>
+                <span>Vendor</span>
+                <span>Due</span>
+                <span>Invoice total</span>
+                <span>Payment</span>
+                <span>Discount</span>
+                <span>Net</span>
+                <span>Status</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="payment-run-line-grid" key={`payment-run-line-${line.ap_invoice_id || index}`}>
+                  <output aria-label={`Payment run line ${index + 1} invoice`}>
+                    {line.invoice_number || line.ap_invoice_id}
+                  </output>
+                  <output aria-label={`Payment run line ${index + 1} vendor`}>{line.vendor_id}</output>
+                  <output aria-label={`Payment run line ${index + 1} due date`}>{line.due_date}</output>
+                  <output aria-label={`Payment run line ${index + 1} invoice total`}>
+                    {formatMoney(line.invoice_total_amount)}
+                  </output>
+                  <input
+                    aria-label={`Payment run line ${index + 1} payment amount`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "payment_amount", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.payment_amount}
+                  />
+                  <input
+                    aria-label={`Payment run line ${index + 1} discount amount`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "discount_amount", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.discount_amount}
+                  />
+                  <output aria-label={`Payment run line ${index + 1} net payment`}>
+                    {formatMoney(paymentRunLineNet(line))}
+                  </output>
+                  <output aria-label={`Payment run line ${index + 1} payment status`}>
+                    {line.payment_status_after || line.payment_status_before}
+                  </output>
+                  <input
+                    aria-label={`Payment run line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove invoice"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="journal-totals balanced">
+              <div>
+                <span>Invoices</span>
+                <strong>{formatNumber(totals.invoiceCount)}</strong>
+              </div>
+              <div>
+                <span>Total payment</span>
+                <strong>{formatMoney(totals.totalPaymentAmount)}</strong>
+              </div>
+              <div>
+                <span>Eligible remaining</span>
+                <strong>{formatNumber(selectableInvoices.length)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewRun && (
+          <div className="preview-summary">
+            <div>
+              <span>Payment run</span>
+              <strong>{previewRun.payment_run_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Invoices</span>
+              <strong>{formatNumber(previewRun.total_invoice_count)}</strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong>{formatMoney(previewRun.total_payment_amount)}</strong>
+            </div>
+            <div>
+              <span>Status updates</span>
+              <strong>{formatNumber(paymentStatusUpdates.length)}</strong>
+            </div>
+            <div>
+              <span>Reference</span>
+              <strong>{previewRun.payment_reference || "Not set"}</strong>
+            </div>
+          </div>
+        )}
+
+        {cashImpact && (
+          <div className="preview-summary">
+            <div>
+              <span>Cash impact</span>
+              <strong>{formatMoney(cashImpact.cash_disbursement)}</strong>
+            </div>
+            <div>
+              <span>Method</span>
+              <strong>{cashImpact.payment_method || form.payment_method}</strong>
+            </div>
+            <div>
+              <span>Bank ledger</span>
+              <strong>{cashImpact.bank_ledger_posting === "not_implemented" ? "Future" : "Ready"}</strong>
+            </div>
+          </div>
+        )}
+
+        {paymentStatusUpdates.length > 0 && (
+          <div className="preview-summary">
+            <div>
+              <span>Invoice updates</span>
+              <strong>{formatNumber(paymentStatusUpdates.length)}</strong>
+            </div>
+            <div>
+              <span>Next status</span>
+              <strong>{paymentStatusUpdates[0]?.payment_status_after ?? "No change"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function ApInvoiceModal({
   accounts,
   busy,
@@ -5654,7 +6526,7 @@ function ApInvoiceModal({
               {modal.invoice.invoice_number} from {modal.invoice.status} to {modal.targetStatus}
             </strong>
             <p>
-              AP invoice actions are previewed before commit. Matching exceptions block approval and payment runs remain a future workflow.
+              AP invoice actions are previewed before commit. Matching exceptions block approval and Posted unpaid invoices can feed Payment Runs.
             </p>
             <label className="form-field">
               <span>Actor</span>
@@ -6126,7 +6998,7 @@ function VendorModal({
               {modal.vendor.vendor_number} from {modal.vendor.status} to {modal.targetStatus}
             </strong>
             <p>
-              Status changes are previewed first and only persist after confirmed commit. Only Active vendors are eligible for future AP invoice and procurement transactions.
+              Status changes are previewed first and only persist after confirmed commit. Only Active vendors are eligible for AP invoice, payment run, and procurement transactions.
             </p>
             <label className="form-field">
               <span>Actor</span>
@@ -6728,7 +7600,7 @@ function PurchaseOrderModal({
               {modal.order.po_number} from {modal.order.status} to {modal.targetStatus}
             </strong>
             <p>
-              Purchase Order actions are previewed before commit. Issued POs become eligible for future receiving and AP invoice matching workflows.
+              Purchase Order actions are previewed before commit. Issued POs become eligible for receiving and AP invoice matching workflows.
             </p>
             <label className="form-field">
               <span>Actor</span>

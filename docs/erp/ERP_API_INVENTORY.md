@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, and payment eligibility helpers. Payment runs, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. Cash Management, bank reconciliation, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes.
 
 ## Request Models
 
@@ -38,6 +38,10 @@ Current request models:
 | `APInvoiceCreateRequest` | `invoice_number`, `vendor_id`, `vendor_invoice_number`, `invoice_type`, `po_id`, `receipt_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `hold_reason`, `lines`, `actor` | `POST /api/erp/ap/invoices/preview`, `POST /api/erp/ap/invoices/commit` |
 | `APInvoiceUpdateRequest` | `vendor_id`, `vendor_invoice_number`, `invoice_type`, `po_id`, `receipt_id`, `invoice_date`, `due_date`, `posting_date`, `period_id`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `hold_reason`, `lines`, `actor` | `POST /api/erp/ap/invoices/{ap_invoice_id}/preview`, `POST /api/erp/ap/invoices/{ap_invoice_id}/commit` |
 | `APInvoiceActionRequest` | `actor`, `reason`, `posting_date`, `period_id` | `POST /api/erp/ap/invoices/{ap_invoice_id}/{action_key}/preview`, `POST /api/erp/ap/invoices/{ap_invoice_id}/{action_key}/commit` |
+| `PaymentRunLineRequest` | `ap_invoice_id`, `payment_amount`, `discount_amount`, `memo` | Nested in Payment Run create and update requests |
+| `PaymentRunCreateRequest` | `payment_run_number`, `payment_date`, `payment_method`, `currency`, `payment_reference`, `notes`, `lines`, `actor` | `POST /api/erp/ap/payment-runs/preview`, `POST /api/erp/ap/payment-runs/commit` |
+| `PaymentRunUpdateRequest` | `payment_date`, `payment_method`, `currency`, `payment_reference`, `notes`, `lines`, `actor` | `POST /api/erp/ap/payment-runs/{payment_run_id}/preview`, `POST /api/erp/ap/payment-runs/{payment_run_id}/commit` |
+| `PaymentRunActionRequest` | `actor`, `reason`, `payment_reference` | `POST /api/erp/ap/payment-runs/{payment_run_id}/{action_key}/preview`, `POST /api/erp/ap/payment-runs/{payment_run_id}/{action_key}/commit` |
 | `PurchaseRequisitionLineRequest` | `item_description`, `category`, `quantity`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in purchase requisition create and update requests |
 | `PurchaseRequisitionCreateRequest` | `requisition_number`, `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/commit` |
 | `PurchaseRequisitionUpdateRequest` | `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit` |
@@ -262,7 +266,38 @@ post
 void
 ```
 
-Status support is limited to Draft, Pending Match, Match Exception, Pending Approval, Approved, Posted, Rejected, Voided, Payment Scheduled, and Paid. Payment Scheduled and Paid are reserved for future Payment Runs and are not exposed as user actions. Non-PO invoices require Active posting GL distribution accounts. PO-backed invoices require an invoice-matching eligible PO, matching vendor, referenced PO lines, and quantities within receipt-backed uninvoiced quantities. Match preview and commit produce quantity and price variance details. Posting validates an Open fiscal period and records posting status/audit without creating an automated GL journal entry.
+Status support is limited to Draft, Pending Match, Match Exception, Pending Approval, Approved, Posted, Rejected, Voided, Payment Scheduled, and Paid. Payment Scheduled and Paid are controlled by Payment Runs and are not exposed as direct AP invoice user actions. Non-PO invoices require Active posting GL distribution accounts. PO-backed invoices require an invoice-matching eligible PO, matching vendor, referenced PO lines, and quantities within receipt-backed uninvoiced quantities. Match preview and commit produce quantity and price variance details. Posting validates an Open fiscal period and records posting status/audit without creating an automated GL journal entry.
+
+### ERP Accounts Payable Payment Runs
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/ap/payment-runs` | List committed payment run headers with line counts | None |
+| GET | `/api/erp/ap/payment-runs/eligible-invoices` | List Posted unpaid AP invoices eligible for payment selection | None |
+| GET | `/api/erp/ap/payment-runs/cash-management-obligations` | List Scheduled and Paid AP payment obligations for future Cash Management integration | None |
+| GET | `/api/erp/ap/payment-runs/{payment_run_id}` | Read one payment run header with selected invoice lines | None |
+| POST | `/api/erp/ap/payment-runs/preview` | Validate and preview payment run creation | None |
+| POST | `/api/erp/ap/payment-runs/commit` | Commit payment run header and lines to operational CSVs and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ap/payment-runs/{payment_run_id}/preview` | Validate and preview Draft payment run update | None |
+| POST | `/api/erp/ap/payment-runs/{payment_run_id}/commit` | Commit Draft payment run update and replace selected lines | `X-Confirm-Generation: true` |
+| POST | `/api/erp/ap/payment-runs/{payment_run_id}/{action_key}/preview` | Validate and preview submit, approve, reject, schedule, paid, cancel, or void action | None |
+| POST | `/api/erp/ap/payment-runs/{payment_run_id}/{action_key}/commit` | Commit payment run action, append audit, and update AP invoice payment statuses for schedule/paid/void where safe | `X-Confirm-Generation: true` |
+
+Supported action keys:
+
+```text
+submit
+approve
+reject
+schedule
+paid
+mark-paid
+mark-paid-run
+cancel
+void
+```
+
+Status support is limited to Draft, Pending Approval, Approved, Scheduled, Paid, Rejected, Voided, and Canceled. Payment run creation does not mark invoices paid. Schedule commits update selected AP invoice `payment_status` values to `Payment Scheduled`. Paid commits require a payment reference and update selected AP invoice `payment_status` values to `Paid`. Scheduled void commits revert invoice payment status where no later active run owns the invoice. ERP-05-02 does not create bank ledger records, bank reconciliations, payment files, remittance advice, or automated General Ledger payment journals.
 
 ### ERP Procurement Purchase Requisitions
 
@@ -352,7 +387,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management and AP Invoices instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -376,7 +411,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -407,7 +442,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Purchase Requisitions, Purchase Orders, and Receiving:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, and Receiving:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -415,7 +450,8 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
-| POST | `/api/erp/ap/payment-runs/preview` | Validate and preview future AP payment run |
+| POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
+| POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 
 Remaining common backend primitives before broader domain expansion:
 
@@ -573,6 +609,26 @@ Implemented tests in `tests/test_erp_ap_invoices.py`:
 - Submit, approve, reject, and post commits update status and audit events.
 - Posted invoices cannot be edited.
 - Payment eligibility helper returns true only for Posted, unpaid, unheld invoices.
+
+Implemented tests in `tests/test_erp_payment_runs.py`:
+
+- Eligible invoices endpoint returns only Posted unpaid AP invoices with Active vendors.
+- Payment run create preview does not mutate payment run, AP invoice, or audit data.
+- Payment run create commit requires `X-Confirm-Generation: true`.
+- Payment run create commit writes header and line CSV records.
+- Payment run create commit appends an audit event.
+- Duplicate payment run number and empty invoice selection are rejected.
+- Draft, Pending Approval, Rejected, Voided, and already Paid AP invoices are rejected.
+- Invoices already included in a Scheduled or Paid run are rejected.
+- Inactive, On Hold, or Blocked vendor invoices are rejected.
+- Invalid currency, non-positive payment amount, and payment amount above open invoice amount are rejected.
+- Discount and net payment amount calculate correctly into total payment amount.
+- Submit, approve, and reject commits update status and audit events.
+- Schedule commit updates payment run status and AP invoice `payment_status` to `Payment Scheduled`.
+- Paid commit requires a payment reference and updates AP invoice `payment_status` to `Paid`.
+- Paid payment runs are immutable.
+- Invalid status transitions are rejected.
+- Future Cash Management helper returns expected Scheduled and Paid obligations.
 
 Implemented tests in `tests/test_erp_receiving.py`:
 
