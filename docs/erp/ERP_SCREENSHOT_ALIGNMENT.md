@@ -16,7 +16,7 @@ This alignment is therefore based on the approved roadmap text and the existing 
 
 ## Existing UI Shape
 
-Current UI after ERP-07-03:
+Current UI after ERP-07-04:
 
 - Single-page React admin console.
 - Dark left sidebar.
@@ -27,7 +27,7 @@ Current UI after ERP-07-03:
 - Accounts Receivable page with active Customer Management, AR Invoices, and Cash Receipts tables; customer create/edit/status modal; AR invoice create/edit/action modal; cash receipt create/edit/action modal; customer and eligible invoice selectors; line/application grids; live invoice totals and applied/unapplied cash totals; credit hold warning; accounting and cash impact previews; validation display; preview summary; and confirmed commit controls.
 - Procurement page with active Purchase Requisitions, Purchase Orders, and Receiving tables; create/edit/action/void modals; line-entry grids; receipt remaining quantity display; live totals; validation display; preview summary; confirmed commit controls; approved requisition to PO conversion; and PO received quantity visibility.
 - Inventory page with active Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts sections; create/edit/status/post/void/results/action modals; item and warehouse selectors; transaction and count line grids; stock availability warning; live variance summaries; status badges; validation display; preview summary; confirmed commit controls; and a Stock Balances link to Inventory Valuation.
-- Financial Reporting page with active Trial Balance and Inventory Valuation filters, report totals, balanced/out-of-balance and missing-cost indicators, report tables, error states, and empty states.
+- Financial Reporting page with active Trial Balance, Inventory Valuation, AR Aging, and Customer Balance filters, report totals, currency-grouped AR totals, balanced/out-of-balance and missing-cost indicators, report tables, error states, and empty states.
 - Simulator dashboard, domain sample pages, exports page, and health page remain available under the simulator group.
 - Reusable components for panels, metrics, snapshots, lists, and data tables.
 - Action buttons for seed generation, incremental generation, validation, export batch, and continuous runner controls.
@@ -121,13 +121,13 @@ Administration
 | --- | --- | --- | --- |
 | Shell | Dark sidebar and light workspace | Navy/white/blue enterprise ERP shell | Partial |
 | Navigation | Grouped ERP module navigation plus simulator group | ERP module hierarchy | Aligned for shell |
-| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Trial Balance, and Inventory Valuation tables exist | Domain records and reports | Partial |
+| Tables | Generic sample data tables plus GL Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Inventory Item Master, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, Trial Balance, Inventory Valuation, AR Aging, and Customer Balance tables exist | Domain records and reports | Partial |
 | Actions | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal workflow actions; simulator still uses toolbar/browser confirms | Modal-first workflows with preview | Partial |
 | Forms | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts create/edit/status/action/void/results modals exist | Modal forms per workflow | Partial |
 | Preview | GL, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts preview summaries exist | Preview before commit | Partial |
 | Audit visibility | Audit Log placeholder acknowledges `metadata/workflow_operations.json` | Filterable ERP audit log | Partial |
 | Admin | ERP Administration placeholder exists | Role-aware ERP Administration | Partial |
-| Reporting | Trial Balance reads posted journals only; Inventory Valuation reads posted inventory transactions only and shows Standard Cost value plus missing-cost state | Financial reporting package | Partial |
+| Reporting | Trial Balance reads posted journals only; Inventory Valuation reads posted inventory transactions only and shows Standard Cost value plus missing-cost state; AR Aging and Customer Balance reports read Posted AR invoices and cash receipt effects without audit append | Financial reporting package | Partial |
 | Visual assets | No screenshots/assets found | Approved screenshots/Figma should drive final alignment | Missing input |
 | Responsive base | CSS includes responsive shell/table patterns | All ERP pages should preserve layout on mobile/desktop | Partial |
 
@@ -190,6 +190,7 @@ Before pixel-level alignment, obtain or create approved references for:
 - Cycle Counts table, create/edit modal, start/results/submit/approve/reject/post-adjustments/cancel action modals, line grid, warehouse selector, system quantity display, counted quantity entry, variance reason validation, adjustment effect preview, zero-variance posted state, and mobile table/form layout.
 - Trial Balance report with no data, balanced, out-of-balance filtered, and mobile table states.
 - Inventory Valuation report with no data, posted stock, missing Standard Cost warning, zero-quantity inclusion, as-of/date filtered, cycle-count-adjusted, and mobile table states.
+- AR Aging and Customer Balance reports with filters, bucket/balance totals, currency-grouped totals, credit hold indicators, unapplied cash visibility, empty states, error states, Accounts Receivable page report link, and mobile table states.
 - ERP Administration page.
 - Audit Log page.
 - Mobile sidebar/table behavior.

@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, and Inventory Valuation reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance and Inventory Valuation are read-only reports.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, and Inventory Valuation reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance, Inventory Valuation, AR Aging, and Customer Balances are read-only reports.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -26,6 +26,8 @@ The repository supports simulator operations, General Ledger transactional workf
 | Journal Entries commit | General Ledger modal | `POST /api/erp/gl/journal-entries/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` | Writes/updates journal header and line CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Trial Balance report | Financial Reporting page | `GET /api/erp/reports/trial-balance` | No | None | Reads posted journal headers/lines, accounts, and fiscal periods without audit append |
 | Inventory Valuation report | Financial Reporting page | `GET /api/erp/reports/inventory-valuation` | No | None | Reads posted inventory transactions, item standard costs, warehouses, and cycle-count adjustment linkage without audit append |
+| AR Aging report | Financial Reporting page | `GET /api/erp/reports/ar-aging` | No | None | Reads Posted AR invoices, customer master data, and Posted cash receipt history without audit append |
+| Customer Balance report | Financial Reporting page | `GET /api/erp/reports/customer-balances` | No | None | Reads Posted AR invoices, customer master data, and optional unapplied Posted cash receipts without audit append |
 | Vendor Management list | Accounts Payable page | `GET /api/erp/ap/vendors` | No | None | Reads `data/erp/vendors.csv` |
 | Vendor Management preview | Accounts Payable modal | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/preview` | No | None | Standard preview response and preview hash |
 | Vendor Management commit | Accounts Payable modal | `POST /api/erp/ap/vendors/commit`, `POST /api/erp/ap/vendors/{vendor_id}/commit`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` | Writes/updates vendor CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
@@ -83,7 +85,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, and ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts. Inventory Valuation is read-only and intentionally does not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, and ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts. Inventory Valuation, AR Aging, and Customer Balances are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, Cash Management, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -114,7 +116,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Financial Reporting now hosts Trial Balance and Inventory Valuation. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Financial Reporting now hosts Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -641,7 +643,7 @@ Explicitly not implemented:
 
 - AR invoices, approval, posting, voiding, and customer balance updates, implemented later in ERP-07-02.
 - Cash receipts or cash application, implemented later in ERP-07-03.
-- AR aging, statements, collections, and credit override workflow.
+- AR aging, implemented later in ERP-07-04; statements, collections, and credit override workflow remain future work.
 - GL posting for AR subledger activity.
 
 ## ERP-07-02 Accounts Receivable AR Invoices Status
@@ -662,7 +664,7 @@ Implemented behavior:
 - Operational invoice accounting distributions persist to `data/erp/ar_invoice_distributions.csv`.
 - Posting validates Open fiscal periods through the Fiscal Periods helper.
 - Line revenue account codes are optional, but supplied codes validate against Active posting Chart of Accounts records.
-- Reusable helper surfaces expose open invoice balance, customer open balance, cash receipt application eligibility, and AR aging input records for Cash Receipts and future AR Aging.
+- Reusable helper surfaces expose open invoice balance, customer open balance, cash receipt application eligibility, and AR aging input records for Cash Receipts and ERP-07-04 AR Aging.
 
 Validation and transition behavior:
 
@@ -682,13 +684,13 @@ Validation and transition behavior:
 - Approved invoices can be posted.
 - Rejected invoices can be voided; rejected-to-Draft resubmission is a future workflow.
 - Posted and Voided invoices are immutable.
-- Posted invoices with open unpaid balances feed Cash Receipts and future AR aging helpers.
+- Posted invoices with open unpaid balances feed Cash Receipts and ERP-07-04 AR Aging helpers.
 - Preview paths do not mutate AR invoice header, line, distribution, or audit data.
 
 Explicitly not implemented:
 
 - Cash receipt entry or application, implemented later in ERP-07-03.
-- AR aging report UI/API beyond helper inputs.
+- AR aging report UI/API beyond helper inputs, implemented later in ERP-07-04.
 - Customer statements, collections, credit memo/reversal workflow, and automated GL journal creation for AR invoice posting.
 
 ## ERP-07-03 Accounts Receivable Cash Receipts Status
@@ -733,16 +735,44 @@ Validation and transition behavior:
 
 Explicitly not implemented:
 
-- AR aging report UI/API beyond adjusted helper inputs.
+- AR aging report UI/API beyond adjusted helper inputs, implemented later in ERP-07-04.
 - Customer statements, collections, credit memo/reversal workflow, and automated GL journal creation for cash receipt posting.
 - Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
+
+## ERP-07-04 Accounts Receivable Reporting Status
+
+ERP-07-04 added read-only AR Aging and Customer Balance reports.
+
+Implemented:
+
+- `app/backend/erp_ar_reports.py` service.
+- `GET /api/erp/reports/ar-aging`.
+- `GET /api/erp/reports/customer-balances`.
+- Financial Reporting page sections for AR Aging and Customer Balances alongside Trial Balance and Inventory Valuation.
+- Accounts Receivable page link to Financial Reporting AR reports.
+- Posted AR invoices only; Draft, Pending Approval, Approved, Rejected, and Voided invoices are excluded.
+- Paid zero-open invoices are excluded by default and included only when `include_zero_balance=true`.
+- Current open amounts and payment statuses reflect Cash Receipt application effects through committed AR invoice balances.
+- Voided cash receipts do not reduce AR balances; unapplied Posted cash is shown separately when requested.
+- Aging buckets: Current, 1-30, 31-60, 61-90, and Over 90.
+- Customer Balance net balance equals open AR less unapplied cash when unapplied cash is included.
+- Multi-currency totals are grouped by currency and not silently mixed.
+- GET report calls do not mutate CSV data and do not append workflow operation audit events.
+
+Explicitly not implemented:
+
+- Collections workflows.
+- Customer statement generation.
+- Cash Management bank reconciliation.
+- Fixed Assets or financial close.
+- CSV export; this remains a near-term reporting follow-up.
 
 ## Current Workflow Gaps
 
 - Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
 - ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, and Cycle Counts.
 - Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, and `cycle_count_lines.csv`.
-- Reporting APIs beyond Trial Balance and Inventory Valuation.
+- Reporting APIs beyond Trial Balance, Inventory Valuation, AR Aging, and Customer Balances.
 - No role-aware workflow gates.
 
 ## Target ERP Workflow Status
@@ -769,7 +799,8 @@ Explicitly not implemented:
 | FA-02 Depreciation Schedule | No depreciation schedule table found | Missing |
 | FA-03 Asset Transfer/Disposal | No fixed asset lifecycle records found | Missing |
 | INV-05 Inventory Valuation | `GET /api/erp/reports/inventory-valuation`, Financial Reporting Inventory Valuation UI, Inventory page link | Implemented as read-only report |
-| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/inventory-valuation`, Financial Reporting Trial Balance and Inventory Valuation UI | Trial Balance and Inventory Valuation implemented; broader reports missing |
+| AR-04 AR Aging and Customer Balances | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting AR report UI, Accounts Receivable page report link | Implemented as read-only reports |
+| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/inventory-valuation`, `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting report UI | Trial Balance, Inventory Valuation, AR Aging, and Customer Balances implemented; broader reporting package missing |
 | ERP Administration | Simulator config exists | ERP admin config missing |
 | RBAC/Audit | Empty monitoring schemas expose role fields | Enforcement and audit missing |
 

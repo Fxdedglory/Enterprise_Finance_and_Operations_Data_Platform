@@ -1016,7 +1016,7 @@ Paid
 
 ERP-07-02 sets newly posted invoices to `Unpaid` with `open_amount = total_amount`. ERP-07-03 Cash Receipts update posted invoice `open_amount` and move payment status to `Partially Paid` or `Paid`. Draft, Pending Approval, Approved, Rejected, and Voided invoices do not contribute to open AR helper balances.
 
-`ARInvoicesService.get_open_invoice_balance` returns a posted unpaid/partially-paid invoice balance snapshot. `ARInvoicesService.customer_open_balance` aggregates posted open invoices by customer. `ARInvoicesService.is_cash_receipt_application_eligible` returns true only for posted invoices with open amount greater than zero. `ARInvoicesService.ar_aging_inputs` returns due date, invoice date, customer, invoice number, total amount, open amount, and payment status for future AR Aging.
+`ARInvoicesService.get_open_invoice_balance` returns a posted unpaid/partially-paid invoice balance snapshot. `ARInvoicesService.customer_open_balance` aggregates posted open invoices by customer. `ARInvoicesService.is_cash_receipt_application_eligible` returns true only for posted invoices with open amount greater than zero. `ARInvoicesService.ar_aging_inputs` returns due date, invoice date, customer, invoice number, total amount, open amount, and payment status for Cash Receipts and ERP-07-04 AR Aging reporting.
 
 AR Invoices validate required invoice number, customer, invoice date, due date, payment terms, currency, and invoice lines. Customers must exist and be Active for invoice creation. Credit Hold customers block posting unless a credit-hold override and reason are supplied. Revenue account codes are optional, but supplied codes must reference Active posting Chart of Accounts records. Posting requires posting date and a matching Open fiscal period. Posted and Voided invoices are immutable. Automated GL journal creation is documented as a near-term follow-up; persisted distribution rows retain accounting impact scaffolding.
 
@@ -1096,6 +1096,24 @@ Draft receipts persist receipt/application rows without mutating AR invoices. Po
 Cash Receipts validate unique required receipt number, Active customer, required receipt date, required payment method, payment reference for ACH/Check/Wire/Card/Electronic methods, uppercase three-letter currency, positive receipt amount, same-customer Posted AR invoices, positive application amounts within open invoice balance, nonnegative discounts/writeoffs, Open fiscal period on posting, Draft-only edits, Posted-only voids, and immutable Voided receipts.
 
 Helper surfaces include posted cash receipt history, unapplied cash, customer balance reporting with unapplied cash offset, adjusted AR aging inputs based on invoice open balances, and eligible AR invoice lookup for application selection. Automated GL journal creation, bank deposit matching, and bank reconciliation remain future work.
+
+## ERP-07-04 AR Reporting Data Model
+
+ERP-07-04 adds read-only reports and does not add a new operational CSV file. AR Aging and Customer Balance reports derive from:
+
+- `data/erp/customers.csv`.
+- `data/erp/ar_invoices.csv`.
+- `data/erp/ar_invoice_lines.csv` for future detail drill-through compatibility.
+- `data/erp/cash_receipts.csv`.
+- `data/erp/cash_receipt_applications.csv`.
+
+AR Aging includes Posted AR invoices only. Draft, Pending Approval, Approved, Rejected, and Voided invoices are excluded. Open invoices with `open_amount > 0` are included by default. Paid zero-open invoices are included only when `include_zero_balance=true`. Cash Receipt application effects are reflected through the current committed invoice `open_amount` and `payment_status`. Voided cash receipts do not contribute to last-receipt dates or unapplied cash totals.
+
+AR Aging row fields include customer id, customer number, customer name, customer status, invoice id, invoice number, invoice date, due date, payment terms, currency, total amount, open amount, payment status, days past due, aging bucket, last receipt date, credit hold, and invoice eligibility.
+
+Customer Balance row fields include customer id, customer number, customer name, customer status, default currency, currency, credit limit, open invoice count, total invoice amount, total open amount, current amount, past due amount, unapplied cash amount, net balance, oldest due date, max days past due, credit hold, and invoice eligibility.
+
+Report totals are grouped by currency through `totals_by_currency`. Top-level totals are populated only for single-currency result sets; multi-currency result sets keep top-level money totals at zero and expose grouped totals to avoid silent currency mixing. Customer Balance `net_balance` equals `total_open_amount - unapplied_cash_amount` when unapplied cash is included. GET report calls are read-only and do not append workflow operation audit events.
 
 ## ERP-06-01 Inventory Operational Files
 

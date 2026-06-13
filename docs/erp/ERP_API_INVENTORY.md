@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, and Cash Receipts with invoice application, posted invoice balance updates, void reversal, and unapplied cash helpers. Cash Management, bank reconciliation, AR aging reports, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, and broader close workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, and Cash Receipt backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes.
 
 ## Request Models
 
@@ -31,6 +31,7 @@ Current request models:
 | `JournalEntryUpdateRequest` | `journal_date`, `posting_date`, `period_id`, `source`, `description`, `lines`, `actor` | `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/commit` |
 | `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
 | `TrialBalanceFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `include_zero_activity` | `GET /api/erp/reports/trial-balance` query parameters |
+| `ARReportFilters` | `as_of_date`, `customer_id`, `customer_number`, `customer_status`, `currency`, `aging_bucket`, `include_zero_balance`, `include_unapplied_cash` | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances` query parameters |
 | `VendorCreateRequest` | `vendor_number`, `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, `status`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/commit` |
 | `VendorUpdateRequest` | `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/commit` |
 | `VendorStatusRequest` | `status`, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/status/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` |
@@ -254,6 +255,30 @@ filters_applied
 ```
 
 Trial Balance includes only Journal Entries with `status = Posted`. Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded. The endpoint is read-only and does not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-03-04.
+
+### ERP Reports Accounts Receivable
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/reports/ar-aging` | Return a read-only AR Aging report over Posted AR invoices, current open amounts, customer status, and posted cash receipt history | None |
+| GET | `/api/erp/reports/customer-balances` | Return a read-only Customer Balance report over Posted AR invoices, customer master data, and optional unapplied Posted cash receipts | None |
+
+Supported query filters:
+
+```text
+as_of_date
+customer_id
+customer_number
+customer_status
+currency
+aging_bucket
+include_zero_balance
+include_unapplied_cash
+```
+
+AR Aging row fields include customer id/number/name/status, invoice id/number/date/due date, payment terms, currency, total amount, open amount, payment status, days past due, aging bucket, last receipt date, credit hold, and invoice eligibility. Customer Balance row fields include customer id/number/name/status, default currency, currency, credit limit, open invoice count, total invoice amount, total open amount, current amount, past due amount, unapplied cash amount, net balance, oldest due date, max days past due, credit hold, and invoice eligibility.
+
+AR Aging bucket totals include Current, 1-30, 31-60, 61-90, Over 90, total open amount, invoice count, and customer count. Customer Balance totals include customer count, open invoice count, total open amount, current amount, past due amount, unapplied cash amount, net balance, and credit-hold customer count. Totals are grouped by currency through `totals_by_currency`; top-level totals are populated only when a single currency is present. GET report calls are read-only and do not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-07-04.
 
 ### ERP Reports Inventory Valuation
 
@@ -594,7 +619,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders Trial Balance and Inventory Valuation reports. Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -649,7 +674,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Inventory Valuation:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, and Inventory Valuation:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -657,7 +682,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
-| GET | `/api/erp/reports/ar-aging` | Read future AR aging report |
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 | POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
@@ -818,6 +842,15 @@ Implemented tests in `tests/test_erp_cash_receipts.py`:
 - Posted receipts are immutable except void.
 - Void commit restores invoice open amount/payment status and appends audit.
 - Invalid status transitions are rejected.
+
+Implemented tests in `tests/test_erp_ar_reports.py`:
+
+- AR Aging and Customer Balance endpoints return clean empty reports.
+- Draft, Pending Approval, Approved, Rejected, and Voided AR invoices are excluded.
+- Posted unpaid invoices are included; Paid zero-open invoices are excluded by default and included when requested.
+- Partial and full cash receipt effects are reflected through invoice `open_amount` and `payment_status`.
+- Voided cash receipts do not reduce AR report balances.
+- Days past due, aging buckets, bucket totals, customer balance aggregation, unapplied cash, net balance, filters, multi-currency grouped totals, CSV immutability, and no-audit behavior are covered.
 
 Implemented tests in `tests/test_erp_purchase_requisitions.py`:
 

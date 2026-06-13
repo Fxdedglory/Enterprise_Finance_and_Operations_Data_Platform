@@ -27,7 +27,7 @@ Already present:
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, and Financial Reporting pages; Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
-- Financial Reporting page with the ERP-03-04 Trial Balance report.
+- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, and ERP-07-04 AR Aging and Customer Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
@@ -45,12 +45,13 @@ Already present:
 - ERP-07-01 Accounts Receivable Customer Management workflow with modal preview, confirmed commit, CSV persistence, invoice-eligibility and credit-hold helpers, balance scaffold, and audit append.
 - ERP-07-02 Accounts Receivable AR Invoices workflow with modal preview, confirmed commit, header/line/distribution CSV persistence, approval/post/void transitions, credit-hold posting controls, open-balance helpers, AR aging input helper, and audit append.
 - ERP-07-03 Accounts Receivable Cash Receipts workflow with modal preview, confirmed commit, header/application CSV persistence, eligible invoice application, posted invoice balance updates, void reversal, unapplied cash helper, and audit append.
+- ERP-07-04 Accounts Receivable AR Aging and Customer Balance read-only reports over Posted AR invoices, customer master data, cash receipt effects, unapplied cash, and currency-grouped totals.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR aging, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -649,7 +650,7 @@ Explicitly not implemented in ERP-06-04:
 
 ## Sprint ERP-07: Accounts Receivable Foundations
 
-Status: Customer Management implemented as ERP-07-01. AR Invoices implemented as ERP-07-02. Cash Receipts implemented as ERP-07-03. AR aging reports, collections, credit memos/reversals, and full customer statements remain unimplemented.
+Status: Customer Management implemented as ERP-07-01. AR Invoices implemented as ERP-07-02. Cash Receipts implemented as ERP-07-03. AR Aging and Customer Balance reports implemented as ERP-07-04. Collections, credit memos/reversals, and full customer statements remain unimplemented.
 
 ERP-07-01 implemented:
 
@@ -682,7 +683,7 @@ Explicitly not implemented in ERP-07-01:
 
 - AR invoice entry, approval, posting, voiding, and balance updates, implemented later in ERP-07-02.
 - Cash receipt entry or cash application, implemented later in ERP-07-03.
-- AR aging, customer statements, collections, and credit override workflow.
+- AR aging, implemented later in ERP-07-04; customer statements, collections, and credit override workflow remain future work.
 - General Ledger posting for AR subledger activity.
 
 ERP-07-02 implemented:
@@ -699,7 +700,7 @@ ERP-07-02 implemented:
 - Optional revenue account validation through Chart of Accounts when line account codes are supplied.
 - Posting-date validation through the Fiscal Periods Open-period helper.
 - Accounting impact preview and persisted AR invoice distribution rows for debit receivables and credit revenue/tax/shipping plus discount offsets.
-- Open AR invoice balance helper, customer open balance helper, cash receipt application eligibility helper, and AR aging input helper for Cash Receipts and future AR Aging workflows.
+- Open AR invoice balance helper, customer open balance helper, cash receipt application eligibility helper, and AR aging input helper for Cash Receipts and ERP-07-04 AR Aging reports.
 - Accounts Receivable page with Customer Management and AR Invoices sections, invoice table, create/edit/action modal, line-entry grid, live totals, accounting preview, credit-hold warning, validation errors, preview state, and confirmed commit.
 
 ERP-07-02 validation:
@@ -727,7 +728,7 @@ ERP-07-02 validation:
 Explicitly not implemented in ERP-07-02:
 
 - Cash receipt entry or cash application, implemented later in ERP-07-03.
-- AR aging report UI/API beyond the helper input surface.
+- AR aging report UI/API beyond the helper input surface, implemented later in ERP-07-04.
 - Customer statements, collections workflows, credit memos, and posted invoice reversal workflows.
 - Automated General Ledger journal entry creation for AR invoice posting.
 
@@ -769,10 +770,43 @@ ERP-07-03 validation:
 
 Explicitly not implemented in ERP-07-03:
 
-- AR aging report UI/API beyond the adjusted helper input surface.
+- AR aging report UI/API beyond the adjusted helper input surface, implemented later in ERP-07-04.
 - Collections workflows, customer statements, credit memos, and posted AR invoice reversal workflows.
 - Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
 - Automated General Ledger journal entry creation for cash receipt posting.
+
+ERP-07-04 implemented:
+
+- `app/backend/erp_ar_reports.py` read-only reporting service.
+- `GET /api/erp/reports/ar-aging`.
+- `GET /api/erp/reports/customer-balances`.
+- Financial Reporting page AR Aging section with as-of date, customer, status, currency, aging bucket, and zero-balance filters; bucket totals; table; empty state; and error state.
+- Financial Reporting page Customer Balance section with as-of date, customer, status, currency, zero-balance, and unapplied-cash filters; balance totals; table; empty state; and error state.
+- Accounts Receivable page link to AR reports.
+- Posted AR invoice inclusion only; Draft, Pending Approval, Approved, Rejected, and Voided AR invoices excluded.
+- Paid zero-open invoice inclusion only when requested.
+- Cash Receipt effects reflected through invoice `open_amount` and `payment_status`.
+- Unapplied Posted cash shown separately and used in Customer Balance net balance when requested.
+- Currency-grouped totals to prevent silent multi-currency mixing.
+- Read-only GET behavior with no CSV mutation and no workflow audit append.
+
+ERP-07-04 validation:
+
+- Empty AR Aging and Customer Balance reports return HTTP 200.
+- Non-Posted AR invoice statuses are excluded.
+- Posted unpaid, Partially Paid, and optional Paid zero-open invoices report correctly.
+- Voided cash receipts do not reduce AR balances.
+- Days past due, Current, 1-30, 31-60, 61-90, and Over 90 buckets calculate correctly.
+- AR Aging bucket totals, Customer Balance aggregation, unapplied cash, net balance, customer/status/currency/as-of filters, multi-currency totals, report immutability, and no-audit behavior are covered in `tests/test_erp_ar_reports.py`.
+
+Explicitly not implemented in ERP-07-04:
+
+- Collections workflows.
+- Customer statements.
+- Credit memos or posted AR invoice reversal workflows.
+- Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
+- Fixed Assets and financial close.
+- CSV export; this remains a near-term reporting follow-up.
 
 ## Later Domain Sprints
 
@@ -783,7 +817,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-6. AR aging reports, statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
+6. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.

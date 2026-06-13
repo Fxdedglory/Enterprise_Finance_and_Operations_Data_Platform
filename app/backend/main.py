@@ -32,6 +32,7 @@ from app.backend.erp_ar_invoices import (
     ARInvoicesService,
     ARInvoiceUpdateRequest,
 )
+from app.backend.erp_ar_reports import ARReportFilters, ARReportsService
 from app.backend.erp_cash_receipts import (
     CashReceiptActionRequest,
     CashReceiptApplyRequest,
@@ -566,6 +567,11 @@ cash_receipts_service = CashReceiptsService(
     customer_management_service=customer_management_service,
     ar_invoices_service=ar_invoices_service,
     fiscal_periods_service=fiscal_periods_service,
+)
+ar_reports_service = ARReportsService(
+    customer_management_service=customer_management_service,
+    ar_invoices_service=ar_invoices_service,
+    cash_receipts_service=cash_receipts_service,
 )
 inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
 warehouses_service = WarehousesService()
@@ -1326,6 +1332,56 @@ def inventory_valuation_report(
             item_type=item_type.strip(),
             valuation_method=valuation_method.strip(),
             include_zero_quantity=include_zero_quantity,
+        )
+    )
+
+
+@app.get("/api/erp/reports/ar-aging")
+def ar_aging_report(
+    as_of_date: str = "",
+    customer_id: str = "",
+    customer_number: str = "",
+    customer_status: str = "",
+    currency: str = "",
+    aging_bucket: str = "",
+    include_zero_balance: bool = False,
+    include_unapplied_cash: bool = False,
+) -> dict[str, Any]:
+    return ar_reports_service.build_ar_aging_report(
+        ARReportFilters(
+            as_of_date=as_of_date.strip(),
+            customer_id=customer_id.strip(),
+            customer_number=customer_number.strip(),
+            customer_status=customer_status.strip(),
+            currency=currency.strip().upper(),
+            aging_bucket=aging_bucket.strip(),
+            include_zero_balance=include_zero_balance,
+            include_unapplied_cash=include_unapplied_cash,
+        )
+    )
+
+
+@app.get("/api/erp/reports/customer-balances")
+def customer_balance_report(
+    as_of_date: str = "",
+    customer_id: str = "",
+    customer_number: str = "",
+    customer_status: str = "",
+    currency: str = "",
+    aging_bucket: str = "",
+    include_zero_balance: bool = False,
+    include_unapplied_cash: bool = False,
+) -> dict[str, Any]:
+    return ar_reports_service.build_customer_balance_report(
+        ARReportFilters(
+            as_of_date=as_of_date.strip(),
+            customer_id=customer_id.strip(),
+            customer_number=customer_number.strip(),
+            customer_status=customer_status.strip(),
+            currency=currency.strip().upper(),
+            aging_bucket=aging_bucket.strip(),
+            include_zero_balance=include_zero_balance,
+            include_unapplied_cash=include_unapplied_cash,
         )
     )
 

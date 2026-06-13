@@ -1066,6 +1066,40 @@ td {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+.ar-report-totals {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.currency-total-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: -8px 16px 16px;
+}
+
+.currency-total-list div {
+  min-height: 54px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.currency-total-list span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.currency-total-list strong {
+  color: #172026;
+  font-size: 14px;
+}
+
 .trial-balance-totals div {
   min-height: 72px;
   display: grid;
@@ -1401,7 +1435,8 @@ td {
   .preview-summary,
   .journal-totals,
   .report-filter-grid,
-  .trial-balance-totals {
+  .trial-balance-totals,
+  .currency-total-list {
     grid-template-columns: 1fr;
   }
 

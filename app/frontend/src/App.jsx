@@ -305,11 +305,12 @@ const erpPageConfig = {
     ],
   },
   "Financial Reporting": {
-    description: "Review posted General Ledger activity through finance-ready reporting views.",
+    description: "Review posted ledger, inventory, and Accounts Receivable activity through finance-ready reporting views.",
     statusCards: [
       ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
-      ["AP / AR Aging", "Pending", "Aging reports need invoice and cash/payment workflow records."],
-      ["Inventory / Assets", "Pending", "Valuation and asset reporting await committed subledger records."],
+      ["AR Aging", "Active", "Posted AR invoices are aged by open balance, due date, customer status, and currency."],
+      ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer and currency."],
+      ["Inventory Valuation", "Active", "Posted inventory transactions are valued using Item Master Standard Cost."],
     ],
   },
   "ERP Administration": {
@@ -335,6 +336,7 @@ const customerStatuses = ["Draft", "Active", "Credit Hold", "Blocked", "Inactive
 const customerTypes = ["Commercial", "Government", "Healthcare", "Education", "Individual", "Other"];
 const customerPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const arAgingBuckets = ["Current", "1-30", "31-60", "61-90", "Over 90"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
 const cashReceiptPaymentMethods = ["ACH", "Check", "Wire", "Card", "Electronic", "Cash", "Manual"];
@@ -878,6 +880,46 @@ const emptyInventoryValuationReport = {
   valuation_method_basis: "Standard Cost",
 };
 
+const emptyArAgingReport = {
+  report: "AR Aging",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  as_of_date: "",
+  currency: "",
+  current_amount: "0.00",
+  bucket_1_30_amount: "0.00",
+  bucket_31_60_amount: "0.00",
+  bucket_61_90_amount: "0.00",
+  bucket_over_90_amount: "0.00",
+  total_open_amount: "0.00",
+  invoice_count: 0,
+  customer_count: 0,
+  totals_by_currency: [],
+  generated_at: "",
+  filters_applied: {},
+};
+
+const emptyCustomerBalanceReport = {
+  report: "Customer Balances",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  as_of_date: "",
+  currency: "",
+  customer_count: 0,
+  open_invoice_count: 0,
+  total_open_amount: "0.00",
+  total_current_amount: "0.00",
+  total_past_due_amount: "0.00",
+  total_unapplied_cash_amount: "0.00",
+  total_net_balance: "0.00",
+  credit_hold_customer_count: 0,
+  totals_by_currency: [],
+  generated_at: "",
+  filters_applied: {},
+};
+
 function defaultTrialBalanceFilters() {
   return {
     fiscal_year: "",
@@ -901,6 +943,30 @@ function defaultInventoryValuationFilters() {
     item_type: "",
     valuation_method: "",
     include_zero_quantity: false,
+  };
+}
+
+function defaultArAgingFilters() {
+  return {
+    as_of_date: todayIso(),
+    customer_id: "",
+    customer_number: "",
+    customer_status: "",
+    currency: "",
+    aging_bucket: "",
+    include_zero_balance: false,
+  };
+}
+
+function defaultCustomerBalanceFilters() {
+  return {
+    as_of_date: todayIso(),
+    customer_id: "",
+    customer_number: "",
+    customer_status: "",
+    currency: "",
+    include_zero_balance: false,
+    include_unapplied_cash: true,
   };
 }
 
@@ -2169,6 +2235,14 @@ function App() {
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
   const [inventoryValuationError, setInventoryValuationError] = useState("");
+  const [arAgingReport, setArAgingReport] = useState(emptyArAgingReport);
+  const [arAgingFilters, setArAgingFilters] = useState(() => defaultArAgingFilters());
+  const [arAgingLoading, setArAgingLoading] = useState(false);
+  const [arAgingError, setArAgingError] = useState("");
+  const [customerBalanceReport, setCustomerBalanceReport] = useState(emptyCustomerBalanceReport);
+  const [customerBalanceFilters, setCustomerBalanceFilters] = useState(() => defaultCustomerBalanceFilters());
+  const [customerBalanceLoading, setCustomerBalanceLoading] = useState(false);
+  const [customerBalanceError, setCustomerBalanceError] = useState("");
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -2526,6 +2600,40 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setInventoryValuationLoading(false);
+    }
+  }, []);
+
+  const fetchArAgingReport = useCallback(async (filters) => {
+    setArAgingLoading(true);
+    setArAgingError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/ar-aging${trialBalanceQuery(filters)}`);
+      setArAgingReport(payload);
+      setMessage(`AR Aging refreshed with ${formatNumber(payload.row_count ?? 0)} invoice rows`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "AR Aging unavailable";
+      setArAgingReport(emptyArAgingReport);
+      setArAgingError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setArAgingLoading(false);
+    }
+  }, []);
+
+  const fetchCustomerBalanceReport = useCallback(async (filters) => {
+    setCustomerBalanceLoading(true);
+    setCustomerBalanceError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/customer-balances${trialBalanceQuery(filters)}`);
+      setCustomerBalanceReport(payload);
+      setMessage(`Customer Balances refreshed with ${formatNumber(payload.row_count ?? 0)} customer rows`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Customer Balances unavailable";
+      setCustomerBalanceReport(emptyCustomerBalanceReport);
+      setCustomerBalanceError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setCustomerBalanceLoading(false);
     }
   }, []);
 
@@ -3732,8 +3840,10 @@ function App() {
     if (active === "Financial Reporting") {
       fetchTrialBalanceReport(trialBalanceFilters);
       fetchInventoryValuationReport(inventoryValuationFilters);
+      fetchArAgingReport(arAgingFilters);
+      fetchCustomerBalanceReport(customerBalanceFilters);
     }
-  }, [active, fetchInventoryValuationReport, fetchTrialBalanceReport]);
+  }, [active, fetchArAgingReport, fetchCustomerBalanceReport, fetchInventoryValuationReport, fetchTrialBalanceReport]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -5116,6 +5226,26 @@ function App() {
     fetchInventoryValuationReport(nextFilters);
   }
 
+  function updateArAgingFilter(field, value) {
+    setArAgingFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetArAgingFilters() {
+    const nextFilters = defaultArAgingFilters();
+    setArAgingFilters(nextFilters);
+    fetchArAgingReport(nextFilters);
+  }
+
+  function updateCustomerBalanceFilter(field, value) {
+    setCustomerBalanceFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetCustomerBalanceFilters() {
+    const nextFilters = defaultCustomerBalanceFilters();
+    setCustomerBalanceFilters(nextFilters);
+    fetchCustomerBalanceReport(nextFilters);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -5183,6 +5313,8 @@ function App() {
                 ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Inventory"
                 ? "Inventory: item master, warehouses, and inventory transactions use modal preview, confirmed commit, CSV persistence, stock balances, and workflow audit append."
+                : active === "Financial Reporting"
+                ? "Financial Reporting: Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports read posted ERP records without workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -5256,10 +5388,24 @@ function App() {
 
         {active === "Financial Reporting" && (
           <FinancialReportingPage
+            arAgingError={arAgingError}
+            arAgingFilters={arAgingFilters}
+            arAgingLoading={arAgingLoading}
+            arAgingReport={arAgingReport}
+            customerBalanceError={customerBalanceError}
+            customerBalanceFilters={customerBalanceFilters}
+            customerBalanceLoading={customerBalanceLoading}
+            customerBalanceReport={customerBalanceReport}
             inventoryValuationError={inventoryValuationError}
             inventoryValuationFilters={inventoryValuationFilters}
             inventoryValuationLoading={inventoryValuationLoading}
             inventoryValuationReport={inventoryValuationReport}
+            onArAgingFilterChange={updateArAgingFilter}
+            onArAgingReset={resetArAgingFilters}
+            onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
+            onCustomerBalanceFilterChange={updateCustomerBalanceFilter}
+            onCustomerBalanceReset={resetCustomerBalanceFilters}
+            onCustomerBalanceRun={() => fetchCustomerBalanceReport(customerBalanceFilters)}
             onInventoryValuationFilterChange={updateInventoryValuationFilter}
             onInventoryValuationReset={resetInventoryValuationFilters}
             onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
@@ -5322,6 +5468,7 @@ function App() {
             onPreview={previewCustomerWorkflow}
             onPreviewArInvoice={previewArInvoiceWorkflow}
             onPreviewCashReceipt={previewCashReceiptWorkflow}
+            onOpenArReports={() => navigateToSection("Financial Reporting")}
             onRefresh={loadCustomers}
             onRefreshArInvoices={loadArInvoices}
             onRefreshCashReceipts={loadCashReceipts}
@@ -5943,6 +6090,7 @@ function AccountsReceivablePage({
   onPreview,
   onPreviewArInvoice,
   onPreviewCashReceipt,
+  onOpenArReports,
   onRefresh,
   onRefreshArInvoices,
   onRefreshCashReceipts,
@@ -6096,7 +6244,11 @@ function AccountsReceivablePage({
             ]}
           />
           <div className="status-detail">
-            <strong>AR Aging, collections, and credit memo reversals remain future workflows.</strong>
+            <strong>AR Aging and Customer Balance reports are available in Financial Reporting.</strong>
+            <button className="control-button compact" onClick={onOpenArReports} type="button">
+              <ClipboardList size={16} />
+              <span>Open AR Reports</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -12700,10 +12852,24 @@ function PurchaseOrderModal({
 }
 
 function FinancialReportingPage({
+  arAgingError,
+  arAgingFilters,
+  arAgingLoading,
+  arAgingReport,
+  customerBalanceError,
+  customerBalanceFilters,
+  customerBalanceLoading,
+  customerBalanceReport,
   inventoryValuationError,
   inventoryValuationFilters,
   inventoryValuationLoading,
   inventoryValuationReport,
+  onArAgingFilterChange,
+  onArAgingReset,
+  onArAgingRun,
+  onCustomerBalanceFilterChange,
+  onCustomerBalanceReset,
+  onCustomerBalanceRun,
   onInventoryValuationFilterChange,
   onInventoryValuationReset,
   onInventoryValuationRun,
@@ -12717,8 +12883,12 @@ function FinancialReportingPage({
 }) {
   const trialRows = trialBalanceReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
+  const arAgingRows = arAgingReport?.rows ?? [];
+  const customerBalanceRows = customerBalanceReport?.rows ?? [];
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
+  const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
+  const customerBalanceMultiCurrency = (customerBalanceReport?.totals_by_currency?.length ?? 0) > 1;
 
   return (
     <>
@@ -12727,8 +12897,15 @@ function FinancialReportingPage({
         <Metric label="Balance" value={trialBalanceReport?.is_balanced ? "Balanced" : "Out"} tone={balanceTone} />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
+        <Metric label="AR aging rows" value={formatNumber(arAgingReport?.row_count ?? arAgingRows.length)} tone="teal" />
+        <Metric label="Open AR" value={arAgingMultiCurrency ? "Grouped" : formatMoney(arAgingReport?.total_open_amount)} tone="violet" />
+        <Metric label="Customers" value={formatNumber(customerBalanceReport?.customer_count)} tone="teal" />
+        <Metric
+          label="Net AR"
+          value={customerBalanceMultiCurrency ? "Grouped" : formatMoney(customerBalanceReport?.total_net_balance)}
+          tone="green"
+        />
         <Metric label="Missing costs" value={formatNumber(missingCostCount)} tone={missingCostCount ? "amber" : "green"} />
-        <Metric label="Valuation" value={inventoryValuationReport?.valuation_method_basis || "Standard Cost"} tone="violet" />
       </section>
 
       <section className="content-grid">
@@ -12818,13 +12995,105 @@ function FinancialReportingPage({
           )}
         </Panel>
 
+        <Panel title="AR Aging" meta={arAgingLoading ? "loading" : arAgingReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Ages Posted AR invoices by due date and current open amount. Draft, approval, rejected, and voided invoices are excluded.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={arAgingLoading} onClick={onArAgingReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={arAgingLoading} onClick={onArAgingRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <ArAgingFilters
+            filters={arAgingFilters}
+            loading={arAgingLoading}
+            onFilterChange={onArAgingFilterChange}
+          />
+
+          {arAgingError && (
+            <ValidationErrors errors={[{ field: "ar_aging", code: "load_failed", message: arAgingError }]} />
+          )}
+
+          <ArAgingTotals report={arAgingReport} />
+
+          {arAgingRows.length ? (
+            <ArAgingTable rows={arAgingRows} />
+          ) : (
+            <div className="empty-state tall">
+              No open Posted AR invoices match the current filters. Posted invoices with open balances will appear here after AR invoice and cash receipt workflows update balances.
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Customer Balances"
+          meta={customerBalanceLoading ? "loading" : customerBalanceReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Aggregates customer open receivables, current and past-due exposure, credit hold status, and unapplied cash visibility.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={customerBalanceLoading}
+                onClick={onCustomerBalanceReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={customerBalanceLoading}
+                onClick={onCustomerBalanceRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <CustomerBalanceFilters
+            filters={customerBalanceFilters}
+            loading={customerBalanceLoading}
+            onFilterChange={onCustomerBalanceFilterChange}
+          />
+
+          {customerBalanceError && (
+            <ValidationErrors
+              errors={[{ field: "customer_balances", code: "load_failed", message: customerBalanceError }]}
+            />
+          )}
+
+          <CustomerBalanceTotals report={customerBalanceReport} />
+
+          {customerBalanceRows.length ? (
+            <CustomerBalanceTable rows={customerBalanceRows} />
+          ) : (
+            <div className="empty-state tall">
+              No customer balances match the current filters. Posted AR invoices and unapplied Posted cash receipts will appear here when available.
+            </div>
+          )}
+        </Panel>
+
         <Panel title="Report Controls" meta="read only">
           <ReadinessCards
             cards={[
-              ["Posted Only", "Enforced", "Trial Balance and Inventory Valuation both exclude draft and voided source activity."],
+              ["Posted Only", "Enforced", "Trial Balance, Inventory Valuation, and AR reports exclude draft and voided source activity."],
               ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
-              ["Inventory Cost", "Standard", "Average Cost and FIFO operational costing remain future Inventory work."],
-              ["CSV Export", "Follow-up", "CSV export is documented as a near-term reporting enhancement."],
+              ["Currency", "Grouped", "AR Aging and Customer Balance totals are grouped by currency when more than one currency is present."],
+              ["CSV Export", "Follow-up", "Report CSV export remains documented as a near-term enhancement."],
             ]}
           />
         </Panel>
@@ -12991,6 +13260,158 @@ function InventoryValuationFilters({ filters, loading, onFilterChange }) {
   );
 }
 
+function ArAgingFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Customer number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("customer_number", event.target.value)}
+          placeholder="C-100"
+          value={filters.customer_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Customer status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("customer_status", event.target.value)}
+          value={filters.customer_status}
+        >
+          <option value="">All statuses</option>
+          {customerStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Currency</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("currency", event.target.value)}
+          value={filters.currency}
+        >
+          <option value="">All currencies</option>
+          {customerCurrencies.map((currency) => (
+            <option key={currency} value={currency}>
+              {currency}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Aging bucket</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("aging_bucket", event.target.value)}
+          value={filters.aging_bucket}
+        >
+          <option value="">All buckets</option>
+          {arAgingBuckets.map((bucket) => (
+            <option key={bucket} value={bucket}>
+              {bucket}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_balance)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_balance", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero balance</span>
+      </label>
+    </div>
+  );
+}
+
+function CustomerBalanceFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Customer number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("customer_number", event.target.value)}
+          placeholder="C-100"
+          value={filters.customer_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Customer status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("customer_status", event.target.value)}
+          value={filters.customer_status}
+        >
+          <option value="">All statuses</option>
+          {customerStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Currency</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("currency", event.target.value)}
+          value={filters.currency}
+        >
+          <option value="">All currencies</option>
+          {customerCurrencies.map((currency) => (
+            <option key={currency} value={currency}>
+              {currency}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_balance)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_balance", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero balance</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_unapplied_cash)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_unapplied_cash", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include unapplied cash</span>
+      </label>
+    </div>
+  );
+}
+
 function TrialBalanceTotals({ report }) {
   const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
   return (
@@ -13047,6 +13468,89 @@ function InventoryValuationTotals({ report }) {
         <span>Missing costs</span>
         <strong>{formatNumber(report?.missing_cost_count)}</strong>
       </div>
+    </div>
+  );
+}
+
+function ArAgingTotals({ report }) {
+  const totalsByCurrency = report?.totals_by_currency ?? [];
+  return (
+    <>
+      <div className="trial-balance-totals ar-report-totals balanced">
+        <div>
+          <span>Current</span>
+          <strong>{formatMoney(report?.current_amount)}</strong>
+        </div>
+        <div>
+          <span>1-30</span>
+          <strong>{formatMoney(report?.bucket_1_30_amount)}</strong>
+        </div>
+        <div>
+          <span>31-60</span>
+          <strong>{formatMoney(report?.bucket_31_60_amount)}</strong>
+        </div>
+        <div>
+          <span>61-90</span>
+          <strong>{formatMoney(report?.bucket_61_90_amount)}</strong>
+        </div>
+        <div>
+          <span>Over 90</span>
+          <strong>{formatMoney(report?.bucket_over_90_amount)}</strong>
+        </div>
+        <div>
+          <span>Total open</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_open_amount)}</strong>
+        </div>
+      </div>
+      {totalsByCurrency.length > 1 && <CurrencyTotals totals={totalsByCurrency} valueField="total_open_amount" />}
+    </>
+  );
+}
+
+function CustomerBalanceTotals({ report }) {
+  const totalsByCurrency = report?.totals_by_currency ?? [];
+  return (
+    <>
+      <div className="trial-balance-totals ar-report-totals balanced">
+        <div>
+          <span>Customers</span>
+          <strong>{formatNumber(report?.customer_count)}</strong>
+        </div>
+        <div>
+          <span>Open invoices</span>
+          <strong>{formatNumber(report?.open_invoice_count)}</strong>
+        </div>
+        <div>
+          <span>Open AR</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_open_amount)}</strong>
+        </div>
+        <div>
+          <span>Current</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_current_amount)}</strong>
+        </div>
+        <div>
+          <span>Past due</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_past_due_amount)}</strong>
+        </div>
+        <div>
+          <span>Net balance</span>
+          <strong>{totalsByCurrency.length > 1 ? "Grouped" : formatMoney(report?.total_net_balance)}</strong>
+        </div>
+      </div>
+      {totalsByCurrency.length > 1 && <CurrencyTotals totals={totalsByCurrency} valueField="total_net_balance" />}
+    </>
+  );
+}
+
+function CurrencyTotals({ totals, valueField }) {
+  return (
+    <div className="currency-total-list">
+      {totals.map((total) => (
+        <div key={total.currency}>
+          <span>{total.currency}</span>
+          <strong>{formatMoney(total[valueField])}</strong>
+        </div>
+      ))}
     </div>
   );
 }
@@ -13129,6 +13633,116 @@ function InventoryValuationTable({ rows }) {
                 </span>
               </td>
               <td>{row.valuation_note || "Standard Cost valuation."}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ArAgingTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th>Invoice</th>
+            <th>Invoice date</th>
+            <th>Due date</th>
+            <th>Terms</th>
+            <th>Currency</th>
+            <th>Total</th>
+            <th>Open</th>
+            <th>Payment</th>
+            <th>Days</th>
+            <th>Bucket</th>
+            <th>Last receipt</th>
+            <th>Credit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.invoice_id}>
+              <td>
+                <span>{row.customer_number}</span>
+                <small>{row.customer_name || row.customer_status}</small>
+              </td>
+              <td>{row.invoice_number}</td>
+              <td>{row.invoice_date || "None"}</td>
+              <td>{row.due_date || "None"}</td>
+              <td>{row.payment_terms || "None"}</td>
+              <td>{row.currency}</td>
+              <td>{formatMoney(row.total_amount)}</td>
+              <td>{formatMoney(row.open_amount)}</td>
+              <td>
+                <StatusBadge status={row.payment_status || "Unknown"} />
+              </td>
+              <td>{formatNumber(row.days_past_due)}</td>
+              <td>{row.aging_bucket}</td>
+              <td>{row.last_receipt_date || "None"}</td>
+              <td>
+                <span className={`status-badge ${row.credit_hold ? "credit" : row.invoice_eligible ? "active" : "blocked"}`}>
+                  {row.credit_hold ? "Hold" : row.invoice_eligible ? "Eligible" : "Blocked"}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CustomerBalanceTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Customer</th>
+            <th>Status</th>
+            <th>Currency</th>
+            <th>Credit limit</th>
+            <th>Open invoices</th>
+            <th>Total invoices</th>
+            <th>Open AR</th>
+            <th>Current</th>
+            <th>Past due</th>
+            <th>Unapplied cash</th>
+            <th>Net balance</th>
+            <th>Oldest due</th>
+            <th>Max days</th>
+            <th>Credit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.customer_id}-${row.currency}`}>
+              <td>
+                <span>{row.customer_number}</span>
+                <small>{row.customer_name}</small>
+              </td>
+              <td>
+                <StatusBadge status={row.customer_status || "Unknown"} />
+              </td>
+              <td>{row.currency || row.default_currency}</td>
+              <td>{formatMoney(row.credit_limit)}</td>
+              <td>{formatNumber(row.open_invoice_count)}</td>
+              <td>{formatMoney(row.total_invoice_amount)}</td>
+              <td>{formatMoney(row.total_open_amount)}</td>
+              <td>{formatMoney(row.current_amount)}</td>
+              <td>{formatMoney(row.past_due_amount)}</td>
+              <td>{formatMoney(row.unapplied_cash_amount)}</td>
+              <td>{formatMoney(row.net_balance)}</td>
+              <td>{row.oldest_due_date || "None"}</td>
+              <td>{formatNumber(row.max_days_past_due)}</td>
+              <td>
+                <span className={`status-badge ${row.credit_hold ? "credit" : row.invoice_eligible ? "active" : "blocked"}`}>
+                  {row.credit_hold ? "Hold" : row.invoice_eligible ? "Eligible" : "Blocked"}
+                </span>
+              </td>
             </tr>
           ))}
         </tbody>
