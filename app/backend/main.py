@@ -71,6 +71,15 @@ from app.backend.erp_fiscal_periods import (
     FiscalPeriodStatusRequest,
     FiscalPeriodUpdateRequest,
 )
+from app.backend.erp_fixed_asset_lifecycle import (
+    FixedAssetDisposalCreateRequest,
+    FixedAssetDisposalsService,
+    FixedAssetDisposalUpdateRequest,
+    FixedAssetLifecycleActionRequest,
+    FixedAssetTransferCreateRequest,
+    FixedAssetTransfersService,
+    FixedAssetTransferUpdateRequest,
+)
 from app.backend.erp_fixed_assets import (
     FixedAssetCapitalizationRequest,
     FixedAssetCreateRequest,
@@ -604,6 +613,15 @@ fixed_assets_service = FixedAssetsService(
 )
 fixed_assets_depreciation_service = FixedAssetsDepreciationService(
     fixed_assets_service=fixed_assets_service,
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
+fixed_asset_transfers_service = FixedAssetTransfersService(
+    fixed_assets_service=fixed_assets_service,
+)
+fixed_asset_disposals_service = FixedAssetDisposalsService(
+    fixed_assets_service=fixed_assets_service,
+    depreciation_service=fixed_assets_depreciation_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
 )
@@ -1574,6 +1592,170 @@ def commit_depreciation_schedule_action(
 ) -> dict[str, Any]:
     return fixed_assets_depreciation_service.commit_action(
         depreciation_schedule_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/fa/fixed-asset-transfers")
+def list_fixed_asset_transfers() -> dict[str, Any]:
+    transfers = fixed_asset_transfers_service.list_transfers()
+    return {"fixed_asset_transfers": transfers, "count": len(transfers)}
+
+
+@app.get("/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}")
+def get_fixed_asset_transfer(fixed_asset_transfer_id: str) -> dict[str, Any]:
+    return {
+        "fixed_asset_transfer": fixed_asset_transfers_service.get_transfer(
+            fixed_asset_transfer_id
+        )
+    }
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/preview")
+def preview_create_fixed_asset_transfer(
+    request: FixedAssetTransferCreateRequest,
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.preview_create(request)
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/commit")
+def commit_create_fixed_asset_transfer(
+    request: FixedAssetTransferCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/preview")
+def preview_update_fixed_asset_transfer(
+    fixed_asset_transfer_id: str,
+    request: FixedAssetTransferUpdateRequest,
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.preview_update(fixed_asset_transfer_id, request)
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/commit")
+def commit_update_fixed_asset_transfer(
+    fixed_asset_transfer_id: str,
+    request: FixedAssetTransferUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.commit_update(
+        fixed_asset_transfer_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/preview")
+def preview_fixed_asset_transfer_action(
+    fixed_asset_transfer_id: str,
+    action_key: str,
+    request: FixedAssetLifecycleActionRequest,
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.preview_action(
+        fixed_asset_transfer_id,
+        action_key,
+        request,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/commit")
+def commit_fixed_asset_transfer_action(
+    fixed_asset_transfer_id: str,
+    action_key: str,
+    request: FixedAssetLifecycleActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_transfers_service.commit_action(
+        fixed_asset_transfer_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/fa/fixed-asset-disposals")
+def list_fixed_asset_disposals() -> dict[str, Any]:
+    disposals = fixed_asset_disposals_service.list_disposals()
+    return {"fixed_asset_disposals": disposals, "count": len(disposals)}
+
+
+@app.get("/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}")
+def get_fixed_asset_disposal(fixed_asset_disposal_id: str) -> dict[str, Any]:
+    return {
+        "fixed_asset_disposal": fixed_asset_disposals_service.get_disposal(
+            fixed_asset_disposal_id
+        )
+    }
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/preview")
+def preview_create_fixed_asset_disposal(
+    request: FixedAssetDisposalCreateRequest,
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.preview_create(request)
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/commit")
+def commit_create_fixed_asset_disposal(
+    request: FixedAssetDisposalCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/preview")
+def preview_update_fixed_asset_disposal(
+    fixed_asset_disposal_id: str,
+    request: FixedAssetDisposalUpdateRequest,
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.preview_update(fixed_asset_disposal_id, request)
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/commit")
+def commit_update_fixed_asset_disposal(
+    fixed_asset_disposal_id: str,
+    request: FixedAssetDisposalUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.commit_update(
+        fixed_asset_disposal_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/preview")
+def preview_fixed_asset_disposal_action(
+    fixed_asset_disposal_id: str,
+    action_key: str,
+    request: FixedAssetLifecycleActionRequest,
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.preview_action(
+        fixed_asset_disposal_id,
+        action_key,
+        request,
+    )
+
+
+@app.post("/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/commit")
+def commit_fixed_asset_disposal_action(
+    fixed_asset_disposal_id: str,
+    action_key: str,
+    request: FixedAssetLifecycleActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return fixed_asset_disposals_service.commit_action(
+        fixed_asset_disposal_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes plus Depreciation Schedule routes with generation, draft update, submit, approve, reject, post, void, GL account validation, open-period posting validation, CSV persistence, helper surfaces, fixed asset book-value updates, and workflow audit append. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, asset transfers/disposals, and broader close workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, and Transfer/Disposal lifecycle routes with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, and broader close workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, and Depreciation Posting backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal backend routes.
 
 ## Request Models
 
@@ -77,6 +77,11 @@ Current request models:
 | `DepreciationScheduleGenerateRequest` | `schedule_number`, `asset_id`, `asset_number`, `depreciation_start_date`, `notes`, `actor` | `POST /api/erp/fa/depreciation-schedules/preview`, `POST /api/erp/fa/depreciation-schedules/commit` |
 | `DepreciationScheduleUpdateRequest` | Draft schedule `depreciation_start_date`, `notes`, `actor` | `POST /api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/preview`, `POST /api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/commit` |
 | `DepreciationScheduleActionRequest` | `actor`, `reason`, `posting_date`, `period_id` | `POST /api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/{action_key}/preview`, `POST /api/erp/fa/depreciation-schedules/{depreciation_schedule_id}/{action_key}/commit` |
+| `FixedAssetTransferCreateRequest` | `transfer_number`, `asset_id`, `asset_number`, `transfer_date`, target location/department/custodian, `reason_code`, `notes`, `actor` | `POST /api/erp/fa/fixed-asset-transfers/preview`, `POST /api/erp/fa/fixed-asset-transfers/commit` |
+| `FixedAssetTransferUpdateRequest` | Draft transfer asset reference, `transfer_date`, target location/department/custodian, `reason_code`, `notes`, `actor` | `POST /api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/preview`, `POST /api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/commit` |
+| `FixedAssetDisposalCreateRequest` | `disposal_number`, asset reference, disposal/posting dates, `period_id`, `disposal_method`, proceeds/costs, disposal GL account codes, buyer/reference/notes, `actor` | `POST /api/erp/fa/fixed-asset-disposals/preview`, `POST /api/erp/fa/fixed-asset-disposals/commit` |
+| `FixedAssetDisposalUpdateRequest` | Draft disposal asset reference, disposal/posting dates, `period_id`, `disposal_method`, proceeds/costs, disposal GL account codes, buyer/reference/notes, `actor` | `POST /api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/preview`, `POST /api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/commit` |
+| `FixedAssetLifecycleActionRequest` | `actor`, `reason`, optional `posting_date`, optional `period_id` | `POST /api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/preview`, `POST /api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/commit`, `POST /api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/preview`, `POST /api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/commit` |
 | `PurchaseRequisitionLineRequest` | `item_description`, `category`, `quantity`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in purchase requisition create and update requests |
 | `PurchaseRequisitionCreateRequest` | `requisition_number`, `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/commit` |
 | `PurchaseRequisitionUpdateRequest` | `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit` |
@@ -635,6 +640,36 @@ Asset type support is limited to Equipment, Vehicle, Furniture, Building, Leaseh
 
 ERP-08-02 supports Straight Line schedule generation for Active, Capitalized, depreciable assets. Posting validates the supplied posting date against an Open Fiscal Period, requires the asset depreciation expense and accumulated depreciation account codes to reference Active posting Chart of Accounts records, updates `fixed_assets.csv` accumulated depreciation and net book value, marks schedule lines Posted, and appends a Fixed Assets Depreciation audit event. GL journal creation and posted depreciation reversal remain documented future work.
 
+### ERP Fixed Assets Transfers
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/fa/fixed-asset-transfers` | List committed fixed asset transfer records | None |
+| GET | `/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}` | Read one committed fixed asset transfer record | None |
+| POST | `/api/erp/fa/fixed-asset-transfers/preview` | Validate and preview transfer creation | None |
+| POST | `/api/erp/fa/fixed-asset-transfers/commit` | Commit transfer creation to `data/erp/fixed_asset_transfers.csv` and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/preview` | Validate and preview Draft transfer update | None |
+| POST | `/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/commit` | Commit Draft transfer update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/preview` | Validate and preview `submit`, `approve`, `reject`, `post`, or `void` action | None |
+| POST | `/api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}/{action_key}/commit` | Commit supported transfer action and append audit; `post` updates asset location, department, and custodian | `X-Confirm-Generation: true` |
+
+ERP-08-03 transfer validation requires a unique transfer number, an existing Active and Capitalized asset, a transfer date, reason code, and at least one changed location, department, or custodian. Posted and Voided transfers are immutable. Transfer posting updates the fixed asset register without creating General Ledger journals.
+
+### ERP Fixed Assets Disposals
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/fa/fixed-asset-disposals` | List committed fixed asset disposal records | None |
+| GET | `/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}` | Read one committed fixed asset disposal record | None |
+| POST | `/api/erp/fa/fixed-asset-disposals/preview` | Validate and preview disposal creation with book value and gain/loss | None |
+| POST | `/api/erp/fa/fixed-asset-disposals/commit` | Commit disposal creation to `data/erp/fixed_asset_disposals.csv` and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/preview` | Validate and preview Draft disposal update | None |
+| POST | `/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/commit` | Commit Draft disposal update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/preview` | Validate and preview `submit`, `approve`, `reject`, `post`, or `void` action | None |
+| POST | `/api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}/{action_key}/commit` | Commit supported disposal action and append audit; `post` marks asset Disposed and sets active net book value to zero | `X-Confirm-Generation: true` |
+
+ERP-08-03 disposal validation requires a unique disposal number, an existing Active and Capitalized asset, disposal date, disposal method, non-negative proceeds/costs, computed gain/loss, Open Fiscal Period eligibility for posting, and Active posting Chart of Accounts records for supplied disposal GL account codes. Approved but unposted depreciation schedules block disposal posting. Source-linked GL disposal journal creation and posted disposal reversal remain documented future work.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -658,7 +693,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, and Depreciation Posting workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. ERP Administration and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. ERP Administration and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -682,7 +717,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register, and Fixed Assets Depreciation commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfer, and Fixed Asset Disposal commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -713,7 +748,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, and Fixed Assets Depreciation:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -724,7 +759,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 | POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
-| POST | `/api/erp/fa/disposals/preview` | Validate and preview future fixed asset disposal and gain/loss workflow |
 | POST | `/api/erp/fa/depreciation-reversals/preview` | Validate and preview future posted depreciation reversal workflow |
 
 Remaining common backend primitives before broader domain expansion:
@@ -1089,6 +1123,23 @@ Implemented tests in `tests/test_erp_depreciation.py`:
 - Submit preview is non-mutating; submit, approve, reject, and post commits update statuses and audit events.
 - Posting requires an Open Fiscal Period, marks schedule lines Posted, updates fixed asset accumulated depreciation and net book value, and leaves posted schedules immutable.
 - Forecast, posted depreciation by asset, net book value, and fixed asset close readiness helpers return expected values.
+
+Implemented tests in `tests/test_erp_fixed_asset_lifecycle.py`:
+
+- Transfer and disposal create previews do not mutate lifecycle or fixed asset data.
+- Transfer and disposal create commits require `X-Confirm-Generation: true`.
+- Transfer and disposal create commits write CSV records and append audit events.
+- Duplicate lifecycle numbers, invalid assets, Draft assets, Retired assets, and Disposed assets are rejected.
+- Transfers require at least one changed location, department, or custodian.
+- Transfer submit, approve, reject, and post commits update status and audit events.
+- Transfer posting updates fixed asset location, department, and custodian.
+- Posted transfers are immutable.
+- Disposal proceeds and costs must be non-negative, and GL account codes must reference Active posting accounts when supplied.
+- Disposal gain/loss calculates from proceeds, costs, and current net book value.
+- Disposal posting requires an Open Fiscal Period and blocks Approved unposted depreciation schedules.
+- Disposal submit, approve, reject, and post commits update status and audit events.
+- Disposal posting marks the asset Disposed, preserves disposal book value details, and sets active net book value to zero.
+- Posted disposals are immutable, invalid transitions are rejected, and lifecycle helper surfaces return expected history, disposed register, and close readiness outputs.
 
 Still needed for future domain routes:
 

@@ -1586,7 +1586,7 @@ Helper contract for future workflows:
 - Book value helper returns acquisition cost, salvage value, depreciable basis, accumulated depreciation, and net book value.
 - Asset register reporting inputs return stable register fields without generating depreciation schedules.
 
-ERP-08-01 intentionally does not create depreciation journals, acquisition GL journals, asset transfers, asset disposal records, impairment accounting, or fixed asset close records. ERP-08-02 adds depreciation schedules and posting records separately.
+ERP-08-01 intentionally does not create depreciation journals, acquisition GL journals, asset transfers, asset disposal records, impairment accounting, or fixed asset close records. ERP-08-02 adds depreciation schedules and posting records separately. ERP-08-03 adds transfer and disposal lifecycle records separately.
 
 ## ERP-08-02 Fixed Assets Depreciation Operational Files
 
@@ -1695,6 +1695,135 @@ Calculation and posting contract:
 - Schedule and line reads do not mutate CSV files.
 - GL depreciation journal creation and posted depreciation reversal remain future controlled workflows.
 
+## ERP-08-03 Fixed Assets Transfer and Disposal Operational Files
+
+`data/erp/fixed_asset_transfers.csv` stores asset movement records.
+
+Transfer fields:
+
+```text
+fixed_asset_transfer_id
+transfer_number
+asset_id
+asset_number
+asset_name
+transfer_date
+status
+approval_status
+from_location
+to_location
+from_department
+to_department
+from_custodian
+to_custodian
+reason_code
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/fixed_asset_disposals.csv` stores asset disposal records.
+
+Disposal fields:
+
+```text
+fixed_asset_disposal_id
+disposal_number
+asset_id
+asset_number
+asset_name
+disposal_date
+posting_date
+period_id
+disposal_method
+status
+approval_status
+acquisition_cost
+accumulated_depreciation
+net_book_value_before_disposal
+disposal_proceeds
+disposal_costs
+gain_loss_amount
+asset_account_code
+accumulated_depreciation_account_code
+gain_loss_account_code
+cash_or_receivable_account_code
+journal_id
+buyer_or_recipient
+reference_number
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported lifecycle statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Posted
+Rejected
+Voided
+```
+
+Supported disposal methods:
+
+```text
+Sale
+Scrap
+Donation
+Retirement
+Trade-In
+Loss/Theft
+Other
+```
+
+Lifecycle contract:
+
+- Transfers and disposals require existing Active, Capitalized fixed assets.
+- Transfer posting updates `data/erp/fixed_assets.csv` location, department, and custodian.
+- Disposal posting updates `data/erp/fixed_assets.csv` status to Disposed, sets `disposed_at` and `disposed_by`, and sets active net book value to `0.00`.
+- Disposal records preserve acquisition cost, accumulated depreciation, and net book value before disposal.
+- Disposal gain/loss equals proceeds minus disposal costs minus pre-disposal net book value.
+- Disposal posting validates Open Fiscal Period eligibility and blocks Approved unposted depreciation schedules for the asset.
+- Supplied disposal GL account codes must reference Active posting Chart of Accounts rows.
+- Draft lifecycle records may be edited; Posted and Voided lifecycle records are immutable.
+- Transfer, disposal, fixed asset, and audit reads do not mutate CSV or JSON files.
+- GL disposal journal creation, transfer reversal, disposal reversal, impairment accounting, and fixed asset close dashboards remain future controlled workflows.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.
@@ -1732,6 +1861,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/fixed_assets.csv` | Present | None found |
 | `data/erp/depreciation_schedules.csv` | Present | None found |
 | `data/erp/depreciation_schedule_lines.csv` | Present | None found |
+| `data/erp/fixed_asset_transfers.csv` | Present | None found |
+| `data/erp/fixed_asset_disposals.csv` | Present | None found |
 | `data/erp/approval_rules.json` | Missing | None found |
 | `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
 | `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |

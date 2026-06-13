@@ -234,7 +234,7 @@ const erpDashboardModules = [
   {
     label: "Fixed Assets",
     description: "Capitalization, depreciation, transfers, disposals, and asset register.",
-    status: "Depreciation workflow live",
+    status: "Lifecycle workflows live",
     route: "Fixed Assets",
     icon: Database,
   },
@@ -297,12 +297,13 @@ const erpPageConfig = {
     ],
   },
   "Fixed Assets": {
-    description: "Maintain the asset register, acquire fixed assets, and post straight-line depreciation through modal preview, confirmed commit, and workflow audit events.",
+    description: "Maintain the asset register, acquire assets, post straight-line depreciation, transfer custody, and dispose assets through modal preview, confirmed commit, and workflow audit events.",
     statusCards: [
       ["Asset Register", "Active", "Create and edit Draft asset acquisitions with non-mutating previews and confirmed commits."],
       ["Capitalization", "Active", "Capitalization validates placed-in-service dates, open fiscal periods, and GL account references."],
       ["Depreciation", "Active", "Generate, submit, approve, reject, void, and post Straight Line depreciation schedules."],
-      ["Disposal", "Pending", "Gain/loss preview and disposal accounting controls remain future work."],
+      ["Transfers", "Active", "Asset movement routes through submit, approve, reject, post, and void controls."],
+      ["Disposals", "Active", "Disposal gain/loss preview and posting updates asset status and net book value."],
     ],
   },
   "Financial Reporting": {
@@ -354,6 +355,8 @@ const fixedAssetDepreciationMethods = ["Straight Line", "None"];
 const fixedAssetStatuses = ["Draft", "Active", "Impaired", "Retired", "Disposed"];
 const fixedAssetCapitalizationStatuses = ["Draft", "Capitalized", "Not Capitalized"];
 const depreciationScheduleStatuses = ["Draft", "Pending Approval", "Approved", "Posted", "Rejected", "Voided"];
+const fixedAssetLifecycleStatuses = ["Draft", "Pending Approval", "Approved", "Posted", "Rejected", "Voided"];
+const fixedAssetDisposalMethods = ["Sale", "Scrap", "Donation", "Retirement", "Trade-In", "Loss/Theft", "Other"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -764,6 +767,60 @@ function defaultDepreciationScheduleForm(schedule = {}, asset = null, openPeriod
     period_id: schedule.period_id || openPeriod?.period_id || "",
     reason: schedule.rejection_reason || schedule.void_reason || "",
     actor: schedule.updated_by || schedule.created_by || schedule.submitted_by || "fixed.assets@example.com",
+  };
+}
+
+function defaultFixedAssetTransferForm(transfer = {}, asset = null) {
+  const sourceAsset = asset ?? transfer;
+  return {
+    fixed_asset_transfer_id: transfer.fixed_asset_transfer_id ?? "",
+    transfer_number: transfer.transfer_number ?? "",
+    asset_id: transfer.asset_id ?? sourceAsset.asset_id ?? "",
+    asset_number: transfer.asset_number ?? sourceAsset.asset_number ?? "",
+    asset_name: transfer.asset_name ?? sourceAsset.asset_name ?? "",
+    transfer_date: transfer.transfer_date || todayIso(),
+    from_location: transfer.from_location ?? sourceAsset.location ?? "",
+    to_location: transfer.to_location ?? sourceAsset.location ?? "",
+    from_department: transfer.from_department ?? sourceAsset.department ?? "",
+    to_department: transfer.to_department ?? sourceAsset.department ?? "",
+    from_custodian: transfer.from_custodian ?? sourceAsset.custodian ?? "",
+    to_custodian: transfer.to_custodian ?? sourceAsset.custodian ?? "",
+    reason_code: transfer.reason_code ?? "",
+    notes: transfer.notes ?? "",
+    reason: transfer.rejection_reason || transfer.void_reason || "",
+    actor: transfer.updated_by || transfer.created_by || transfer.submitted_by || "fixed.assets@example.com",
+  };
+}
+
+function defaultFixedAssetDisposalForm(disposal = {}, asset = null, openPeriod = null) {
+  const sourceAsset = asset ?? disposal;
+  return {
+    fixed_asset_disposal_id: disposal.fixed_asset_disposal_id ?? "",
+    disposal_number: disposal.disposal_number ?? "",
+    asset_id: disposal.asset_id ?? sourceAsset.asset_id ?? "",
+    asset_number: disposal.asset_number ?? sourceAsset.asset_number ?? "",
+    asset_name: disposal.asset_name ?? sourceAsset.asset_name ?? "",
+    disposal_date: disposal.disposal_date || todayIso(),
+    posting_date: disposal.posting_date || openPeriod?.start_date || todayIso(),
+    period_id: disposal.period_id || openPeriod?.period_id || "",
+    disposal_method: disposal.disposal_method ?? "Sale",
+    acquisition_cost: disposal.acquisition_cost ?? sourceAsset.acquisition_cost ?? "0.00",
+    accumulated_depreciation: disposal.accumulated_depreciation ?? sourceAsset.accumulated_depreciation ?? "0.00",
+    net_book_value_before_disposal:
+      disposal.net_book_value_before_disposal ?? sourceAsset.net_book_value ?? "0.00",
+    disposal_proceeds: disposal.disposal_proceeds ?? "0.00",
+    disposal_costs: disposal.disposal_costs ?? "0.00",
+    gain_loss_amount: disposal.gain_loss_amount ?? "",
+    asset_account_code: disposal.asset_account_code ?? sourceAsset.asset_account_code ?? "",
+    accumulated_depreciation_account_code:
+      disposal.accumulated_depreciation_account_code ?? sourceAsset.accumulated_depreciation_account_code ?? "",
+    gain_loss_account_code: disposal.gain_loss_account_code ?? sourceAsset.gain_loss_account_code ?? "",
+    cash_or_receivable_account_code: disposal.cash_or_receivable_account_code ?? "",
+    buyer_or_recipient: disposal.buyer_or_recipient ?? "",
+    reference_number: disposal.reference_number ?? "",
+    notes: disposal.notes ?? "",
+    reason: disposal.rejection_reason || disposal.void_reason || "",
+    actor: disposal.updated_by || disposal.created_by || disposal.submitted_by || "fixed.assets@example.com",
   };
 }
 
@@ -1750,6 +1807,87 @@ function depreciationScheduleWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function fixedAssetTransferRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+    };
+  }
+  const common = {
+    asset_id: form.asset_id,
+    asset_number: form.asset_number,
+    transfer_date: form.transfer_date,
+    to_location: form.to_location,
+    to_department: form.to_department,
+    to_custodian: form.to_custodian,
+    reason_code: form.reason_code,
+    notes: form.notes,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    transfer_number: form.transfer_number,
+    ...common,
+  };
+}
+
+function fixedAssetTransferWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/fa/fixed-asset-transfers";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.transfer.fixed_asset_transfer_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.transfer.fixed_asset_transfer_id}/${modal.actionKey}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function fixedAssetDisposalRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+    };
+  }
+  const common = {
+    asset_id: form.asset_id,
+    asset_number: form.asset_number,
+    disposal_date: form.disposal_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    disposal_method: form.disposal_method,
+    disposal_proceeds: form.disposal_proceeds,
+    disposal_costs: form.disposal_costs,
+    asset_account_code: form.asset_account_code,
+    accumulated_depreciation_account_code: form.accumulated_depreciation_account_code,
+    gain_loss_account_code: form.gain_loss_account_code,
+    cash_or_receivable_account_code: form.cash_or_receivable_account_code,
+    buyer_or_recipient: form.buyer_or_recipient,
+    reference_number: form.reference_number,
+    notes: form.notes,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    disposal_number: form.disposal_number,
+    ...common,
+  };
+}
+
+function fixedAssetDisposalWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/fa/fixed-asset-disposals";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.disposal.fixed_asset_disposal_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.disposal.fixed_asset_disposal_id}/${modal.actionKey}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function inventoryTransactionLineTotal(line) {
   const quantity = Number(line.quantity || 0);
   const unitCost = Number(line.unit_cost || 0);
@@ -2400,6 +2538,20 @@ function App() {
   const [depreciationScheduleForm, setDepreciationScheduleForm] = useState(() => defaultDepreciationScheduleForm());
   const [depreciationSchedulePreview, setDepreciationSchedulePreview] = useState(null);
   const [depreciationScheduleErrors, setDepreciationScheduleErrors] = useState([]);
+  const [fixedAssetTransfers, setFixedAssetTransfers] = useState([]);
+  const [fixedAssetTransfersLoading, setFixedAssetTransfersLoading] = useState(false);
+  const [fixedAssetTransferBusy, setFixedAssetTransferBusy] = useState(false);
+  const [fixedAssetTransferModal, setFixedAssetTransferModal] = useState(null);
+  const [fixedAssetTransferForm, setFixedAssetTransferForm] = useState(() => defaultFixedAssetTransferForm());
+  const [fixedAssetTransferPreview, setFixedAssetTransferPreview] = useState(null);
+  const [fixedAssetTransferErrors, setFixedAssetTransferErrors] = useState([]);
+  const [fixedAssetDisposals, setFixedAssetDisposals] = useState([]);
+  const [fixedAssetDisposalsLoading, setFixedAssetDisposalsLoading] = useState(false);
+  const [fixedAssetDisposalBusy, setFixedAssetDisposalBusy] = useState(false);
+  const [fixedAssetDisposalModal, setFixedAssetDisposalModal] = useState(null);
+  const [fixedAssetDisposalForm, setFixedAssetDisposalForm] = useState(() => defaultFixedAssetDisposalForm());
+  const [fixedAssetDisposalPreview, setFixedAssetDisposalPreview] = useState(null);
+  const [fixedAssetDisposalErrors, setFixedAssetDisposalErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -2740,6 +2892,36 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setDepreciationSchedulesLoading(false);
+    }
+  }, []);
+
+  const loadFixedAssetTransfers = useCallback(async () => {
+    setFixedAssetTransfersLoading(true);
+    try {
+      const payload = await getJson("/api/erp/fa/fixed-asset-transfers");
+      setFixedAssetTransfers(payload.fixed_asset_transfers ?? []);
+      setFixedAssetTransferErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Fixed Asset transfers unavailable";
+      setFixedAssetTransferErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetTransfersLoading(false);
+    }
+  }, []);
+
+  const loadFixedAssetDisposals = useCallback(async () => {
+    setFixedAssetDisposalsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/fa/fixed-asset-disposals");
+      setFixedAssetDisposals(payload.fixed_asset_disposals ?? []);
+      setFixedAssetDisposalErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Fixed Asset disposals unavailable";
+      setFixedAssetDisposalErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetDisposalsLoading(false);
     }
   }, []);
 
@@ -3865,6 +4047,142 @@ function App() {
     }
   }
 
+  async function postFixedAssetTransferWorkflow(phase, { confirm = false } = {}) {
+    if (!fixedAssetTransferModal) return null;
+    const response = await fetch(apiUrl(fixedAssetTransferWorkflowPath(fixedAssetTransferModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(fixedAssetTransferRequestBody(fixedAssetTransferForm, fixedAssetTransferModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewFixedAssetTransferWorkflow() {
+    if (!fixedAssetTransferModal) return;
+    setFixedAssetTransferBusy(true);
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+    try {
+      const payload = await postFixedAssetTransferWorkflow("preview");
+      setFixedAssetTransferPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setFixedAssetTransferErrors(errors);
+      setMessage(errors.length ? "Asset Transfer validation needs attention" : "Asset Transfer preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setFixedAssetTransferErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setFixedAssetTransferBusy(false);
+    }
+  }
+
+  async function commitFixedAssetTransferWorkflow() {
+    if (!fixedAssetTransferModal || !fixedAssetTransferPreview?.validation?.valid) return;
+    setFixedAssetTransferBusy(true);
+    setFixedAssetTransferErrors([]);
+    try {
+      await postFixedAssetTransferWorkflow("commit", { confirm: true });
+      setMessage("Asset Transfer workflow committed");
+      setFixedAssetTransferModal(null);
+      setFixedAssetTransferPreview(null);
+      setFixedAssetTransferForm(defaultFixedAssetTransferForm());
+      await Promise.all([loadFixedAssetTransfers(), loadFixedAssets()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setFixedAssetTransferErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setFixedAssetTransferBusy(false);
+    }
+  }
+
+  async function postFixedAssetDisposalWorkflow(phase, { confirm = false } = {}) {
+    if (!fixedAssetDisposalModal) return null;
+    const response = await fetch(apiUrl(fixedAssetDisposalWorkflowPath(fixedAssetDisposalModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(fixedAssetDisposalRequestBody(fixedAssetDisposalForm, fixedAssetDisposalModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewFixedAssetDisposalWorkflow() {
+    if (!fixedAssetDisposalModal) return;
+    setFixedAssetDisposalBusy(true);
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+    try {
+      const payload = await postFixedAssetDisposalWorkflow("preview");
+      setFixedAssetDisposalPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setFixedAssetDisposalErrors(errors);
+      setMessage(errors.length ? "Asset Disposal validation needs attention" : "Asset Disposal preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setFixedAssetDisposalErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setFixedAssetDisposalBusy(false);
+    }
+  }
+
+  async function commitFixedAssetDisposalWorkflow() {
+    if (!fixedAssetDisposalModal || !fixedAssetDisposalPreview?.validation?.valid) return;
+    setFixedAssetDisposalBusy(true);
+    setFixedAssetDisposalErrors([]);
+    try {
+      await postFixedAssetDisposalWorkflow("commit", { confirm: true });
+      setMessage("Asset Disposal workflow committed");
+      setFixedAssetDisposalModal(null);
+      setFixedAssetDisposalPreview(null);
+      setFixedAssetDisposalForm(defaultFixedAssetDisposalForm());
+      await Promise.all([loadFixedAssetDisposals(), loadFixedAssets()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setFixedAssetDisposalErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setFixedAssetDisposalBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -4194,11 +4512,26 @@ function App() {
 
   useEffect(() => {
     if (active === "Fixed Assets") {
-      Promise.all([loadFixedAssets(), loadDepreciationSchedules(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
+      Promise.all([
+        loadFixedAssets(),
+        loadDepreciationSchedules(),
+        loadFixedAssetTransfers(),
+        loadFixedAssetDisposals(),
+        loadChartAccounts(),
+        loadFiscalPeriods(),
+      ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Fixed Assets data unavailable");
       });
     }
-  }, [active, loadChartAccounts, loadDepreciationSchedules, loadFiscalPeriods, loadFixedAssets]);
+  }, [
+    active,
+    loadChartAccounts,
+    loadDepreciationSchedules,
+    loadFiscalPeriods,
+    loadFixedAssetDisposals,
+    loadFixedAssets,
+    loadFixedAssetTransfers,
+  ]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -5269,6 +5602,172 @@ function App() {
     setDepreciationScheduleErrors([]);
   }
 
+  function resetFixedAssetTransferModal() {
+    setFixedAssetTransferModal(null);
+    setFixedAssetTransferForm(defaultFixedAssetTransferForm());
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+  }
+
+  function openFixedAssetTransferCreate(asset = null) {
+    const selectedAsset =
+      asset ??
+      fixedAssets.find(
+        (candidate) => candidate.status === "Active" && candidate.capitalization_status === "Capitalized",
+      ) ??
+      null;
+    const transferNumber = selectedAsset ? `FAT-${selectedAsset.asset_number}-${todayIso().replaceAll("-", "")}` : "";
+    setFixedAssetTransferModal({ mode: "create", title: "Create Asset Transfer" });
+    setFixedAssetTransferForm(defaultFixedAssetTransferForm({ transfer_number: transferNumber }, selectedAsset));
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+  }
+
+  function openFixedAssetTransferEdit(transfer) {
+    setFixedAssetTransferModal({ mode: "edit", title: "Edit Asset Transfer", transfer });
+    setFixedAssetTransferForm(
+      defaultFixedAssetTransferForm(
+        transfer,
+        fixedAssets.find((asset) => asset.asset_id === transfer.asset_id),
+      ),
+    );
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+  }
+
+  function openFixedAssetTransferAction(transfer, actionKey) {
+    const labels = {
+      submit: "Submit Asset Transfer",
+      approve: "Approve Asset Transfer",
+      reject: "Reject Asset Transfer",
+      post: "Post Asset Transfer",
+      void: "Void Asset Transfer",
+    };
+    setFixedAssetTransferModal({
+      mode: "action",
+      title: labels[actionKey] ?? "Asset Transfer Action",
+      transfer,
+      actionKey,
+    });
+    setFixedAssetTransferForm(
+      defaultFixedAssetTransferForm(
+        transfer,
+        fixedAssets.find((asset) => asset.asset_id === transfer.asset_id),
+      ),
+    );
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+  }
+
+  function updateFixedAssetTransferForm(field, value) {
+    setFixedAssetTransferForm((current) => {
+      if (field === "asset_id") {
+        const asset = fixedAssets.find((candidate) => candidate.asset_id === value);
+        return {
+          ...current,
+          asset_id: value,
+          asset_number: asset?.asset_number ?? "",
+          asset_name: asset?.asset_name ?? "",
+          from_location: asset?.location ?? "",
+          to_location: asset?.location ?? "",
+          from_department: asset?.department ?? "",
+          to_department: asset?.department ?? "",
+          from_custodian: asset?.custodian ?? "",
+          to_custodian: asset?.custodian ?? "",
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setFixedAssetTransferPreview(null);
+    setFixedAssetTransferErrors([]);
+  }
+
+  function resetFixedAssetDisposalModal() {
+    setFixedAssetDisposalModal(null);
+    setFixedAssetDisposalForm(defaultFixedAssetDisposalForm());
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+  }
+
+  function openFixedAssetDisposalCreate(asset = null) {
+    const selectedAsset =
+      asset ??
+      fixedAssets.find(
+        (candidate) => candidate.status === "Active" && candidate.capitalization_status === "Capitalized",
+      ) ??
+      null;
+    const disposalNumber = selectedAsset ? `FAD-${selectedAsset.asset_number}-${todayIso().replaceAll("-", "")}` : "";
+    setFixedAssetDisposalModal({ mode: "create", title: "Create Asset Disposal" });
+    setFixedAssetDisposalForm(
+      defaultFixedAssetDisposalForm(
+        { disposal_number: disposalNumber },
+        selectedAsset,
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+  }
+
+  function openFixedAssetDisposalEdit(disposal) {
+    setFixedAssetDisposalModal({ mode: "edit", title: "Edit Asset Disposal", disposal });
+    setFixedAssetDisposalForm(
+      defaultFixedAssetDisposalForm(
+        disposal,
+        fixedAssets.find((asset) => asset.asset_id === disposal.asset_id),
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+  }
+
+  function openFixedAssetDisposalAction(disposal, actionKey) {
+    const labels = {
+      submit: "Submit Asset Disposal",
+      approve: "Approve Asset Disposal",
+      reject: "Reject Asset Disposal",
+      post: "Post Asset Disposal",
+      void: "Void Asset Disposal",
+    };
+    setFixedAssetDisposalModal({
+      mode: "action",
+      title: labels[actionKey] ?? "Asset Disposal Action",
+      disposal,
+      actionKey,
+    });
+    setFixedAssetDisposalForm(
+      defaultFixedAssetDisposalForm(
+        disposal,
+        fixedAssets.find((asset) => asset.asset_id === disposal.asset_id),
+        fiscalPeriods.find((period) => period.status === "Open"),
+      ),
+    );
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+  }
+
+  function updateFixedAssetDisposalForm(field, value) {
+    setFixedAssetDisposalForm((current) => {
+      if (field === "asset_id") {
+        const asset = fixedAssets.find((candidate) => candidate.asset_id === value);
+        return defaultFixedAssetDisposalForm(
+          {
+            ...current,
+            asset_id: value,
+            asset_number: asset?.asset_number ?? "",
+            asset_name: asset?.asset_name ?? "",
+          },
+          asset,
+          fiscalPeriods.find((period) => period.status === "Open"),
+        );
+      }
+      return { ...current, [field]: value };
+    });
+    setFixedAssetDisposalPreview(null);
+    setFixedAssetDisposalErrors([]);
+  }
+
   function resetCycleCountModal() {
     setCycleCountModal(null);
     setCycleCountForm(defaultCycleCountForm());
@@ -6204,6 +6703,13 @@ function App() {
             accounts={chartAccounts}
             assets={fixedAssets}
             busy={fixedAssetBusy}
+            disposalBusy={fixedAssetDisposalBusy}
+            disposalErrors={fixedAssetDisposalErrors}
+            disposalForm={fixedAssetDisposalForm}
+            disposalLoading={fixedAssetDisposalsLoading}
+            disposalModal={fixedAssetDisposalModal}
+            disposalPreview={fixedAssetDisposalPreview}
+            disposals={fixedAssetDisposals}
             depreciationBusy={depreciationScheduleBusy}
             depreciationErrors={depreciationScheduleErrors}
             depreciationForm={depreciationScheduleForm}
@@ -6217,22 +6723,45 @@ function App() {
             loading={fixedAssetsLoading}
             modal={fixedAssetModal}
             onCapitalize={openFixedAssetCapitalize}
+            onCloseDisposalModal={resetFixedAssetDisposalModal}
             onCloseModal={resetFixedAssetModal}
             onCloseDepreciationModal={resetDepreciationScheduleModal}
+            onCloseTransferModal={resetFixedAssetTransferModal}
             onCommit={commitFixedAssetWorkflow}
+            onCommitDisposal={commitFixedAssetDisposalWorkflow}
             onCommitDepreciation={commitDepreciationScheduleWorkflow}
+            onCommitTransfer={commitFixedAssetTransferWorkflow}
             onCreate={openFixedAssetCreate}
+            onCreateDisposal={openFixedAssetDisposalCreate}
+            onCreateTransfer={openFixedAssetTransferCreate}
+            onDisposalAction={openFixedAssetDisposalAction}
+            onDisposalFormChange={updateFixedAssetDisposalForm}
             onDepreciationAction={openDepreciationScheduleAction}
             onDepreciationFormChange={updateDepreciationScheduleForm}
+            onEditDisposal={openFixedAssetDisposalEdit}
             onEditDepreciation={openDepreciationScheduleEdit}
             onEdit={openFixedAssetEdit}
+            onEditTransfer={openFixedAssetTransferEdit}
             onFormChange={updateFixedAssetForm}
             onGenerateDepreciation={openDepreciationScheduleGenerate}
             onPreview={previewFixedAssetWorkflow}
+            onPreviewDisposal={previewFixedAssetDisposalWorkflow}
             onPreviewDepreciation={previewDepreciationScheduleWorkflow}
+            onPreviewTransfer={previewFixedAssetTransferWorkflow}
             onRefresh={loadFixedAssets}
+            onRefreshDisposals={loadFixedAssetDisposals}
             onRefreshDepreciation={loadDepreciationSchedules}
+            onRefreshTransfers={loadFixedAssetTransfers}
             onStatusChange={openFixedAssetStatus}
+            onTransferAction={openFixedAssetTransferAction}
+            onTransferFormChange={updateFixedAssetTransferForm}
+            transferBusy={fixedAssetTransferBusy}
+            transferErrors={fixedAssetTransferErrors}
+            transferForm={fixedAssetTransferForm}
+            transferLoading={fixedAssetTransfersLoading}
+            transferModal={fixedAssetTransferModal}
+            transferPreview={fixedAssetTransferPreview}
+            transfers={fixedAssetTransfers}
             preview={fixedAssetPreview}
           />
         )}
@@ -9246,6 +9775,13 @@ function FixedAssetsPage({
   accounts,
   assets,
   busy,
+  disposalBusy,
+  disposalErrors,
+  disposalForm,
+  disposalLoading,
+  disposalModal,
+  disposalPreview,
+  disposals,
   depreciationBusy,
   depreciationErrors,
   depreciationForm,
@@ -9259,22 +9795,45 @@ function FixedAssetsPage({
   loading,
   modal,
   onCapitalize,
+  onCloseDisposalModal,
   onCloseModal,
   onCloseDepreciationModal,
+  onCloseTransferModal,
   onCommit,
+  onCommitDisposal,
   onCommitDepreciation,
+  onCommitTransfer,
   onCreate,
+  onCreateDisposal,
+  onCreateTransfer,
+  onDisposalAction,
+  onDisposalFormChange,
   onDepreciationAction,
   onDepreciationFormChange,
+  onEditDisposal,
   onEditDepreciation,
   onEdit,
+  onEditTransfer,
   onFormChange,
   onGenerateDepreciation,
   onPreview,
+  onPreviewDisposal,
   onPreviewDepreciation,
+  onPreviewTransfer,
   onRefresh,
+  onRefreshDisposals,
   onRefreshDepreciation,
+  onRefreshTransfers,
   onStatusChange,
+  onTransferAction,
+  onTransferFormChange,
+  transferBusy,
+  transferErrors,
+  transferForm,
+  transferLoading,
+  transferModal,
+  transferPreview,
+  transfers,
   preview,
 }) {
   const sortedAssets = [...assets].sort(
@@ -9290,12 +9849,27 @@ function FixedAssetsPage({
   const openPeriods = fiscalPeriods.filter((period) => period.status === "Open").length;
   const postedSchedules = depreciationSchedules.filter((schedule) => schedule.status === "Posted").length;
   const approvedSchedules = depreciationSchedules.filter((schedule) => schedule.status === "Approved").length;
+  const postedTransfers = transfers.filter((transfer) => transfer.status === "Posted").length;
+  const postedDisposals = disposals.filter((disposal) => disposal.status === "Posted").length;
   const eligibleDepreciationAssets = assets.filter(
     (asset) =>
       asset.status === "Active" &&
       asset.capitalization_status === "Capitalized" &&
       asset.depreciation_method !== "None" &&
       Number(asset.depreciable_basis || 0) > Number(asset.accumulated_depreciation || 0),
+  );
+  const activeCapitalizedAssets = assets.filter(
+    (asset) => asset.status === "Active" && asset.capitalization_status === "Capitalized",
+  );
+  const sortedTransfers = [...transfers].sort(
+    (left, right) =>
+      String(right.transfer_date).localeCompare(String(left.transfer_date)) ||
+      String(left.transfer_number).localeCompare(String(right.transfer_number)),
+  );
+  const sortedDisposals = [...disposals].sort(
+    (left, right) =>
+      String(right.disposal_date).localeCompare(String(left.disposal_date)) ||
+      String(left.disposal_number).localeCompare(String(right.disposal_number)),
   );
   const latestScheduleByAsset = new Map();
   for (const schedule of depreciationSchedules) {
@@ -9316,6 +9890,8 @@ function FixedAssetsPage({
         <Metric label="Net book" value={formatMoney(netBookValue)} tone="teal" />
         <Metric label="Dep schedules" value={formatNumber(depreciationSchedules.length)} tone="violet" />
         <Metric label="Posted" value={formatNumber(postedSchedules)} tone="green" />
+        <Metric label="Transfers" value={formatNumber(transfers.length)} tone="teal" />
+        <Metric label="Disposals" value={formatNumber(disposals.length)} tone="amber" />
         <Metric label="Open periods" value={formatNumber(openPeriods)} tone="green" />
       </section>
 
@@ -9345,6 +9921,8 @@ function FixedAssetsPage({
               busy={busy}
               latestScheduleByAsset={latestScheduleByAsset}
               onCapitalize={onCapitalize}
+              onCreateDisposal={onCreateDisposal}
+              onCreateTransfer={onCreateTransfer}
               onEdit={onEdit}
               onGenerateDepreciation={onGenerateDepreciation}
               onStatusChange={onStatusChange}
@@ -9427,20 +10005,104 @@ function FixedAssetsPage({
       </section>
 
       <section className="content-grid">
-        <Panel title="Capitalization Readiness" meta="open period controlled">
+        <Panel title="Asset Transfers" meta={transferLoading ? "loading" : `${transfers.length} transfers`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Move Active capitalized assets between locations, departments, or custodians through submit, approve, and post controls.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={transferBusy} onClick={onRefreshTransfers} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={transferBusy || activeCapitalizedAssets.length === 0}
+                onClick={() => onCreateTransfer()}
+                type="button"
+              >
+                <Plus size={16} />
+                <span>Create Transfer</span>
+              </button>
+            </div>
+          </div>
+
+          {transferErrors.length > 0 && !transferModal && <ValidationErrors errors={transferErrors} />}
+
+          {sortedTransfers.length ? (
+            <FixedAssetTransfersTable
+              busy={transferBusy}
+              onAction={onTransferAction}
+              onEdit={onEditTransfer}
+              transfers={sortedTransfers}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No asset transfers exist yet. Create a transfer for an Active capitalized asset, preview the before/after values, then submit it for approval.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Transfer Controls" meta="ERP-08-03 active">
           <ReadinessCards
             cards={[
-              ["Period", openPeriods ? "Available" : "Needed", "Capitalization posting dates must resolve to an Open fiscal period."],
-              ["GL Accounts", "Validated", "Supplied Fixed Assets account codes must be Active posting Chart of Accounts records."],
-              ["Depreciation", "Active", "Straight Line schedules can be generated, approved, and posted after capitalization."],
-              ["Posting", "Book values", "Posted depreciation updates accumulated depreciation and net book value."],
+              ["Eligible assets", formatNumber(activeCapitalizedAssets.length), "Active, Capitalized assets can enter transfer or disposal workflows."],
+              ["Posted transfers", formatNumber(postedTransfers), "Posting updates the asset register location, department, and custodian."],
+              ["Immutable", "Posted", "Posted and Voided transfer records cannot be edited through the draft workflow."],
+              ["Audit", "Appending", "Each transfer commit appends a Fixed Assets workflow operation event."],
             ]}
           />
         </Panel>
-        <Panel title="Workflow Empty State" meta="future asset lifecycle">
-          <div className="empty-state tall">
-            Asset transfer, impairment accounting, disposal gain/loss, posted depreciation reversal, and fixed asset close dashboards will be added in later Fixed Assets sprints.
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Asset Disposals" meta={disposalLoading ? "loading" : `${disposals.length} disposals`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Dispose Active capitalized assets, preview current book value and gain/loss, then post the asset to Disposed status.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={disposalBusy} onClick={onRefreshDisposals} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={disposalBusy || activeCapitalizedAssets.length === 0}
+                onClick={() => onCreateDisposal()}
+                type="button"
+              >
+                <Plus size={16} />
+                <span>Create Disposal</span>
+              </button>
+            </div>
           </div>
+
+          {disposalErrors.length > 0 && !disposalModal && <ValidationErrors errors={disposalErrors} />}
+
+          {sortedDisposals.length ? (
+            <FixedAssetDisposalsTable
+              busy={disposalBusy}
+              disposals={sortedDisposals}
+              onAction={onDisposalAction}
+              onEdit={onEditDisposal}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No asset disposals exist yet. Create a disposal to preview proceeds, costs, net book value, and gain/loss before approval.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Disposal Controls" meta="ERP-08-03 active">
+          <ReadinessCards
+            cards={[
+              ["Posted disposals", formatNumber(postedDisposals), "Posting marks the fixed asset Disposed and sets active net book value to zero."],
+              ["Book value", "Preserved", "The disposal record keeps acquisition cost, accumulated depreciation, and pre-disposal NBV."],
+              ["Period", openPeriods ? "Available" : "Needed", "Disposal posting validates Open fiscal period eligibility."],
+              ["GL Journals", "Future", "Disposal previews accounting impact; source-linked journal creation remains a follow-up."],
+            ]}
+          />
         </Panel>
       </section>
 
@@ -9475,11 +10137,53 @@ function FixedAssetsPage({
           preview={depreciationPreview}
         />
       )}
+
+      {transferModal && (
+        <FixedAssetTransferModal
+          assets={activeCapitalizedAssets}
+          busy={transferBusy}
+          errors={transferErrors}
+          form={transferForm}
+          modal={transferModal}
+          onClose={onCloseTransferModal}
+          onCommit={onCommitTransfer}
+          onFormChange={onTransferFormChange}
+          onPreview={onPreviewTransfer}
+          preview={transferPreview}
+        />
+      )}
+
+      {disposalModal && (
+        <FixedAssetDisposalModal
+          accounts={accounts}
+          assets={activeCapitalizedAssets}
+          busy={disposalBusy}
+          errors={disposalErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={disposalForm}
+          modal={disposalModal}
+          onClose={onCloseDisposalModal}
+          onCommit={onCommitDisposal}
+          onFormChange={onDisposalFormChange}
+          onPreview={onPreviewDisposal}
+          preview={disposalPreview}
+        />
+      )}
     </>
   );
 }
 
-function FixedAssetsTable({ assets, busy, latestScheduleByAsset, onCapitalize, onEdit, onGenerateDepreciation, onStatusChange }) {
+function FixedAssetsTable({
+  assets,
+  busy,
+  latestScheduleByAsset,
+  onCapitalize,
+  onCreateDisposal,
+  onCreateTransfer,
+  onEdit,
+  onGenerateDepreciation,
+  onStatusChange,
+}) {
   return (
     <div className="table-wrap">
       <table>
@@ -9503,6 +10207,7 @@ function FixedAssetsTable({ assets, busy, latestScheduleByAsset, onCapitalize, o
               asset.capitalization_status === "Capitalized" &&
               asset.depreciation_method !== "None" &&
               Number(asset.depreciable_basis || 0) > Number(asset.accumulated_depreciation || 0);
+            const lifecycleReady = asset.status === "Active" && asset.capitalization_status === "Capitalized";
             return (
               <tr key={asset.asset_id}>
                 <td>
@@ -9570,6 +10275,24 @@ function FixedAssetsTable({ assets, busy, latestScheduleByAsset, onCapitalize, o
                     >
                       <CircleDollarSign size={15} />
                     </button>
+                    <button
+                      className="icon-button"
+                      disabled={busy || !lifecycleReady}
+                      onClick={() => onCreateTransfer(asset)}
+                      title="Create asset transfer"
+                      type="button"
+                    >
+                      <ClipboardCheck size={15} />
+                    </button>
+                    <button
+                      className="icon-button"
+                      disabled={busy || !lifecycleReady}
+                      onClick={() => onCreateDisposal(asset)}
+                      title="Create asset disposal"
+                      type="button"
+                    >
+                      <Archive size={15} />
+                    </button>
                     {fixedAssetActionsFor(asset).map(({ icon: Icon, label, status }) => (
                       <button
                         className="icon-button"
@@ -9591,6 +10314,194 @@ function FixedAssetsTable({ assets, busy, latestScheduleByAsset, onCapitalize, o
       </table>
     </div>
   );
+}
+
+function FixedAssetTransfersTable({ busy, onAction, onEdit, transfers }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Transfer</th>
+            <th>Asset</th>
+            <th>Movement</th>
+            <th>Custodian</th>
+            <th>Status</th>
+            <th>Approval</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {transfers.map((transfer) => (
+            <tr key={transfer.fixed_asset_transfer_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{transfer.transfer_number}</span>
+                  <small>{transfer.transfer_date}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{transfer.asset_number}</span>
+                  <small>{transfer.asset_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{transfer.from_location || "None"} to {transfer.to_location || "None"}</span>
+                  <small>{transfer.from_department || "None"} to {transfer.to_department || "None"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{transfer.to_custodian || "Unassigned"}</span>
+                  <small>From {transfer.from_custodian || "unassigned"}</small>
+                </div>
+              </td>
+              <td>
+                <StatusBadge status={transfer.status} />
+              </td>
+              <td>
+                <StatusBadge status={transfer.approval_status} />
+              </td>
+              <td>{transfer.updated_at || transfer.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || transfer.status !== "Draft"}
+                    onClick={() => onEdit(transfer)}
+                    title="Edit draft transfer"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {fixedAssetLifecycleActionsFor(transfer).map(({ actionKey, icon: Icon, label }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={actionKey}
+                      onClick={() => onAction(transfer, actionKey)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FixedAssetDisposalsTable({ busy, disposals, onAction, onEdit }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Disposal</th>
+            <th>Asset</th>
+            <th>Book value</th>
+            <th>Proceeds</th>
+            <th>Gain/loss</th>
+            <th>Status</th>
+            <th>Approval</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {disposals.map((disposal) => (
+            <tr key={disposal.fixed_asset_disposal_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{disposal.disposal_number}</span>
+                  <small>{disposal.disposal_date} / {disposal.disposal_method}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{disposal.asset_number}</span>
+                  <small>{disposal.asset_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(disposal.net_book_value_before_disposal)}</span>
+                  <small>Accum {formatMoney(disposal.accumulated_depreciation)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(disposal.disposal_proceeds)}</span>
+                  <small>Costs {formatMoney(disposal.disposal_costs)}</small>
+                </div>
+              </td>
+              <td>{formatMoney(disposal.gain_loss_amount)}</td>
+              <td>
+                <StatusBadge status={disposal.status} />
+              </td>
+              <td>
+                <StatusBadge status={disposal.approval_status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || disposal.status !== "Draft"}
+                    onClick={() => onEdit(disposal)}
+                    title="Edit draft disposal"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {fixedAssetLifecycleActionsFor(disposal).map(({ actionKey, icon: Icon, label }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={actionKey}
+                      onClick={() => onAction(disposal, actionKey)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function fixedAssetLifecycleActionsFor(record) {
+  if (record.status === "Draft") {
+    return [
+      { actionKey: "submit", label: "Submit for approval", icon: Play },
+      { actionKey: "void", label: "Void draft", icon: Ban },
+    ];
+  }
+  if (record.status === "Pending Approval") {
+    return [
+      { actionKey: "approve", label: "Approve", icon: CheckCircle2 },
+      { actionKey: "reject", label: "Reject", icon: X },
+    ];
+  }
+  if (record.status === "Approved") {
+    return [{ actionKey: "post", label: "Post", icon: Save }];
+  }
+  if (record.status === "Rejected") {
+    return [{ actionKey: "void", label: "Void rejected record", icon: Ban }];
+  }
+  return [];
 }
 
 function DepreciationSchedulesTable({ busy, onAction, onEdit, schedules }) {
@@ -9725,6 +10636,468 @@ function fixedAssetActionsFor(asset) {
     ];
   }
   return [];
+}
+
+function FixedAssetTransferModal({ assets, busy, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview }) {
+  const canCommit = preview?.validation?.valid;
+  const previewTransfer = preview?.preview?.transfer;
+  const isAction = modal.mode === "action";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Fixed Assets / Transfers</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested action</span>
+            <strong>
+              {modal.transfer.transfer_number} / {fixedAssetLifecycleActionLabel(modal.actionKey)}
+            </strong>
+            <p>{fixedAssetLifecycleActionDescription(modal.actionKey, "transfer")}</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {(modal.actionKey === "reject" || modal.actionKey === "void") && (
+              <label className="form-field">
+                <span>{modal.actionKey === "reject" ? "Rejection reason" : "Void reason"}</span>
+                <input onChange={(event) => onFormChange("reason", event.target.value)} value={form.reason} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Transfer number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("transfer_number", event.target.value)}
+                  value={form.transfer_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Asset</span>
+                <select onChange={(event) => onFormChange("asset_id", event.target.value)} value={form.asset_id}>
+                  <option value="">Select asset</option>
+                  {form.asset_id && !assets.some((asset) => asset.asset_id === form.asset_id) && (
+                    <option value={form.asset_id}>{form.asset_number || form.asset_id}</option>
+                  )}
+                  {assets.map((asset) => (
+                    <option key={asset.asset_id} value={asset.asset_id}>
+                      {asset.asset_number} - {asset.asset_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Transfer date</span>
+                <input onChange={(event) => onFormChange("transfer_date", event.target.value)} type="date" value={form.transfer_date} />
+              </label>
+              <label className="form-field">
+                <span>Reason code</span>
+                <input onChange={(event) => onFormChange("reason_code", event.target.value)} value={form.reason_code} />
+              </label>
+              <label className="form-field">
+                <span>Current location</span>
+                <input disabled value={form.from_location} />
+              </label>
+              <label className="form-field">
+                <span>New location</span>
+                <input onChange={(event) => onFormChange("to_location", event.target.value)} value={form.to_location} />
+              </label>
+              <label className="form-field">
+                <span>Current department</span>
+                <input disabled value={form.from_department} />
+              </label>
+              <label className="form-field">
+                <span>New department</span>
+                <input onChange={(event) => onFormChange("to_department", event.target.value)} value={form.to_department} />
+              </label>
+              <label className="form-field">
+                <span>Current custodian</span>
+                <input disabled value={form.from_custodian} />
+              </label>
+              <label className="form-field">
+                <span>New custodian</span>
+                <input onChange={(event) => onFormChange("to_custodian", event.target.value)} value={form.to_custodian} />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input onChange={(event) => onFormChange("notes", event.target.value)} value={form.notes} />
+              </label>
+              <label className="form-field span-2">
+                <span>Actor</span>
+                <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+              </label>
+            </div>
+
+            <div className="preview-summary">
+              <div>
+                <span>Asset</span>
+                <strong>{form.asset_number || "Select"}</strong>
+              </div>
+              <div>
+                <span>Location</span>
+                <strong>{form.from_location || "None"} to {form.to_location || "None"}</strong>
+              </div>
+              <div>
+                <span>Department</span>
+                <strong>{form.from_department || "None"} to {form.to_department || "None"}</strong>
+              </div>
+              <div>
+                <span>Custodian</span>
+                <strong>{form.to_custodian || "Unassigned"}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewTransfer && (
+          <div className="preview-summary">
+            <div>
+              <span>Transfer</span>
+              <strong>{previewTransfer.transfer_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Location</span>
+              <strong>{previewTransfer.from_location || "None"} to {previewTransfer.to_location || "None"}</strong>
+            </div>
+            <div>
+              <span>Department</span>
+              <strong>{previewTransfer.from_department || "None"} to {previewTransfer.to_department || "None"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function FixedAssetDisposalModal({
+  accounts,
+  assets,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = preview?.validation?.valid;
+  const previewDisposal = preview?.preview?.disposal;
+  const accountingImpact = preview?.preview?.accounting_impact ?? {};
+  const isAction = modal.mode === "action";
+  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Fixed Assets / Disposals</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested action</span>
+            <strong>
+              {modal.disposal.disposal_number} / {fixedAssetLifecycleActionLabel(modal.actionKey)}
+            </strong>
+            <p>{fixedAssetLifecycleActionDescription(modal.actionKey, "disposal")}</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {modal.actionKey === "post" && (
+              <div className="form-grid">
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                    <option value="">Select period</option>
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.period_name} ({period.period_id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {(modal.actionKey === "reject" || modal.actionKey === "void") && (
+              <label className="form-field">
+                <span>{modal.actionKey === "reject" ? "Rejection reason" : "Void reason"}</span>
+                <input onChange={(event) => onFormChange("reason", event.target.value)} value={form.reason} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Disposal number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("disposal_number", event.target.value)}
+                  value={form.disposal_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Asset</span>
+                <select onChange={(event) => onFormChange("asset_id", event.target.value)} value={form.asset_id}>
+                  <option value="">Select asset</option>
+                  {form.asset_id && !assets.some((asset) => asset.asset_id === form.asset_id) && (
+                    <option value={form.asset_id}>{form.asset_number || form.asset_id}</option>
+                  )}
+                  {assets.map((asset) => (
+                    <option key={asset.asset_id} value={asset.asset_id}>
+                      {asset.asset_number} - {asset.asset_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Disposal date</span>
+                <input onChange={(event) => onFormChange("disposal_date", event.target.value)} type="date" value={form.disposal_date} />
+              </label>
+              <label className="form-field">
+                <span>Method</span>
+                <select onChange={(event) => onFormChange("disposal_method", event.target.value)} value={form.disposal_method}>
+                  {fixedAssetDisposalMethods.map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Posting date</span>
+                <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+              </label>
+              <label className="form-field">
+                <span>Fiscal period</span>
+                <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                  <option value="">Select period</option>
+                  {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
+                    <option value={form.period_id}>{form.period_id}</option>
+                  )}
+                  {openPeriods.map((period) => (
+                    <option key={period.period_id} value={period.period_id}>
+                      {period.period_name} ({period.period_id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Proceeds</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("disposal_proceeds", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.disposal_proceeds}
+                />
+              </label>
+              <label className="form-field">
+                <span>Disposal costs</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("disposal_costs", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.disposal_costs}
+                />
+              </label>
+              <AccountCodeField
+                accounts={postingAccounts}
+                label="Asset account"
+                onChange={(value) => onFormChange("asset_account_code", value)}
+                value={form.asset_account_code}
+              />
+              <AccountCodeField
+                accounts={postingAccounts}
+                label="Accumulated depreciation account"
+                onChange={(value) => onFormChange("accumulated_depreciation_account_code", value)}
+                value={form.accumulated_depreciation_account_code}
+              />
+              <AccountCodeField
+                accounts={postingAccounts}
+                label="Gain/loss account"
+                onChange={(value) => onFormChange("gain_loss_account_code", value)}
+                value={form.gain_loss_account_code}
+              />
+              <AccountCodeField
+                accounts={postingAccounts}
+                label="Cash or receivable account"
+                onChange={(value) => onFormChange("cash_or_receivable_account_code", value)}
+                value={form.cash_or_receivable_account_code}
+              />
+              <label className="form-field">
+                <span>Buyer or recipient</span>
+                <input onChange={(event) => onFormChange("buyer_or_recipient", event.target.value)} value={form.buyer_or_recipient} />
+              </label>
+              <label className="form-field">
+                <span>Reference number</span>
+                <input onChange={(event) => onFormChange("reference_number", event.target.value)} value={form.reference_number} />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input onChange={(event) => onFormChange("notes", event.target.value)} value={form.notes} />
+              </label>
+              <label className="form-field span-2">
+                <span>Actor</span>
+                <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+              </label>
+            </div>
+
+            <div className="preview-summary">
+              <div>
+                <span>Asset</span>
+                <strong>{form.asset_number || "Select"}</strong>
+              </div>
+              <div>
+                <span>Net book</span>
+                <strong>{formatMoney(form.net_book_value_before_disposal)}</strong>
+              </div>
+              <div>
+                <span>Proceeds</span>
+                <strong>{formatMoney(form.disposal_proceeds)}</strong>
+              </div>
+              <div>
+                <span>Costs</span>
+                <strong>{formatMoney(form.disposal_costs)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewDisposal && (
+          <div className="preview-summary">
+            <div>
+              <span>Disposal</span>
+              <strong>{previewDisposal.disposal_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Net book</span>
+              <strong>{formatMoney(previewDisposal.net_book_value_before_disposal)}</strong>
+            </div>
+            <div>
+              <span>Gain/loss</span>
+              <strong>{formatMoney(previewDisposal.gain_loss_amount)}</strong>
+            </div>
+          </div>
+        )}
+
+        {previewDisposal && (
+          <div className="status-detail">
+            <strong>Accounting impact</strong>
+            <span>
+              Proceeds {formatMoney(accountingImpact.proceeds_debit)}, accumulated depreciation {formatMoney(accountingImpact.accumulated_depreciation_debit)}, fixed asset cost {formatMoney(accountingImpact.acquisition_cost_credit)}, gain/loss {formatMoney(accountingImpact.gain_loss_amount)}.
+            </span>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function fixedAssetLifecycleActionLabel(action) {
+  const labels = {
+    submit: "Submit",
+    approve: "Approve",
+    reject: "Reject",
+    post: "Post",
+    void: "Void",
+  };
+  return labels[action] ?? "Action";
+}
+
+function fixedAssetLifecycleActionDescription(action, workflow) {
+  const noun = workflow === "disposal" ? "disposal" : "transfer";
+  const descriptions = {
+    submit: `Submitting routes the ${noun} for approval without changing the asset register.`,
+    approve: `Approving releases the ${noun} for posting.`,
+    reject: `Rejecting records a review reason and leaves the asset register unchanged.`,
+    post:
+      workflow === "disposal"
+        ? "Posting marks the asset Disposed and sets active net book value to zero."
+        : "Posting updates location, department, and custodian on the asset register.",
+    void: `Voiding closes the ${noun} without deleting its audit history.`,
+  };
+  return descriptions[action] ?? "Preview the workflow action before committing it.";
 }
 
 function DepreciationScheduleModal({

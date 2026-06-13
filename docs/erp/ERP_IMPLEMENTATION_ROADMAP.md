@@ -48,12 +48,13 @@ Already present:
 - ERP-07-04 Accounts Receivable AR Aging and Customer Balance read-only reports over Posted AR invoices, customer master data, cash receipt effects, unapplied cash, and currency-grouped totals.
 - ERP-08-01 Fixed Assets Asset Register and Acquisition workflow with modal preview, confirmed commit, CSV persistence, Chart of Accounts validation, Fiscal Period posting eligibility for capitalization, capitalization/activation, book value helpers, asset register reporting inputs, and audit append.
 - ERP-08-02 Fixed Assets Depreciation Schedules and Posting workflow with Straight Line schedule generation, header/line CSV persistence, approval/posting lifecycle, Fiscal Period posting eligibility, fixed asset accumulated depreciation and net book value updates, close readiness helper, and audit append.
+- ERP-08-03 Fixed Assets Transfer and Disposal workflows with header CSV persistence, submit/approve/reject/post/void lifecycle, transfer posting updates to location/department/custodian, disposal gain/loss calculation, disposal posting to Disposed status and zero active net book value, lifecycle helper surfaces, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset transfer/disposal, broader Reporting, and Close workflows.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -264,7 +265,7 @@ Explicitly not implemented in ERP-04-01:
 - AP invoices, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
 - Procurement workflows beyond requisitions and purchase orders.
-- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and close workflow foundations were implemented later; broader close dashboards remain future work.
 
 ERP-04-02 implemented:
 
@@ -305,7 +306,7 @@ Explicitly not implemented in ERP-04-02:
 - Receiving.
 - AP invoice matching, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
-- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and close workflow foundations were implemented later; broader close dashboards remain future work.
 
 ERP-04-03 implemented:
 
@@ -348,7 +349,7 @@ Explicitly not implemented in ERP-04-03:
 
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - PO revision and manual close workflows.
-- Inventory, AR, Fixed Assets Asset Register, reporting package, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and close workflow foundations were implemented later; broader close dashboards remain future work.
 
 ERP-04-04 implemented:
 
@@ -385,7 +386,7 @@ Explicitly not implemented in ERP-04-04:
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Inventory Item Master and Warehouses, implemented later in ERP-06-01, and inventory transactions.
 - PO revision and manual close workflows.
-- AR, Fixed Assets Asset Register, reporting package beyond Trial Balance, and close workflows were implemented later; depreciation, transfer/disposal, and close workflows remain future work.
+- AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package beyond Trial Balance, and close workflow foundations were implemented later; broader close dashboards remain future work.
 
 ## Sprint ERP-05: Accounts Payable Invoices and Payment Runs
 
@@ -435,7 +436,7 @@ Explicitly not implemented in ERP-05-01:
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
-- AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets Asset Register, implemented later in ERP-08-01, depreciation/transfer/disposal, and financial close.
+- AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets Asset Register, implemented later in ERP-08-01, depreciation and transfer/disposal workflows, and financial close.
 
 ERP-05-02 implemented:
 
@@ -807,12 +808,12 @@ Explicitly not implemented in ERP-07-04:
 - Customer statements.
 - Credit memos or posted AR invoice reversal workflows.
 - Bank reconciliation, bank deposit matching, and Cash Management ledger posting.
-- Posted depreciation reversal, fixed asset transfer/disposal, and financial close.
+- Posted depreciation reversal, fixed asset lifecycle reversal, fixed asset close dashboard, and financial close.
 - CSV export; this remains a near-term reporting follow-up.
 
 ## Sprint ERP-08: Fixed Assets Foundations
 
-Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation Schedules and Depreciation Posting implemented as ERP-08-02. Depreciation journal posting, posted depreciation reversal, asset transfers, disposals, impairment accounting, and fixed asset close checks remain unimplemented.
+Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation Schedules and Depreciation Posting implemented as ERP-08-02. Asset Transfers and Asset Disposals implemented as ERP-08-03. Depreciation journal posting, posted depreciation reversal, transfer/disposal reversal, impairment accounting, and fixed asset close dashboard remain unimplemented.
 
 ERP-08-01 implemented:
 
@@ -849,8 +850,8 @@ Explicitly not implemented in ERP-08-01:
 - Depreciation schedule generation and posting, implemented later in ERP-08-02.
 - Depreciation journal posting.
 - Automated GL journal entry creation for acquisition or capitalization.
-- Asset transfer workflow.
-- Asset disposal workflow.
+- Asset transfer workflow, implemented later in ERP-08-03.
+- Asset disposal workflow, implemented later in ERP-08-03.
 - Impairment accounting.
 - Fixed asset close checks.
 
@@ -887,8 +888,47 @@ Explicitly not implemented in ERP-08-02:
 
 - Automated General Ledger journal entry creation for depreciation posting.
 - Posted depreciation reversal.
-- Asset transfer workflow.
-- Asset disposal workflow.
+- Asset transfer workflow, implemented later in ERP-08-03.
+- Asset disposal workflow, implemented later in ERP-08-03.
+- Impairment accounting.
+- Fixed asset close dashboard.
+
+ERP-08-03 implemented:
+
+- `data/erp/fixed_asset_transfers.csv`.
+- `data/erp/fixed_asset_disposals.csv`.
+- `app/backend/erp_fixed_asset_lifecycle.py` transfer and disposal services.
+- `GET /api/erp/fa/fixed-asset-transfers` and detail `GET /api/erp/fa/fixed-asset-transfers/{fixed_asset_transfer_id}`.
+- `GET /api/erp/fa/fixed-asset-disposals` and detail `GET /api/erp/fa/fixed-asset-disposals/{fixed_asset_disposal_id}`.
+- Preview and commit endpoints for transfer and disposal create, Draft update, submit, approve, reject, post, and void.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Transfer posting updates fixed asset location, department, and custodian.
+- Disposal posting calculates gain/loss from current book value, marks the asset Disposed, sets active net book value to zero, and preserves disposal book-value details.
+- Disposal posting validates Open Fiscal Period eligibility and supplied disposal GL account codes.
+- Approved unposted depreciation schedules block disposal posting.
+- Transfer history, disposal history, disposed asset register, lifecycle history, and fixed asset close readiness helper surfaces.
+- Fixed Assets page with Asset Transfers and Asset Disposals tables, create/edit/action modals, before/after preview, book value and gain/loss preview, status badges, approval display, validation errors, and confirmed commit.
+
+ERP-08-03 validation:
+
+- Transfer and disposal numbers are required and unique.
+- Asset ID or asset number is required, and the asset must exist.
+- Assets must be Active and Capitalized.
+- Retired and Disposed assets cannot be transferred or disposed again.
+- Transfers require transfer date, reason code, and at least one changed location, department, or custodian.
+- Disposals require disposal date, disposal method, non-negative proceeds/costs, and calculated gain/loss.
+- Disposal posting requires posting date, period ID, Open Fiscal Period validation, and no Approved unposted depreciation schedules for the asset.
+- Draft records may be edited and submitted; Pending Approval records may be approved or rejected; Approved records may be posted; Draft and Rejected records may be voided.
+- Posted and Voided records are immutable.
+- Preview paths do not mutate transfer, disposal, fixed asset, or audit files.
+
+Explicitly not implemented in ERP-08-03:
+
+- Source-linked General Ledger journal creation for depreciation or disposal.
+- Posted transfer reversal.
+- Posted disposal reversal.
+- Posted depreciation reversal.
 - Impairment accounting.
 - Fixed asset close dashboard.
 
@@ -902,7 +942,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 6. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
-7. Posted depreciation reversal, asset transfers, asset disposals, impairment accounting, and fixed asset close checks.
+7. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.
 
