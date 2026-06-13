@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management operational file, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, and the ERP-07 Customer Management and AR Invoice operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -900,9 +900,125 @@ Blocked
 Inactive
 ```
 
-Only Active customers are eligible for future AR invoice creation. Credit Hold, Draft, Blocked, and Inactive customers are not invoice eligible. `CustomerManagementService.is_customer_invoice_eligible` exposes the future invoice gate. `CustomerManagementService.is_customer_on_credit_hold` exposes credit-control state for future invoice posting and collections workflows. `CustomerManagementService.customer_balance_summary` returns a zero-balance scaffold until AR invoices and cash receipts exist.
+Only Active customers are eligible for AR invoice creation. Credit Hold, Draft, Blocked, and Inactive customers are not invoice eligible. `CustomerManagementService.is_customer_invoice_eligible` exposes the AR invoice gate. `CustomerManagementService.is_customer_on_credit_hold` exposes credit-control state for invoice posting and future collections workflows. `CustomerManagementService.customer_balance_summary` remains a zero-balance scaffold; posted AR invoice balances are now exposed by `ARInvoicesService.customer_open_balance` until Cash Receipts are implemented.
 
 Customer Management validates required customer number, customer name, customer type, payment terms, default currency, and billing country. Default currency is normalized to uppercase three-letter format. Credit limit must be valid and greater than or equal to zero. Contact email must be valid when supplied. Inactive-to-Active reactivation is documented as a future explicit workflow and is rejected in ERP-07-01.
+
+## ERP-07-02 AR Invoice Operational Files
+
+`data/erp/ar_invoices.csv` is the operational Accounts Receivable invoice header file. `data/erp/ar_invoice_lines.csv` stores customer invoice detail lines. `data/erp/ar_invoice_distributions.csv` stores accounting distribution scaffolding for debit receivables and credit revenue/tax/shipping plus discount offsets. These files are maintained by `app/backend/erp_ar_invoices.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+ar_invoice_id
+invoice_number
+customer_id
+customer_number
+invoice_date
+due_date
+posting_date
+period_id
+payment_terms
+currency
+subtotal_amount
+tax_amount
+shipping_amount
+discount_amount
+total_amount
+open_amount
+status
+approval_status
+payment_status
+credit_hold_override
+credit_hold_override_reason
+notes
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Line fields:
+
+```text
+ar_invoice_line_id
+ar_invoice_id
+line_number
+item_description
+category
+quantity
+unit_price
+line_amount
+revenue_account_code
+department
+project
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Distribution fields:
+
+```text
+ar_invoice_distribution_id
+ar_invoice_id
+distribution_type
+line_number
+account_code
+debit_amount
+credit_amount
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported AR invoice statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Posted
+Rejected
+Voided
+```
+
+Supported payment statuses:
+
+```text
+Unpaid
+Partially Paid
+Paid
+```
+
+`Partially Paid` and `Paid` are reserved for future Cash Receipts. ERP-07-02 sets posted invoices to `Unpaid` with `open_amount = total_amount`. Draft, Pending Approval, Approved, Rejected, and Voided invoices do not contribute to open AR helper balances.
+
+`ARInvoicesService.get_open_invoice_balance` returns a posted unpaid/partially-paid invoice balance snapshot. `ARInvoicesService.customer_open_balance` aggregates posted open invoices by customer. `ARInvoicesService.is_cash_receipt_application_eligible` returns true only for posted invoices with open amount greater than zero. `ARInvoicesService.ar_aging_inputs` returns due date, invoice date, customer, invoice number, total amount, open amount, and payment status for future AR Aging.
+
+AR Invoices validate required invoice number, customer, invoice date, due date, payment terms, currency, and invoice lines. Customers must exist and be Active for invoice creation. Credit Hold customers block posting unless a credit-hold override and reason are supplied. Revenue account codes are optional, but supplied codes must reference Active posting Chart of Accounts records. Posting requires posting date and a matching Open fiscal period. Posted and Voided invoices are immutable. Automated GL journal creation is documented as a near-term follow-up; persisted distribution rows retain accounting impact scaffolding.
 
 ## ERP-06-01 Inventory Operational Files
 
@@ -1278,8 +1394,9 @@ Some roadmap domain files are not present yet.
 | `data/erp/payment_runs.csv` | Present | None found |
 | `data/erp/payment_run_lines.csv` | Present | None found |
 | `data/erp/customers.csv` | Present | `data/synthetic/netsuite/customers.csv` |
-| `data/erp/ar_invoices.csv` | Missing | `data/synthetic/netsuite/invoices.csv` |
-| `data/erp/ar_invoice_lines.csv` | Missing | `data/synthetic/netsuite/invoice_lines.csv` |
+| `data/erp/ar_invoices.csv` | Present | `data/synthetic/netsuite/invoices.csv` |
+| `data/erp/ar_invoice_lines.csv` | Present | `data/synthetic/netsuite/invoice_lines.csv` |
+| `data/erp/ar_invoice_distributions.csv` | Present | None found |
 | `data/erp/cash_receipts.csv` | Missing | `data/synthetic/netsuite/payments.csv` |
 | `data/erp/requisitions.csv` | Present | None found |
 | `data/erp/requisition_lines.csv` | Present | None found |

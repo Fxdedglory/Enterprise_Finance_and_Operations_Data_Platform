@@ -1,0 +1,1 @@
+ar_invoice_distribution_id,ar_invoice_id,distribution_type,line_number,account_code,debit_amount,credit_amount,memo,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

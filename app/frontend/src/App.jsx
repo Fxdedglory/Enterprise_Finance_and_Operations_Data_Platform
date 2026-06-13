@@ -475,6 +475,45 @@ function defaultCustomerForm(customer = {}) {
   };
 }
 
+function defaultArInvoiceLine(line = {}) {
+  const quantity = line.quantity ?? "1";
+  const unitPrice = line.unit_price ?? "0.00";
+  return {
+    item_description: line.item_description ?? "",
+    category: line.category ?? "Services",
+    quantity,
+    unit_price: unitPrice,
+    line_amount: line.line_amount ?? "",
+    revenue_account_code: line.revenue_account_code ?? "",
+    department: line.department ?? "",
+    project: line.project ?? "",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultArInvoiceForm(invoice = {}) {
+  const sourceLines = Array.isArray(invoice.lines) && invoice.lines.length ? invoice.lines : [{}];
+  return {
+    invoice_number: invoice.invoice_number ?? "",
+    customer_id: invoice.customer_id ?? "",
+    invoice_date: invoice.invoice_date || todayIso(),
+    due_date: invoice.due_date || todayIso(),
+    posting_date: invoice.posting_date || todayIso(),
+    period_id: invoice.period_id ?? "",
+    payment_terms: invoice.payment_terms ?? "Net 30",
+    currency: invoice.currency ?? "USD",
+    tax_amount: invoice.tax_amount ?? "0.00",
+    shipping_amount: invoice.shipping_amount ?? "0.00",
+    discount_amount: invoice.discount_amount ?? "0.00",
+    credit_hold_override: invoice.credit_hold_override ?? false,
+    credit_hold_override_reason: invoice.credit_hold_override_reason ?? "",
+    notes: invoice.notes ?? "",
+    actor: invoice.updated_by || invoice.created_by || "ar.user@example.com",
+    reason: "",
+    lines: sourceLines.map((line) => defaultArInvoiceLine(line)),
+  };
+}
+
 function defaultApInvoiceLine(line = {}) {
   const quantity = line.quantity_invoiced ?? line.quantity_received ?? "1";
   const unitPrice = line.unit_price ?? "0.00";
@@ -1017,6 +1056,88 @@ function customerWorkflowPath(modal, phase) {
   }
   if (modal?.mode === "status") {
     return `${basePath}/${modal.customer.customer_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function arInvoiceLineAmount(line) {
+  const quantity = Number(line.quantity || 0);
+  const unitPrice = Number(line.unit_price || 0);
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitPrice)) return "0.00";
+  return (quantity * unitPrice).toFixed(2);
+}
+
+function arInvoiceTotals(form, status = "") {
+  const subtotal = form.lines.reduce((total, line) => total + Number(arInvoiceLineAmount(line)), 0);
+  const tax = Number(form.tax_amount || 0);
+  const shipping = Number(form.shipping_amount || 0);
+  const discount = Number(form.discount_amount || 0);
+  const safeTax = Number.isFinite(tax) ? tax : 0;
+  const safeShipping = Number.isFinite(shipping) ? shipping : 0;
+  const safeDiscount = Number.isFinite(discount) ? discount : 0;
+  const total = subtotal + safeTax + safeShipping - safeDiscount;
+  return {
+    subtotal,
+    tax: safeTax,
+    shipping: safeShipping,
+    discount: safeDiscount,
+    total,
+    open: status === "Posted" ? total : 0,
+  };
+}
+
+function arInvoiceRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      reason: form.reason,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+      credit_hold_override: form.credit_hold_override,
+      credit_hold_override_reason: form.credit_hold_override_reason,
+    };
+  }
+  const common = {
+    customer_id: form.customer_id,
+    invoice_date: form.invoice_date,
+    due_date: form.due_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    payment_terms: form.payment_terms,
+    currency: form.currency,
+    tax_amount: form.tax_amount,
+    shipping_amount: form.shipping_amount,
+    discount_amount: form.discount_amount,
+    credit_hold_override: form.credit_hold_override,
+    credit_hold_override_reason: form.credit_hold_override_reason,
+    notes: form.notes,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      item_description: line.item_description,
+      category: line.category,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      line_amount: arInvoiceLineAmount(line),
+      revenue_account_code: line.revenue_account_code,
+      department: line.department,
+      project: line.project,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    invoice_number: form.invoice_number,
+    ...common,
+  };
+}
+
+function arInvoiceWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/ar/invoices";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.invoice.ar_invoice_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.invoice.ar_invoice_id}/${modal.action}/${phase}`;
   }
   return `${basePath}/${phase}`;
 }
@@ -1810,6 +1931,13 @@ function App() {
   const [customerForm, setCustomerForm] = useState(() => defaultCustomerForm());
   const [customerPreview, setCustomerPreview] = useState(null);
   const [customerErrors, setCustomerErrors] = useState([]);
+  const [arInvoices, setArInvoices] = useState([]);
+  const [arInvoicesLoading, setArInvoicesLoading] = useState(false);
+  const [arInvoiceBusy, setArInvoiceBusy] = useState(false);
+  const [arInvoiceModal, setArInvoiceModal] = useState(null);
+  const [arInvoiceForm, setArInvoiceForm] = useState(() => defaultArInvoiceForm());
+  const [arInvoicePreview, setArInvoicePreview] = useState(null);
+  const [arInvoiceErrors, setArInvoiceErrors] = useState([]);
   const [apInvoices, setApInvoices] = useState([]);
   const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
   const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
@@ -1999,6 +2127,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCustomersLoading(false);
+    }
+  }, []);
+
+  const loadArInvoices = useCallback(async () => {
+    setArInvoicesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/ar/invoices");
+      setArInvoices(payload.ar_invoices ?? []);
+      setArInvoiceErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "AR Invoices unavailable";
+      setArInvoiceErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setArInvoicesLoading(false);
     }
   }, []);
 
@@ -2555,6 +2698,70 @@ function App() {
       setMessage(fallback);
     } finally {
       setCustomerBusy(false);
+    }
+  }
+
+  async function postArInvoiceWorkflow(phase, { confirm = false } = {}) {
+    if (!arInvoiceModal) return null;
+    const response = await fetch(apiUrl(arInvoiceWorkflowPath(arInvoiceModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(arInvoiceRequestBody(arInvoiceForm, arInvoiceModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewArInvoiceWorkflow() {
+    if (!arInvoiceModal) return;
+    setArInvoiceBusy(true);
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+    try {
+      const payload = await postArInvoiceWorkflow("preview");
+      setArInvoicePreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setArInvoiceErrors(errors);
+      setMessage(errors.length ? "AR Invoice validation needs attention" : "AR Invoice preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setArInvoiceErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setArInvoiceBusy(false);
+    }
+  }
+
+  async function commitArInvoiceWorkflow() {
+    if (!arInvoiceModal || !arInvoicePreview?.validation?.valid) return;
+    setArInvoiceBusy(true);
+    setArInvoiceErrors([]);
+    try {
+      await postArInvoiceWorkflow("commit", { confirm: true });
+      setMessage("AR Invoice workflow committed");
+      setArInvoiceModal(null);
+      setArInvoicePreview(null);
+      setArInvoiceForm(defaultArInvoiceForm());
+      await loadArInvoices();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setArInvoiceErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setArInvoiceBusy(false);
     }
   }
 
@@ -3221,11 +3428,11 @@ function App() {
 
   useEffect(() => {
     if (active === "Accounts Receivable") {
-      loadCustomers().catch((loadError) => {
+      Promise.all([loadCustomers(), loadArInvoices(), loadChartAccounts(), loadFiscalPeriods()]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Accounts Receivable data unavailable");
       });
     }
-  }, [active, loadCustomers]);
+  }, [active, loadArInvoices, loadChartAccounts, loadCustomers, loadFiscalPeriods]);
 
   useEffect(() => {
     if (active === "Procurement") {
@@ -3535,6 +3742,91 @@ function App() {
     setCustomerForm((current) => ({ ...current, [field]: value }));
     setCustomerPreview(null);
     setCustomerErrors([]);
+  }
+
+  function resetArInvoiceModal() {
+    setArInvoiceModal(null);
+    setArInvoiceForm(defaultArInvoiceForm());
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  function openArInvoiceCreate() {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setArInvoiceModal({ mode: "create", title: "Create AR Invoice" });
+    setArInvoiceForm(defaultArInvoiceForm({ period_id: openPeriod?.period_id ?? "" }));
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  async function openArInvoiceEdit(invoice) {
+    setArInvoiceBusy(true);
+    setArInvoiceErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/ar/invoices/${invoice.ar_invoice_id}`);
+      setArInvoiceModal({ mode: "edit", title: "Edit Draft AR Invoice", invoice: detail });
+      setArInvoiceForm(defaultArInvoiceForm(detail));
+      setArInvoicePreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "AR invoice detail unavailable";
+      setArInvoiceErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setArInvoiceBusy(false);
+    }
+  }
+
+  function openArInvoiceAction(invoice, action, targetStatus) {
+    const openPeriod = fiscalPeriods.find((period) => period.status === "Open");
+    setArInvoiceModal({
+      mode: "action",
+      title: arInvoiceActionTitle(action),
+      invoice,
+      action,
+      targetStatus,
+    });
+    setArInvoiceForm(
+      defaultArInvoiceForm({
+        ...invoice,
+        posting_date: invoice.posting_date || openPeriod?.start_date || todayIso(),
+        period_id: invoice.period_id || openPeriod?.period_id || "",
+      }),
+    );
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  function updateArInvoiceForm(field, value) {
+    setArInvoiceForm((current) => ({ ...current, [field]: value }));
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  function updateArInvoiceLine(index, field, value) {
+    setArInvoiceForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  function addArInvoiceLine() {
+    setArInvoiceForm((current) => ({
+      ...current,
+      lines: [...current.lines, defaultArInvoiceLine()],
+    }));
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
+  }
+
+  function removeArInvoiceLine(index) {
+    setArInvoiceForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setArInvoicePreview(null);
+    setArInvoiceErrors([]);
   }
 
   function resetApInvoiceModal() {
@@ -4605,19 +4897,39 @@ function App() {
 
         {active === "Accounts Receivable" && (
           <AccountsReceivablePage
+            accounts={chartAccounts}
+            arInvoiceBusy={arInvoiceBusy}
+            arInvoiceErrors={arInvoiceErrors}
+            arInvoiceForm={arInvoiceForm}
+            arInvoiceLoading={arInvoicesLoading}
+            arInvoiceModal={arInvoiceModal}
+            arInvoicePreview={arInvoicePreview}
+            arInvoices={arInvoices}
             busy={customerBusy}
             customers={customers}
             errors={customerErrors}
+            fiscalPeriods={fiscalPeriods}
             form={customerForm}
             loading={customersLoading}
             modal={customerModal}
+            onAddArInvoiceLine={addArInvoiceLine}
+            onArInvoiceAction={openArInvoiceAction}
+            onArInvoiceFormChange={updateArInvoiceForm}
+            onArInvoiceLineChange={updateArInvoiceLine}
+            onCloseArInvoiceModal={resetArInvoiceModal}
             onCloseModal={resetCustomerModal}
             onCommit={commitCustomerWorkflow}
+            onCommitArInvoice={commitArInvoiceWorkflow}
             onCreate={openCustomerCreate}
+            onCreateArInvoice={openArInvoiceCreate}
             onEdit={openCustomerEdit}
+            onEditArInvoice={openArInvoiceEdit}
             onFormChange={updateCustomerForm}
             onPreview={previewCustomerWorkflow}
+            onPreviewArInvoice={previewArInvoiceWorkflow}
             onRefresh={loadCustomers}
+            onRefreshArInvoices={loadArInvoices}
+            onRemoveArInvoiceLine={removeArInvoiceLine}
             onStatusChange={openCustomerStatus}
             preview={customerPreview}
           />
@@ -5187,30 +5499,59 @@ function GeneralLedgerPage({
 }
 
 function AccountsReceivablePage({
+  accounts,
+  arInvoiceBusy,
+  arInvoiceErrors,
+  arInvoiceForm,
+  arInvoiceLoading,
+  arInvoiceModal,
+  arInvoicePreview,
+  arInvoices,
   busy,
   customers,
   errors,
+  fiscalPeriods,
   form,
   loading,
   modal,
+  onAddArInvoiceLine,
+  onArInvoiceAction,
+  onArInvoiceFormChange,
+  onArInvoiceLineChange,
+  onCloseArInvoiceModal,
   onCloseModal,
   onCommit,
+  onCommitArInvoice,
   onCreate,
+  onCreateArInvoice,
   onEdit,
+  onEditArInvoice,
   onFormChange,
   onPreview,
+  onPreviewArInvoice,
   onRefresh,
+  onRefreshArInvoices,
+  onRemoveArInvoiceLine,
   onStatusChange,
   preview,
 }) {
   const sortedCustomers = [...customers].sort((left, right) =>
     String(left.customer_number).localeCompare(String(right.customer_number)),
   );
+  const sortedInvoices = [...arInvoices].sort((left, right) =>
+    String(right.invoice_date).localeCompare(String(left.invoice_date)) ||
+    String(right.invoice_number).localeCompare(String(left.invoice_number)),
+  );
   const activeCount = customers.filter((customer) => customer.status === "Active").length;
   const creditHoldCount = customers.filter((customer) => customer.status === "Credit Hold").length;
   const blockedCount = customers.filter((customer) => customer.status === "Blocked").length;
   const invoiceEligibleCount = customers.filter((customer) => customer.invoice_eligible).length;
   const totalCreditLimit = customers.reduce((total, customer) => total + Number(customer.credit_limit || 0), 0);
+  const pendingApprovalCount = arInvoices.filter((invoice) => invoice.status === "Pending Approval").length;
+  const approvedCount = arInvoices.filter((invoice) => invoice.status === "Approved").length;
+  const postedOpenAmount = arInvoices
+    .filter((invoice) => invoice.status === "Posted" && invoice.payment_status !== "Paid")
+    .reduce((total, invoice) => total + Number(invoice.open_amount || 0), 0);
 
   return (
     <>
@@ -5221,6 +5562,10 @@ function AccountsReceivablePage({
         <Metric label="Credit hold" value={formatNumber(creditHoldCount)} tone="amber" />
         <Metric label="Blocked" value={formatNumber(blockedCount)} tone="red" />
         <Metric label="Credit limit" value={formatMoney(totalCreditLimit)} tone="violet" />
+        <Metric label="AR invoices" value={formatNumber(arInvoices.length)} tone="teal" />
+        <Metric label="Pending approval" value={formatNumber(pendingApprovalCount)} tone="amber" />
+        <Metric label="Approved" value={formatNumber(approvedCount)} tone="green" />
+        <Metric label="Open AR" value={formatMoney(postedOpenAmount)} tone="violet" />
       </section>
 
       <section className="content-grid">
@@ -5272,6 +5617,60 @@ function AccountsReceivablePage({
         </Panel>
       </section>
 
+      <section className="content-grid">
+        <Panel title="AR Invoices" meta={arInvoiceLoading ? "loading" : `${arInvoices.length} invoices`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Create customer invoices, preview accounting impact, route approval, post open receivables, and preserve balance inputs for future Cash Receipts and AR Aging.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={arInvoiceBusy} onClick={onRefreshArInvoices} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={arInvoiceBusy || invoiceEligibleCount === 0}
+                onClick={onCreateArInvoice}
+                type="button"
+              >
+                <CircleDollarSign size={16} />
+                <span>Create AR Invoice</span>
+              </button>
+            </div>
+          </div>
+
+          {arInvoiceErrors.length > 0 && !arInvoiceModal && <ValidationErrors errors={arInvoiceErrors} />}
+
+          {sortedInvoices.length ? (
+            <ArInvoicesTable
+              busy={arInvoiceBusy}
+              invoices={sortedInvoices}
+              onAction={onArInvoiceAction}
+              onEdit={onEditArInvoice}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No AR invoices exist yet. Create an invoice for an Active customer, then submit, approve, and post it into open receivables.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Invoice Controls" meta="ERP-07 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Create, edit, submit, approve, reject, post, and void actions validate before writing."],
+              ["Credit", "Controlled", "Credit Hold customers block posting unless an override and reason are supplied."],
+              ["Posting", "Open period", "Posting requires an Open fiscal period and exposes open amount for future receipts."],
+              ["Accounting", "Previewed", "Debit AR and credit revenue, tax, shipping, and discount distributions persist for future reporting."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Cash Receipts, AR Aging, collections, and credit memo reversals remain future workflows.</strong>
+          </div>
+        </Panel>
+      </section>
+
       {modal && (
         <CustomerModal
           busy={busy}
@@ -5283,6 +5682,25 @@ function AccountsReceivablePage({
           onFormChange={onFormChange}
           onPreview={onPreview}
           preview={preview}
+        />
+      )}
+      {arInvoiceModal && (
+        <ArInvoiceModal
+          accounts={accounts}
+          busy={arInvoiceBusy}
+          customers={customers}
+          errors={arInvoiceErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={arInvoiceForm}
+          modal={arInvoiceModal}
+          onAddLine={onAddArInvoiceLine}
+          onClose={onCloseArInvoiceModal}
+          onCommit={onCommitArInvoice}
+          onFormChange={onArInvoiceFormChange}
+          onLineChange={onArInvoiceLineChange}
+          onPreview={onPreviewArInvoice}
+          onRemoveLine={onRemoveArInvoiceLine}
+          preview={arInvoicePreview}
         />
       )}
     </>
@@ -7740,6 +8158,112 @@ function apInvoiceActionTitle(action) {
     void: "Void AP Invoice",
   };
   return titles[action] ?? "AP Invoice Action";
+}
+
+function ArInvoicesTable({ busy, invoices, onAction, onEdit }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Customer</th>
+            <th>Dates</th>
+            <th>Total</th>
+            <th>Open</th>
+            <th>Approval</th>
+            <th>Payment</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoices.map((invoice) => (
+            <tr key={invoice.ar_invoice_id}>
+              <td>{invoice.invoice_number}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{invoice.customer_number || invoice.customer_id}</span>
+                  <small>{invoice.customer_id}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{invoice.invoice_date}</span>
+                  <small>Due {invoice.due_date}</small>
+                </div>
+              </td>
+              <td>{formatMoney(invoice.total_amount)}</td>
+              <td>{formatMoney(invoice.open_amount)}</td>
+              <td>{invoice.approval_status}</td>
+              <td>{invoice.payment_status}</td>
+              <td>
+                <StatusBadge status={invoice.status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || invoice.status !== "Draft"}
+                    onClick={() => onEdit(invoice)}
+                    title="Edit draft AR invoice"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {arInvoiceActionsFor(invoice).map(({ action, icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(invoice, action, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function arInvoiceActionsFor(invoice) {
+  if (invoice.status === "Draft") {
+    return [
+      { action: "submit", status: "Pending Approval", label: "Submit AR invoice", icon: Play },
+      { action: "void", status: "Voided", label: "Void draft AR invoice", icon: Archive },
+    ];
+  }
+  if (invoice.status === "Pending Approval") {
+    return [
+      { action: "approve", status: "Approved", label: "Approve AR invoice", icon: CheckCircle2 },
+      { action: "reject", status: "Rejected", label: "Reject AR invoice", icon: Ban },
+    ];
+  }
+  if (invoice.status === "Approved") {
+    return [{ action: "post", status: "Posted", label: "Post AR invoice", icon: FileOutput }];
+  }
+  if (invoice.status === "Rejected") {
+    return [{ action: "void", status: "Voided", label: "Void rejected AR invoice", icon: Archive }];
+  }
+  return [];
+}
+
+function arInvoiceActionTitle(action) {
+  const titles = {
+    submit: "Submit AR Invoice",
+    approve: "Approve AR Invoice",
+    reject: "Reject AR Invoice",
+    post: "Post AR Invoice",
+    void: "Void AR Invoice",
+  };
+  return titles[action] ?? "AR Invoice Action";
 }
 
 function CustomersTable({ busy, customers, onEdit, onStatusChange }) {
@@ -12008,6 +12532,468 @@ function InventoryValuationTable({ rows }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function ArInvoiceModal({
+  accounts,
+  busy,
+  customers,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewInvoice = preview?.preview?.invoice;
+  const accountingImpact = preview?.preview?.accounting_impact;
+  const totals = arInvoiceTotals(form, previewInvoice?.status);
+  const activeCustomers = customers.filter((customer) => customer.status === "Active");
+  const activeCustomerIds = new Set(activeCustomers.map((customer) => customer.customer_id));
+  const selectedCustomer = customers.find((customer) => customer.customer_id === form.customer_id);
+  const accountOptions = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+  const accountCodes = new Set(accountOptions.map((account) => account.account_code));
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+  const isAction = modal.mode === "action";
+  const needsReason = isAction && ["reject", "void"].includes(modal.action);
+  const needsPosting = isAction && modal.action === "post";
+  const creditHoldWarning = selectedCustomer?.status === "Credit Hold" || selectedCustomer?.credit_hold;
+  const debitCount = accountingImpact?.debits?.length ?? 0;
+  const creditCount = accountingImpact?.credits?.length ?? 0;
+  const creditTotal = (accountingImpact?.credits ?? []).reduce((total, item) => total + Number(item.amount || 0), 0);
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>AR Invoices</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {isAction ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.invoice.invoice_number} from {modal.invoice.status} to {modal.targetStatus}
+            </strong>
+            <p>
+              AR invoice actions are previewed before commit. Posted invoices expose open amount for future Cash Receipts and AR Aging.
+            </p>
+            {creditHoldWarning && (
+              <div className="validation-list" role="alert">
+                <div>
+                  <strong>Credit hold</strong>
+                  <span>Selected customer is on Credit Hold. Posting requires an override and reason.</span>
+                </div>
+              </div>
+            )}
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            {needsPosting && (
+              <div className="form-grid">
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input
+                    onChange={(event) => onFormChange("posting_date", event.target.value)}
+                    type="date"
+                    value={form.posting_date}
+                  />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select
+                    onChange={(event) => onFormChange("period_id", event.target.value)}
+                    value={form.period_id}
+                  >
+                    <option value="">Select open period</option>
+                    {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
+                      <option value={form.period_id}>{form.period_id}</option>
+                    )}
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.fiscal_year} P{period.period_number} - {period.period_name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="form-field checkbox-field">
+                  <span>Credit hold override</span>
+                  <input
+                    checked={form.credit_hold_override}
+                    onChange={(event) => onFormChange("credit_hold_override", event.target.checked)}
+                    type="checkbox"
+                  />
+                </label>
+                <label className="form-field span-2">
+                  <span>Override reason</span>
+                  <input
+                    onChange={(event) => onFormChange("credit_hold_override_reason", event.target.value)}
+                    value={form.credit_hold_override_reason}
+                  />
+                </label>
+              </div>
+            )}
+            {needsReason && (
+              <label className="form-field">
+                <span>Reason</span>
+                <input
+                  onChange={(event) => onFormChange("reason", event.target.value)}
+                  value={form.reason}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Invoice number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("invoice_number", event.target.value)}
+                  value={form.invoice_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Customer</span>
+                <select
+                  onChange={(event) => onFormChange("customer_id", event.target.value)}
+                  value={form.customer_id}
+                >
+                  <option value="">Select customer</option>
+                  {form.customer_id && !activeCustomerIds.has(form.customer_id) && (
+                    <option value={form.customer_id}>{form.customer_id}</option>
+                  )}
+                  {activeCustomers.map((customer) => (
+                    <option key={customer.customer_id} value={customer.customer_id}>
+                      {customer.customer_number} - {customer.customer_name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Invoice date</span>
+                <input
+                  onChange={(event) => onFormChange("invoice_date", event.target.value)}
+                  type="date"
+                  value={form.invoice_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Due date</span>
+                <input
+                  onChange={(event) => onFormChange("due_date", event.target.value)}
+                  type="date"
+                  value={form.due_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Payment terms</span>
+                <select
+                  onChange={(event) => onFormChange("payment_terms", event.target.value)}
+                  value={form.payment_terms}
+                >
+                  {!customerPaymentTerms.includes(form.payment_terms) && <option value={form.payment_terms}>{form.payment_terms}</option>}
+                  {customerPaymentTerms.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Currency</span>
+                <select
+                  onChange={(event) => onFormChange("currency", event.target.value)}
+                  value={form.currency}
+                >
+                  {!customerCurrencies.includes(form.currency) && <option value={form.currency}>{form.currency}</option>}
+                  {customerCurrencies.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Tax</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("tax_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.tax_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Shipping</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("shipping_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.shipping_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Discount</span>
+                <input
+                  min="0"
+                  onChange={(event) => onFormChange("discount_amount", event.target.value)}
+                  step="0.01"
+                  type="number"
+                  value={form.discount_amount}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input
+                  onChange={(event) => onFormChange("notes", event.target.value)}
+                  value={form.notes}
+                />
+              </label>
+            </div>
+
+            {creditHoldWarning && (
+              <div className="validation-list" role="alert">
+                <div>
+                  <strong>Credit hold</strong>
+                  <span>Credit Hold customers cannot be posted without a documented override.</span>
+                </div>
+              </div>
+            )}
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Invoice Lines</span>
+                  <strong>Line amount is calculated from quantity and unit price; revenue account is optional but validated when supplied</strong>
+                </div>
+                <button className="control-button compact" disabled={busy} onClick={onAddLine} type="button">
+                  <Plus size={16} />
+                  <span>Add Line</span>
+                </button>
+              </div>
+              <div className="ap-invoice-line-grid header" aria-hidden="true">
+                <span>Description</span>
+                <span>Category</span>
+                <span>Qty</span>
+                <span>Unit price</span>
+                <span>Amount</span>
+                <span>Revenue</span>
+                <span>Department</span>
+                <span>Project</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="ap-invoice-line-grid" key={`ar-invoice-line-${index + 1}`}>
+                  <input
+                    aria-label={`AR invoice line ${index + 1} description`}
+                    onChange={(event) => onLineChange(index, "item_description", event.target.value)}
+                    value={line.item_description}
+                  />
+                  <select
+                    aria-label={`AR invoice line ${index + 1} category`}
+                    onChange={(event) => onLineChange(index, "category", event.target.value)}
+                    value={line.category}
+                  >
+                    {!requisitionCategories.includes(line.category) && <option value={line.category}>{line.category}</option>}
+                    {requisitionCategories.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`AR invoice line ${index + 1} quantity`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity}
+                  />
+                  <input
+                    aria-label={`AR invoice line ${index + 1} unit price`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "unit_price", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.unit_price}
+                  />
+                  <output aria-label={`AR invoice line ${index + 1} amount`}>{formatMoney(arInvoiceLineAmount(line))}</output>
+                  <select
+                    aria-label={`AR invoice line ${index + 1} revenue account`}
+                    onChange={(event) => onLineChange(index, "revenue_account_code", event.target.value)}
+                    value={line.revenue_account_code}
+                  >
+                    <option value="">Optional</option>
+                    {line.revenue_account_code && !accountCodes.has(line.revenue_account_code) && (
+                      <option value={line.revenue_account_code}>{line.revenue_account_code}</option>
+                    )}
+                    {accountOptions.map((account) => (
+                      <option key={account.account_id} value={account.account_code}>
+                        {account.account_code} - {account.account_name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label={`AR invoice line ${index + 1} department`}
+                    onChange={(event) => onLineChange(index, "department", event.target.value)}
+                    value={line.department}
+                  />
+                  <input
+                    aria-label={`AR invoice line ${index + 1} project`}
+                    onChange={(event) => onLineChange(index, "project", event.target.value)}
+                    value={line.project}
+                  />
+                  <input
+                    aria-label={`AR invoice line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy || form.lines.length <= 1}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="journal-totals balanced">
+              <div>
+                <span>Subtotal</span>
+                <strong>{formatMoney(totals.subtotal)}</strong>
+              </div>
+              <div>
+                <span>Tax + shipping</span>
+                <strong>{formatMoney(totals.tax + totals.shipping)}</strong>
+              </div>
+              <div>
+                <span>Discount</span>
+                <strong>{formatMoney(totals.discount)}</strong>
+              </div>
+              <div>
+                <span>Total</span>
+                <strong>{formatMoney(totals.total)}</strong>
+              </div>
+              <div>
+                <span>Open after post</span>
+                <strong>{formatMoney(totals.total)}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewInvoice && (
+          <div className="preview-summary">
+            <div>
+              <span>Invoice</span>
+              <strong>{previewInvoice.invoice_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Total</span>
+              <strong>{formatMoney(previewInvoice.total_amount)}</strong>
+            </div>
+            <div>
+              <span>Open amount</span>
+              <strong>{formatMoney(previewInvoice.open_amount)}</strong>
+            </div>
+            <div>
+              <span>Approval</span>
+              <strong>{previewInvoice.approval_status}</strong>
+            </div>
+            <div>
+              <span>Payment</span>
+              <strong>{previewInvoice.payment_status}</strong>
+            </div>
+          </div>
+        )}
+
+        {accountingImpact && (
+          <div className="preview-summary">
+            <div>
+              <span>Accounting</span>
+              <strong>{accountingImpact.journal_creation === "not_implemented" ? "Preview only" : "Ready"}</strong>
+            </div>
+            <div>
+              <span>Debit lines</span>
+              <strong>{formatNumber(debitCount)}</strong>
+            </div>
+            <div>
+              <span>Credit lines</span>
+              <strong>{formatNumber(creditCount)}</strong>
+            </div>
+            <div>
+              <span>Credits</span>
+              <strong>{formatMoney(creditTotal)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

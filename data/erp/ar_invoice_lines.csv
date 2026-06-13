@@ -1,0 +1,1 @@
+ar_invoice_line_id,ar_invoice_id,line_number,item_description,category,quantity,unit_price,line_amount,revenue_account_code,department,project,memo,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

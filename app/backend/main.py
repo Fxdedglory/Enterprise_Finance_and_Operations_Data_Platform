@@ -26,6 +26,12 @@ from app.backend.erp_ap_invoices import (
     APInvoicesService,
     APInvoiceUpdateRequest,
 )
+from app.backend.erp_ar_invoices import (
+    ARInvoiceActionRequest,
+    ARInvoiceCreateRequest,
+    ARInvoicesService,
+    ARInvoiceUpdateRequest,
+)
 from app.backend.erp_chart_of_accounts import (
     ChartAccountCreateRequest,
     ChartAccountStatusRequest,
@@ -544,6 +550,11 @@ payment_runs_service = PaymentRunsService(
     vendor_management_service=vendor_management_service,
 )
 customer_management_service = CustomerManagementService()
+ar_invoices_service = ARInvoicesService(
+    customer_management_service=customer_management_service,
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+)
 inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
 warehouses_service = WarehousesService()
 inventory_transactions_service = InventoryTransactionsService(
@@ -1430,6 +1441,78 @@ def commit_ar_customer_status_change(
 ) -> dict[str, Any]:
     return customer_management_service.commit_status_change(
         customer_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/ar/invoices")
+def list_ar_invoices() -> dict[str, Any]:
+    invoices = ar_invoices_service.list_ar_invoices()
+    return {"ar_invoices": invoices, "count": len(invoices)}
+
+
+@app.get("/api/erp/ar/invoices/{ar_invoice_id}")
+def get_ar_invoice(ar_invoice_id: str) -> dict[str, Any]:
+    return ar_invoices_service.get_ar_invoice(ar_invoice_id)
+
+
+@app.post("/api/erp/ar/invoices/preview")
+def preview_create_ar_invoice(request: ARInvoiceCreateRequest) -> dict[str, Any]:
+    return ar_invoices_service.preview_create(request)
+
+
+@app.post("/api/erp/ar/invoices/commit")
+def commit_create_ar_invoice(
+    request: ARInvoiceCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ar_invoices_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/invoices/{ar_invoice_id}/preview")
+def preview_update_ar_invoice(
+    ar_invoice_id: str,
+    request: ARInvoiceUpdateRequest,
+) -> dict[str, Any]:
+    return ar_invoices_service.preview_update(ar_invoice_id, request)
+
+
+@app.post("/api/erp/ar/invoices/{ar_invoice_id}/commit")
+def commit_update_ar_invoice(
+    ar_invoice_id: str,
+    request: ARInvoiceUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ar_invoices_service.commit_update(
+        ar_invoice_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/ar/invoices/{ar_invoice_id}/{action_key}/preview")
+def preview_ar_invoice_action(
+    ar_invoice_id: str,
+    action_key: str,
+    request: ARInvoiceActionRequest,
+) -> dict[str, Any]:
+    return ar_invoices_service.preview_action(ar_invoice_id, action_key, request)
+
+
+@app.post("/api/erp/ar/invoices/{ar_invoice_id}/{action_key}/commit")
+def commit_ar_invoice_action(
+    ar_invoice_id: str,
+    action_key: str,
+    request: ARInvoiceActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return ar_invoices_service.commit_action(
+        ar_invoice_id,
+        action_key,
         request,
         confirmation_header=x_confirm_generation,
     )

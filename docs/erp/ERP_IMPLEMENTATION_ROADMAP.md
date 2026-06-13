@@ -43,12 +43,13 @@ Already present:
 - ERP-06-03 Inventory Cycle Counts workflow with stock-balance-derived system quantities, count result entry, submit/approve/reject/cancel/post-adjustments transitions, adjustment transaction posting for approved variances, CSV persistence, modal preview, confirmed commit, audit append, and reporting helper surfaces.
 - ERP-06-04 Inventory Valuation read-only report with posted-transaction-only quantity derivation, Standard Cost valuation, cycle-count adjustment inclusion through posted adjustment transactions, Financial Reporting UI, and Inventory page link.
 - ERP-07-01 Accounts Receivable Customer Management workflow with modal preview, confirmed commit, CSV persistence, invoice-eligibility and credit-hold helpers, balance scaffold, and audit append.
+- ERP-07-02 Accounts Receivable AR Invoices workflow with modal preview, confirmed commit, header/line/distribution CSV persistence, approval/post/void transitions, credit-hold posting controls, open-balance helpers, AR aging input helper, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR invoices, cash receipts, AR aging, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
+- Cash receipts, AR aging, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -430,7 +431,7 @@ Explicitly not implemented in ERP-05-01:
 - Automated GL journal entry creation for AP invoice posting.
 - Posted invoice reversal or credit memo workflow.
 - AP aging report.
-- AR Customer Management, implemented later in ERP-07-01, AR invoices, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
+- AR Customer Management, implemented later in ERP-07-01, AR invoices, implemented later in ERP-07-02, Inventory Item Master and Warehouses, implemented later in ERP-06-01, inventory transactions, Fixed Assets, and financial close.
 
 ERP-05-02 implemented:
 
@@ -647,7 +648,7 @@ Explicitly not implemented in ERP-06-04:
 
 ## Sprint ERP-07: Accounts Receivable Foundations
 
-Status: Customer Management implemented as ERP-07-01. AR invoices, cash receipts, AR aging, customer balances, credit override workflows, and collections remain unimplemented.
+Status: Customer Management implemented as ERP-07-01. AR Invoices implemented as ERP-07-02. Cash receipts, AR aging reports, collections, credit memos/reversals, and full customer statements remain unimplemented.
 
 ERP-07-01 implemented:
 
@@ -658,9 +659,9 @@ ERP-07-01 implemented:
 - `X-Confirm-Generation: true` enforcement on all commit endpoints.
 - Audit events appended to `metadata/workflow_operations.json`.
 - Draft, Active, Credit Hold, Blocked, and Inactive statuses.
-- Customer invoice eligibility helper for future AR invoices.
+- Customer invoice eligibility helper for AR invoices.
 - Customer credit-hold helper for future invoice posting and collections controls.
-- Customer balance scaffold returning zero open balance until AR invoices and cash receipts exist.
+- Customer balance scaffold remains zero-balance while AR Invoices expose posted open balances for future Cash Receipts.
 - Accounts Receivable page with Customer Management table, create/edit/status modal, validation errors, preview state, invoice eligibility indicator, credit hold indicator, status badges, and confirmed commit.
 
 ERP-07-01 validation:
@@ -670,7 +671,7 @@ ERP-07-01 validation:
 - Default currency is normalized to uppercase three-letter currency format.
 - Credit limit must be valid and greater than or equal to zero.
 - Contact email must be valid when supplied.
-- Active customers are eligible for future AR invoice creation.
+- Active customers are eligible for AR invoice creation.
 - Credit Hold, Draft, Blocked, and Inactive customers are not eligible for new invoices.
 - Supported transitions are Draft to Active or Inactive, Active to Credit Hold/Blocked/Inactive, Credit Hold to Active/Blocked/Inactive, and Blocked to Credit Hold/Inactive.
 - Inactive-to-Active requires a future explicit reactivation workflow and is rejected.
@@ -678,10 +679,56 @@ ERP-07-01 validation:
 
 Explicitly not implemented in ERP-07-01:
 
-- AR invoice entry, approval, posting, voiding, and balance updates.
+- AR invoice entry, approval, posting, voiding, and balance updates, implemented later in ERP-07-02.
 - Cash receipt entry or cash application.
 - AR aging, customer statements, collections, and credit override workflow.
 - General Ledger posting for AR subledger activity.
+
+ERP-07-02 implemented:
+
+- `data/erp/ar_invoices.csv`.
+- `data/erp/ar_invoice_lines.csv`.
+- `data/erp/ar_invoice_distributions.csv`.
+- `app/backend/erp_ar_invoices.py` service.
+- `GET /api/erp/ar/invoices` and detail `GET /api/erp/ar/invoices/{ar_invoice_id}`.
+- Preview and commit endpoints for create, Draft update, submit, approve, reject, post, and void.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Customer invoice eligibility and credit-hold checks through Customer Management helpers.
+- Optional revenue account validation through Chart of Accounts when line account codes are supplied.
+- Posting-date validation through the Fiscal Periods Open-period helper.
+- Accounting impact preview and persisted AR invoice distribution rows for debit receivables and credit revenue/tax/shipping plus discount offsets.
+- Open AR invoice balance helper, customer open balance helper, cash receipt application eligibility helper, and AR aging input helper for future Cash Receipts and AR Aging workflows.
+- Accounts Receivable page with Customer Management and AR Invoices sections, invoice table, create/edit/action modal, line-entry grid, live totals, accounting preview, credit-hold warning, validation errors, preview state, and confirmed commit.
+
+ERP-07-02 validation:
+
+- Invoice number is required and unique.
+- Customer is required, must exist, and must be Active for invoice creation.
+- Credit Hold customers block posting unless an explicit override and reason are supplied.
+- Draft, Blocked, and Inactive customers are rejected.
+- Invoice date and due date are required; due date cannot be before invoice date.
+- Currency is normalized to uppercase three-letter format.
+- At least one invoice line is required.
+- Quantity must be greater than zero.
+- Unit price, tax, shipping, and discount must be greater than or equal to zero.
+- Line amount equals quantity multiplied by unit price; blank line amount is computed.
+- Subtotal equals line totals; total equals subtotal plus tax and shipping minus discount.
+- Revenue account code is optional, but supplied codes must reference Active posting accounts.
+- Draft invoices may be edited.
+- Pending Approval invoices may be approved or rejected.
+- Approved invoices may be posted after Open-period validation.
+- Draft and Rejected invoices may be voided.
+- Posted and Voided invoices are immutable.
+- Posted invoices expose `open_amount` for future Cash Receipts.
+- Preview paths do not mutate AR invoice header, line, distribution, or audit files.
+
+Explicitly not implemented in ERP-07-02:
+
+- Cash receipt entry or cash application.
+- AR aging report UI/API beyond the helper input surface.
+- Customer statements, collections workflows, credit memos, and posted invoice reversal workflows.
+- Automated General Ledger journal entry creation for AR invoice posting.
 
 ## Later Domain Sprints
 
@@ -692,7 +739,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
 5. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-6. AR invoices, cash receipts, customer balance updates, AR aging, statements, and collections.
+6. Cash receipts, customer balance updates from receipts, AR aging reports, statements, collections, credit memos, and posted AR invoice reversals.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.
 9. ERP Administration, RBAC hardening, and analytics readiness.
