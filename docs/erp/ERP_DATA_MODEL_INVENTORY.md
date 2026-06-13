@@ -1824,6 +1824,107 @@ Lifecycle contract:
 - Transfer, disposal, fixed asset, and audit reads do not mutate CSV or JSON files.
 - GL disposal journal creation, transfer reversal, disposal reversal, impairment accounting, and fixed asset close dashboards remain future controlled workflows.
 
+## ERP-08-04 Fixed Assets Reporting Data Model
+
+ERP-08-04 adds read-only reports and does not add a new operational CSV file. Fixed Asset Register, Depreciation Forecast, and Disposal Register reports derive from:
+
+- `data/erp/fixed_assets.csv`
+- `data/erp/depreciation_schedules.csv`
+- `data/erp/depreciation_schedule_lines.csv`
+- `data/erp/fixed_asset_transfers.csv`
+- `data/erp/fixed_asset_disposals.csv`
+
+Fixed Asset Register row fields:
+
+```text
+asset_id
+asset_number
+asset_name
+asset_category
+asset_type
+capitalization_status
+status
+acquisition_date
+placed_in_service_date
+acquisition_cost
+salvage_value
+depreciable_basis
+accumulated_depreciation
+net_book_value
+depreciation_method
+useful_life_months
+depreciation_start_date
+location
+department
+custodian
+vendor_id
+ap_invoice_id
+po_id
+last_transfer_date
+disposal_date
+disposal_method
+gain_loss_amount
+lifecycle_note
+```
+
+Depreciation Forecast row fields:
+
+```text
+asset_id
+asset_number
+asset_name
+asset_category
+asset_type
+depreciation_method
+depreciation_start_date
+useful_life_months
+acquisition_cost
+salvage_value
+depreciable_basis
+accumulated_depreciation
+net_book_value
+remaining_depreciable_amount
+remaining_life_months
+forecast_period_id
+forecast_period_name
+forecast_date
+forecast_depreciation_amount
+projected_accumulated_depreciation
+projected_net_book_value
+forecast_note
+```
+
+Disposal Register row fields:
+
+```text
+fixed_asset_disposal_id
+disposal_number
+asset_id
+asset_number
+asset_name
+asset_category
+asset_type
+disposal_date
+posting_date
+period_id
+disposal_method
+status
+approval_status
+acquisition_cost
+accumulated_depreciation
+net_book_value_before_disposal
+disposal_proceeds
+disposal_costs
+gain_loss_amount
+journal_id
+buyer_or_recipient
+reference_number
+posted_at
+posted_by
+```
+
+Report-level totals are returned in API payloads and are not persisted. Report GET calls are read-only, do not create missing CSV files, do not mutate source CSV data, and do not append workflow operation audit events. CSV export remains a near-term reporting follow-up.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.

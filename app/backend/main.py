@@ -80,6 +80,7 @@ from app.backend.erp_fixed_asset_lifecycle import (
     FixedAssetTransfersService,
     FixedAssetTransferUpdateRequest,
 )
+from app.backend.erp_fixed_asset_reports import FixedAssetReportFilters, FixedAssetReportsService
 from app.backend.erp_fixed_assets import (
     FixedAssetCapitalizationRequest,
     FixedAssetCreateRequest,
@@ -624,6 +625,12 @@ fixed_asset_disposals_service = FixedAssetDisposalsService(
     depreciation_service=fixed_assets_depreciation_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+)
+fixed_asset_reports_service = FixedAssetReportsService(
+    fixed_assets_service=fixed_assets_service,
+    depreciation_service=fixed_assets_depreciation_service,
+    transfers_service=fixed_asset_transfers_service,
+    disposals_service=fixed_asset_disposals_service,
 )
 
 
@@ -1422,6 +1429,119 @@ def customer_balance_report(
             aging_bucket=aging_bucket.strip(),
             include_zero_balance=include_zero_balance,
             include_unapplied_cash=include_unapplied_cash,
+        )
+    )
+
+
+@app.get("/api/erp/reports/fixed-asset-register")
+def fixed_asset_register_report(
+    as_of_date: str = "",
+    asset_id: str = "",
+    asset_number: str = "",
+    asset_category: str = "",
+    asset_type: str = "",
+    status: str = "",
+    capitalization_status: str = "",
+    department: str = "",
+    location: str = "",
+    custodian: str = "",
+    depreciation_method: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    include_disposed: bool = False,
+    include_retired: bool = False,
+    include_zero_book_value: bool = False,
+) -> dict[str, Any]:
+    return fixed_asset_reports_service.build_asset_register_report(
+        FixedAssetReportFilters(
+            as_of_date=as_of_date.strip(),
+            asset_id=asset_id.strip(),
+            asset_number=asset_number.strip(),
+            asset_category=asset_category.strip(),
+            asset_type=asset_type.strip(),
+            status=status.strip(),
+            capitalization_status=capitalization_status.strip(),
+            department=department.strip(),
+            location=location.strip(),
+            custodian=custodian.strip(),
+            depreciation_method=depreciation_method.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            include_disposed=include_disposed,
+            include_retired=include_retired,
+            include_zero_book_value=include_zero_book_value,
+        )
+    )
+
+
+@app.get("/api/erp/reports/depreciation-forecast")
+def fixed_asset_depreciation_forecast_report(
+    as_of_date: str = "",
+    asset_id: str = "",
+    asset_number: str = "",
+    asset_category: str = "",
+    asset_type: str = "",
+    status: str = "",
+    capitalization_status: str = "",
+    department: str = "",
+    location: str = "",
+    custodian: str = "",
+    depreciation_method: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    include_zero_book_value: bool = False,
+) -> dict[str, Any]:
+    return fixed_asset_reports_service.build_depreciation_forecast_report(
+        FixedAssetReportFilters(
+            as_of_date=as_of_date.strip(),
+            asset_id=asset_id.strip(),
+            asset_number=asset_number.strip(),
+            asset_category=asset_category.strip(),
+            asset_type=asset_type.strip(),
+            status=status.strip(),
+            capitalization_status=capitalization_status.strip(),
+            department=department.strip(),
+            location=location.strip(),
+            custodian=custodian.strip(),
+            depreciation_method=depreciation_method.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            include_zero_book_value=include_zero_book_value,
+        )
+    )
+
+
+@app.get("/api/erp/reports/fixed-asset-disposals")
+def fixed_asset_disposal_register_report(
+    as_of_date: str = "",
+    asset_id: str = "",
+    asset_number: str = "",
+    asset_category: str = "",
+    asset_type: str = "",
+    status: str = "",
+    department: str = "",
+    location: str = "",
+    custodian: str = "",
+    disposal_method: str = "",
+    approval_status: str = "",
+    start_date: str = "",
+    end_date: str = "",
+) -> dict[str, Any]:
+    return fixed_asset_reports_service.build_disposal_register_report(
+        FixedAssetReportFilters(
+            as_of_date=as_of_date.strip(),
+            asset_id=asset_id.strip(),
+            asset_number=asset_number.strip(),
+            asset_category=asset_category.strip(),
+            asset_type=asset_type.strip(),
+            status=status.strip(),
+            department=department.strip(),
+            location=location.strip(),
+            custodian=custodian.strip(),
+            disposal_method=disposal_method.strip(),
+            approval_status=approval_status.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
         )
     )
 

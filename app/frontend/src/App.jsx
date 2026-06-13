@@ -240,8 +240,8 @@ const erpDashboardModules = [
   },
   {
     label: "Reporting",
-    description: "Trial balance, aging, valuation, register, and statement packages.",
-    status: "Workflow pending",
+    description: "Trial balance, aging, valuation, fixed asset reports, and statement packages.",
+    status: "Reports live",
     route: "Financial Reporting",
     icon: ClipboardList,
   },
@@ -307,12 +307,13 @@ const erpPageConfig = {
     ],
   },
   "Financial Reporting": {
-    description: "Review posted ledger, inventory, and Accounts Receivable activity through finance-ready reporting views.",
+    description: "Review posted ledger, inventory, Accounts Receivable, and Fixed Assets activity through finance-ready reporting views.",
     statusCards: [
       ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
       ["AR Aging", "Active", "Posted AR invoices are aged by open balance, due date, customer status, and currency."],
       ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer and currency."],
       ["Inventory Valuation", "Active", "Posted inventory transactions are valued using Item Master Standard Cost."],
+      ["Fixed Asset Reports", "Active", "Asset register, depreciation forecast, and disposal register reports read committed Fixed Assets data."],
     ],
   },
   "ERP Administration": {
@@ -1039,6 +1040,55 @@ const emptyCustomerBalanceReport = {
   filters_applied: {},
 };
 
+const emptyFixedAssetRegisterReport = {
+  report: "Fixed Asset Register",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  asset_count: 0,
+  active_asset_count: 0,
+  disposed_asset_count: 0,
+  retired_asset_count: 0,
+  total_acquisition_cost: "0.00",
+  total_depreciable_basis: "0.00",
+  total_accumulated_depreciation: "0.00",
+  total_net_book_value: "0.00",
+  generated_at: "",
+  as_of_date: "",
+  filters_applied: {},
+};
+
+const emptyFixedAssetForecastReport = {
+  report: "Depreciation Forecast",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  forecast_line_count: 0,
+  asset_count: 0,
+  total_remaining_depreciable_amount: "0.00",
+  total_forecast_depreciation_amount: "0.00",
+  generated_at: "",
+  as_of_date: "",
+  filters_applied: {},
+};
+
+const emptyFixedAssetDisposalReport = {
+  report: "Fixed Asset Disposal Register",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  disposal_count: 0,
+  posted_disposal_count: 0,
+  total_acquisition_cost: "0.00",
+  total_accumulated_depreciation: "0.00",
+  total_net_book_value_before_disposal: "0.00",
+  total_disposal_proceeds: "0.00",
+  total_disposal_costs: "0.00",
+  total_gain_loss_amount: "0.00",
+  generated_at: "",
+  filters_applied: {},
+};
+
 function defaultTrialBalanceFilters() {
   return {
     fiscal_year: "",
@@ -1086,6 +1136,44 @@ function defaultCustomerBalanceFilters() {
     currency: "",
     include_zero_balance: false,
     include_unapplied_cash: true,
+  };
+}
+
+function defaultFixedAssetRegisterFilters() {
+  return {
+    as_of_date: todayIso(),
+    asset_number: "",
+    asset_category: "",
+    asset_type: "",
+    status: "",
+    department: "",
+    location: "",
+    include_disposed: false,
+    include_retired: false,
+  };
+}
+
+function defaultFixedAssetForecastFilters() {
+  return {
+    as_of_date: todayIso(),
+    asset_number: "",
+    asset_category: "",
+    asset_type: "",
+    depreciation_method: "",
+    department: "",
+    location: "",
+  };
+}
+
+function defaultFixedAssetDisposalFilters() {
+  return {
+    start_date: "",
+    end_date: "",
+    asset_number: "",
+    asset_category: "",
+    disposal_method: "",
+    status: "",
+    approval_status: "",
   };
 }
 
@@ -2589,6 +2677,18 @@ function App() {
   const [customerBalanceFilters, setCustomerBalanceFilters] = useState(() => defaultCustomerBalanceFilters());
   const [customerBalanceLoading, setCustomerBalanceLoading] = useState(false);
   const [customerBalanceError, setCustomerBalanceError] = useState("");
+  const [fixedAssetRegisterReport, setFixedAssetRegisterReport] = useState(emptyFixedAssetRegisterReport);
+  const [fixedAssetRegisterFilters, setFixedAssetRegisterFilters] = useState(() => defaultFixedAssetRegisterFilters());
+  const [fixedAssetRegisterLoading, setFixedAssetRegisterLoading] = useState(false);
+  const [fixedAssetRegisterError, setFixedAssetRegisterError] = useState("");
+  const [fixedAssetForecastReport, setFixedAssetForecastReport] = useState(emptyFixedAssetForecastReport);
+  const [fixedAssetForecastFilters, setFixedAssetForecastFilters] = useState(() => defaultFixedAssetForecastFilters());
+  const [fixedAssetForecastLoading, setFixedAssetForecastLoading] = useState(false);
+  const [fixedAssetForecastError, setFixedAssetForecastError] = useState("");
+  const [fixedAssetDisposalReport, setFixedAssetDisposalReport] = useState(emptyFixedAssetDisposalReport);
+  const [fixedAssetDisposalFilters, setFixedAssetDisposalFilters] = useState(() => defaultFixedAssetDisposalFilters());
+  const [fixedAssetDisposalLoading, setFixedAssetDisposalLoading] = useState(false);
+  const [fixedAssetDisposalError, setFixedAssetDisposalError] = useState("");
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -3040,6 +3140,57 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCustomerBalanceLoading(false);
+    }
+  }, []);
+
+  const fetchFixedAssetRegisterReport = useCallback(async (filters) => {
+    setFixedAssetRegisterLoading(true);
+    setFixedAssetRegisterError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/fixed-asset-register${trialBalanceQuery(filters)}`);
+      setFixedAssetRegisterReport(payload);
+      setMessage(`Fixed Asset Register refreshed with ${formatNumber(payload.asset_count ?? 0)} assets`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Fixed Asset Register unavailable";
+      setFixedAssetRegisterReport(emptyFixedAssetRegisterReport);
+      setFixedAssetRegisterError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetRegisterLoading(false);
+    }
+  }, []);
+
+  const fetchFixedAssetForecastReport = useCallback(async (filters) => {
+    setFixedAssetForecastLoading(true);
+    setFixedAssetForecastError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/depreciation-forecast${trialBalanceQuery(filters)}`);
+      setFixedAssetForecastReport(payload);
+      setMessage(`Depreciation Forecast refreshed with ${formatNumber(payload.forecast_line_count ?? 0)} lines`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Depreciation Forecast unavailable";
+      setFixedAssetForecastReport(emptyFixedAssetForecastReport);
+      setFixedAssetForecastError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetForecastLoading(false);
+    }
+  }, []);
+
+  const fetchFixedAssetDisposalReport = useCallback(async (filters) => {
+    setFixedAssetDisposalLoading(true);
+    setFixedAssetDisposalError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/fixed-asset-disposals${trialBalanceQuery(filters)}`);
+      setFixedAssetDisposalReport(payload);
+      setMessage(`Disposal Register refreshed with ${formatNumber(payload.disposal_count ?? 0)} disposals`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Disposal Register unavailable";
+      setFixedAssetDisposalReport(emptyFixedAssetDisposalReport);
+      setFixedAssetDisposalError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setFixedAssetDisposalLoading(false);
     }
   }, []);
 
@@ -6265,6 +6416,36 @@ function App() {
     fetchCustomerBalanceReport(nextFilters);
   }
 
+  function updateFixedAssetRegisterFilter(field, value) {
+    setFixedAssetRegisterFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetFixedAssetRegisterFilters() {
+    const nextFilters = defaultFixedAssetRegisterFilters();
+    setFixedAssetRegisterFilters(nextFilters);
+    fetchFixedAssetRegisterReport(nextFilters);
+  }
+
+  function updateFixedAssetForecastFilter(field, value) {
+    setFixedAssetForecastFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetFixedAssetForecastFilters() {
+    const nextFilters = defaultFixedAssetForecastFilters();
+    setFixedAssetForecastFilters(nextFilters);
+    fetchFixedAssetForecastReport(nextFilters);
+  }
+
+  function updateFixedAssetDisposalFilter(field, value) {
+    setFixedAssetDisposalFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetFixedAssetDisposalFilters() {
+    const nextFilters = defaultFixedAssetDisposalFilters();
+    setFixedAssetDisposalFilters(nextFilters);
+    fetchFixedAssetDisposalReport(nextFilters);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -6417,6 +6598,18 @@ function App() {
             customerBalanceFilters={customerBalanceFilters}
             customerBalanceLoading={customerBalanceLoading}
             customerBalanceReport={customerBalanceReport}
+            fixedAssetDisposalError={fixedAssetDisposalError}
+            fixedAssetDisposalFilters={fixedAssetDisposalFilters}
+            fixedAssetDisposalLoading={fixedAssetDisposalLoading}
+            fixedAssetDisposalReport={fixedAssetDisposalReport}
+            fixedAssetForecastError={fixedAssetForecastError}
+            fixedAssetForecastFilters={fixedAssetForecastFilters}
+            fixedAssetForecastLoading={fixedAssetForecastLoading}
+            fixedAssetForecastReport={fixedAssetForecastReport}
+            fixedAssetRegisterError={fixedAssetRegisterError}
+            fixedAssetRegisterFilters={fixedAssetRegisterFilters}
+            fixedAssetRegisterLoading={fixedAssetRegisterLoading}
+            fixedAssetRegisterReport={fixedAssetRegisterReport}
             inventoryValuationError={inventoryValuationError}
             inventoryValuationFilters={inventoryValuationFilters}
             inventoryValuationLoading={inventoryValuationLoading}
@@ -6427,6 +6620,15 @@ function App() {
             onCustomerBalanceFilterChange={updateCustomerBalanceFilter}
             onCustomerBalanceReset={resetCustomerBalanceFilters}
             onCustomerBalanceRun={() => fetchCustomerBalanceReport(customerBalanceFilters)}
+            onFixedAssetDisposalFilterChange={updateFixedAssetDisposalFilter}
+            onFixedAssetDisposalReset={resetFixedAssetDisposalFilters}
+            onFixedAssetDisposalRun={() => fetchFixedAssetDisposalReport(fixedAssetDisposalFilters)}
+            onFixedAssetForecastFilterChange={updateFixedAssetForecastFilter}
+            onFixedAssetForecastReset={resetFixedAssetForecastFilters}
+            onFixedAssetForecastRun={() => fetchFixedAssetForecastReport(fixedAssetForecastFilters)}
+            onFixedAssetRegisterFilterChange={updateFixedAssetRegisterFilter}
+            onFixedAssetRegisterReset={resetFixedAssetRegisterFilters}
+            onFixedAssetRegisterRun={() => fetchFixedAssetRegisterReport(fixedAssetRegisterFilters)}
             onInventoryValuationFilterChange={updateInventoryValuationFilter}
             onInventoryValuationReset={resetInventoryValuationFilters}
             onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
@@ -6744,6 +6946,7 @@ function App() {
             onEditTransfer={openFixedAssetTransferEdit}
             onFormChange={updateFixedAssetForm}
             onGenerateDepreciation={openDepreciationScheduleGenerate}
+            onOpenFixedAssetReports={() => navigateToSection("Financial Reporting")}
             onPreview={previewFixedAssetWorkflow}
             onPreviewDisposal={previewFixedAssetDisposalWorkflow}
             onPreviewDepreciation={previewDepreciationScheduleWorkflow}
@@ -9816,6 +10019,7 @@ function FixedAssetsPage({
   onEditTransfer,
   onFormChange,
   onGenerateDepreciation,
+  onOpenFixedAssetReports,
   onPreview,
   onPreviewDisposal,
   onPreviewDepreciation,
@@ -9946,6 +10150,10 @@ function FixedAssetsPage({
           <div className="status-detail">
             <strong>Asset acquisition stores register and accounting readiness data; depreciation posting now updates accumulated depreciation and net book value.</strong>
           </div>
+          <button className="control-button compact primary" onClick={onOpenFixedAssetReports} type="button">
+            <ClipboardList size={16} />
+            <span>Open Fixed Asset Reports</span>
+          </button>
         </Panel>
       </section>
 
@@ -15889,6 +16097,18 @@ function FinancialReportingPage({
   customerBalanceFilters,
   customerBalanceLoading,
   customerBalanceReport,
+  fixedAssetDisposalError,
+  fixedAssetDisposalFilters,
+  fixedAssetDisposalLoading,
+  fixedAssetDisposalReport,
+  fixedAssetForecastError,
+  fixedAssetForecastFilters,
+  fixedAssetForecastLoading,
+  fixedAssetForecastReport,
+  fixedAssetRegisterError,
+  fixedAssetRegisterFilters,
+  fixedAssetRegisterLoading,
+  fixedAssetRegisterReport,
   inventoryValuationError,
   inventoryValuationFilters,
   inventoryValuationLoading,
@@ -15899,6 +16119,15 @@ function FinancialReportingPage({
   onCustomerBalanceFilterChange,
   onCustomerBalanceReset,
   onCustomerBalanceRun,
+  onFixedAssetDisposalFilterChange,
+  onFixedAssetDisposalReset,
+  onFixedAssetDisposalRun,
+  onFixedAssetForecastFilterChange,
+  onFixedAssetForecastReset,
+  onFixedAssetForecastRun,
+  onFixedAssetRegisterFilterChange,
+  onFixedAssetRegisterReset,
+  onFixedAssetRegisterRun,
   onInventoryValuationFilterChange,
   onInventoryValuationReset,
   onInventoryValuationRun,
@@ -15914,6 +16143,9 @@ function FinancialReportingPage({
   const valuationRows = inventoryValuationReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
   const customerBalanceRows = customerBalanceReport?.rows ?? [];
+  const fixedAssetRegisterRows = fixedAssetRegisterReport?.rows ?? [];
+  const fixedAssetForecastRows = fixedAssetForecastReport?.rows ?? [];
+  const fixedAssetDisposalRows = fixedAssetDisposalReport?.rows ?? [];
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
   const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
@@ -15934,6 +16166,10 @@ function FinancialReportingPage({
           value={customerBalanceMultiCurrency ? "Grouped" : formatMoney(customerBalanceReport?.total_net_balance)}
           tone="green"
         />
+        <Metric label="FA assets" value={formatNumber(fixedAssetRegisterReport?.asset_count)} tone="teal" />
+        <Metric label="FA NBV" value={formatMoney(fixedAssetRegisterReport?.total_net_book_value)} tone="green" />
+        <Metric label="FA forecast" value={formatMoney(fixedAssetForecastReport?.total_forecast_depreciation_amount)} tone="violet" />
+        <Metric label="Disposals" value={formatNumber(fixedAssetDisposalReport?.disposal_count)} tone="amber" />
         <Metric label="Missing costs" value={formatNumber(missingCostCount)} tone={missingCostCount ? "amber" : "green"} />
       </section>
 
@@ -16116,11 +16352,174 @@ function FinancialReportingPage({
           )}
         </Panel>
 
+        <Panel
+          title="Fixed Asset Register"
+          meta={fixedAssetRegisterLoading ? "loading" : fixedAssetRegisterReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Lists committed fixed asset register records with current book values, latest transfer date, and disposal context.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={fixedAssetRegisterLoading}
+                onClick={onFixedAssetRegisterReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={fixedAssetRegisterLoading}
+                onClick={onFixedAssetRegisterRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <FixedAssetRegisterFilters
+            filters={fixedAssetRegisterFilters}
+            loading={fixedAssetRegisterLoading}
+            onFilterChange={onFixedAssetRegisterFilterChange}
+          />
+
+          {fixedAssetRegisterError && (
+            <ValidationErrors
+              errors={[{ field: "fixed_asset_register", code: "load_failed", message: fixedAssetRegisterError }]}
+            />
+          )}
+
+          <FixedAssetRegisterTotals report={fixedAssetRegisterReport} />
+
+          {fixedAssetRegisterRows.length ? (
+            <FixedAssetRegisterReportTable rows={fixedAssetRegisterRows} />
+          ) : (
+            <div className="empty-state tall">
+              No fixed assets match the current filters. Capitalized assets appear by default; disposed and retired assets can be included with filters.
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Depreciation Forecast"
+          meta={fixedAssetForecastLoading ? "loading" : fixedAssetForecastReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Forecasts remaining straight-line depreciation from committed fixed asset book values without creating schedules.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={fixedAssetForecastLoading}
+                onClick={onFixedAssetForecastReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={fixedAssetForecastLoading}
+                onClick={onFixedAssetForecastRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <FixedAssetForecastFilters
+            filters={fixedAssetForecastFilters}
+            loading={fixedAssetForecastLoading}
+            onFilterChange={onFixedAssetForecastFilterChange}
+          />
+
+          {fixedAssetForecastError && (
+            <ValidationErrors
+              errors={[{ field: "depreciation_forecast", code: "load_failed", message: fixedAssetForecastError }]}
+            />
+          )}
+
+          <FixedAssetForecastTotals report={fixedAssetForecastReport} />
+
+          {fixedAssetForecastRows.length ? (
+            <FixedAssetForecastReportTable rows={fixedAssetForecastRows} />
+          ) : (
+            <div className="empty-state tall">
+              No remaining depreciation forecast lines match the current filters. Disposed, retired, and non-depreciable assets are excluded by default.
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Disposal Register"
+          meta={fixedAssetDisposalLoading ? "loading" : fixedAssetDisposalReport?.generated_at || "not run"}
+          wide
+        >
+          <div className="module-intro module-intro-actions">
+            <p>
+              Reviews fixed asset disposal workflow records with proceeds, costs, pre-disposal book value, and gain or loss.
+            </p>
+            <div className="table-actions">
+              <button
+                className="control-button compact"
+                disabled={fixedAssetDisposalLoading}
+                onClick={onFixedAssetDisposalReset}
+                type="button"
+              >
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={fixedAssetDisposalLoading}
+                onClick={onFixedAssetDisposalRun}
+                type="button"
+              >
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <FixedAssetDisposalFilters
+            filters={fixedAssetDisposalFilters}
+            loading={fixedAssetDisposalLoading}
+            onFilterChange={onFixedAssetDisposalFilterChange}
+          />
+
+          {fixedAssetDisposalError && (
+            <ValidationErrors
+              errors={[{ field: "fixed_asset_disposals", code: "load_failed", message: fixedAssetDisposalError }]}
+            />
+          )}
+
+          <FixedAssetDisposalTotals report={fixedAssetDisposalReport} />
+
+          {fixedAssetDisposalRows.length ? (
+            <FixedAssetDisposalReportTable rows={fixedAssetDisposalRows} />
+          ) : (
+            <div className="empty-state tall">
+              No fixed asset disposal records match the current filters. Draft through Posted disposal workflow records appear here once created.
+            </div>
+          )}
+        </Panel>
+
         <Panel title="Report Controls" meta="read only">
           <ReadinessCards
             cards={[
               ["Posted Only", "Enforced", "Trial Balance, Inventory Valuation, and AR reports exclude draft and voided source activity."],
               ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
+              ["Fixed Assets", "Read Only", "Asset Register, Depreciation Forecast, and Disposal Register reports read committed FA records."],
               ["Currency", "Grouped", "AR Aging and Customer Balance totals are grouped by currency when more than one currency is present."],
               ["CSV Export", "Follow-up", "Report CSV export remains documented as a near-term enhancement."],
             ]}
@@ -16441,6 +16840,276 @@ function CustomerBalanceFilters({ filters, loading, onFilterChange }) {
   );
 }
 
+function FixedAssetRegisterFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Asset number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_number", event.target.value)}
+          placeholder="FA-100"
+          value={filters.asset_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Category</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_category", event.target.value)}
+          placeholder="Manufacturing Equipment"
+          value={filters.asset_category}
+        />
+      </label>
+      <label className="form-field">
+        <span>Asset type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_type", event.target.value)}
+          value={filters.asset_type}
+        >
+          <option value="">All types</option>
+          {fixedAssetTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("status", event.target.value)}
+          value={filters.status}
+        >
+          <option value="">Default statuses</option>
+          {fixedAssetStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Department</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("department", event.target.value)}
+          placeholder="Operations"
+          value={filters.department}
+        />
+      </label>
+      <label className="form-field">
+        <span>Location</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("location", event.target.value)}
+          placeholder="DAL"
+          value={filters.location}
+        />
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_disposed)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_disposed", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include disposed</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_retired)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_retired", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include retired</span>
+      </label>
+    </div>
+  );
+}
+
+function FixedAssetForecastFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Asset number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_number", event.target.value)}
+          placeholder="FA-100"
+          value={filters.asset_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Category</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_category", event.target.value)}
+          placeholder="Manufacturing Equipment"
+          value={filters.asset_category}
+        />
+      </label>
+      <label className="form-field">
+        <span>Asset type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_type", event.target.value)}
+          value={filters.asset_type}
+        >
+          <option value="">All types</option>
+          {fixedAssetTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Method</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("depreciation_method", event.target.value)}
+          value={filters.depreciation_method}
+        >
+          <option value="">All methods</option>
+          {fixedAssetDepreciationMethods.map((method) => (
+            <option key={method} value={method}>
+              {method}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Department</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("department", event.target.value)}
+          placeholder="Operations"
+          value={filters.department}
+        />
+      </label>
+      <label className="form-field">
+        <span>Location</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("location", event.target.value)}
+          placeholder="DAL"
+          value={filters.location}
+        />
+      </label>
+    </div>
+  );
+}
+
+function FixedAssetDisposalFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Asset number</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_number", event.target.value)}
+          placeholder="FA-100"
+          value={filters.asset_number}
+        />
+      </label>
+      <label className="form-field">
+        <span>Category</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("asset_category", event.target.value)}
+          placeholder="Manufacturing Equipment"
+          value={filters.asset_category}
+        />
+      </label>
+      <label className="form-field">
+        <span>Method</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("disposal_method", event.target.value)}
+          value={filters.disposal_method}
+        >
+          <option value="">All methods</option>
+          {fixedAssetDisposalMethods.map((method) => (
+            <option key={method} value={method}>
+              {method}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Status</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("status", event.target.value)}
+          value={filters.status}
+        >
+          <option value="">All statuses</option>
+          {fixedAssetLifecycleStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Approval</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("approval_status", event.target.value)}
+          value={filters.approval_status}
+        >
+          <option value="">All approvals</option>
+          {fixedAssetLifecycleStatuses.map((status) => (
+            <option key={status} value={status}>
+              {status}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 function TrialBalanceTotals({ report }) {
   const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
   return (
@@ -16580,6 +17249,308 @@ function CurrencyTotals({ totals, valueField }) {
           <strong>{formatMoney(total[valueField])}</strong>
         </div>
       ))}
+    </div>
+  );
+}
+
+function FixedAssetRegisterTotals({ report }) {
+  return (
+    <div className="trial-balance-totals ar-report-totals balanced">
+      <div>
+        <span>Assets</span>
+        <strong>{formatNumber(report?.asset_count)}</strong>
+      </div>
+      <div>
+        <span>Active</span>
+        <strong>{formatNumber(report?.active_asset_count)}</strong>
+      </div>
+      <div>
+        <span>Disposed</span>
+        <strong>{formatNumber(report?.disposed_asset_count)}</strong>
+      </div>
+      <div>
+        <span>Cost</span>
+        <strong>{formatMoney(report?.total_acquisition_cost)}</strong>
+      </div>
+      <div>
+        <span>Accum dep</span>
+        <strong>{formatMoney(report?.total_accumulated_depreciation)}</strong>
+      </div>
+      <div>
+        <span>Net book</span>
+        <strong>{formatMoney(report?.total_net_book_value)}</strong>
+      </div>
+    </div>
+  );
+}
+
+function FixedAssetForecastTotals({ report }) {
+  return (
+    <div className="trial-balance-totals ar-report-totals balanced">
+      <div>
+        <span>Lines</span>
+        <strong>{formatNumber(report?.forecast_line_count)}</strong>
+      </div>
+      <div>
+        <span>Assets</span>
+        <strong>{formatNumber(report?.asset_count)}</strong>
+      </div>
+      <div>
+        <span>Remaining</span>
+        <strong>{formatMoney(report?.total_remaining_depreciable_amount)}</strong>
+      </div>
+      <div>
+        <span>Forecast dep</span>
+        <strong>{formatMoney(report?.total_forecast_depreciation_amount)}</strong>
+      </div>
+    </div>
+  );
+}
+
+function FixedAssetDisposalTotals({ report }) {
+  return (
+    <div className="trial-balance-totals ar-report-totals balanced">
+      <div>
+        <span>Disposals</span>
+        <strong>{formatNumber(report?.disposal_count)}</strong>
+      </div>
+      <div>
+        <span>Posted</span>
+        <strong>{formatNumber(report?.posted_disposal_count)}</strong>
+      </div>
+      <div>
+        <span>NBV before</span>
+        <strong>{formatMoney(report?.total_net_book_value_before_disposal)}</strong>
+      </div>
+      <div>
+        <span>Proceeds</span>
+        <strong>{formatMoney(report?.total_disposal_proceeds)}</strong>
+      </div>
+      <div>
+        <span>Costs</span>
+        <strong>{formatMoney(report?.total_disposal_costs)}</strong>
+      </div>
+      <div>
+        <span>Gain/Loss</span>
+        <strong>{formatMoney(report?.total_gain_loss_amount)}</strong>
+      </div>
+    </div>
+  );
+}
+
+function FixedAssetRegisterReportTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Dates</th>
+            <th>Book value</th>
+            <th>Location</th>
+            <th>Source</th>
+            <th>Lifecycle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.asset_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.asset_number}</span>
+                  <small>{row.asset_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.asset_type || "Unknown"}</span>
+                  <small>{row.asset_category || "Uncategorized"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <StatusBadge status={row.status || "Unknown"} />
+                  <small>{row.capitalization_status || "No capitalization"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.acquisition_date || "No acquisition date"}</span>
+                  <small>{row.placed_in_service_date ? `Service ${row.placed_in_service_date}` : "Not in service"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.net_book_value)}</span>
+                  <small>Cost {formatMoney(row.acquisition_cost)} / Accum {formatMoney(row.accumulated_depreciation)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.location || "Unassigned"}</span>
+                  <small>{row.department || "No department"} / {row.custodian || "No custodian"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.vendor_id || "No vendor"}</span>
+                  <small>{row.po_id || row.ap_invoice_id || "No source document"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.last_transfer_date ? `Transfer ${row.last_transfer_date}` : "No transfer"}</span>
+                  <small>{row.disposal_date ? `${row.disposal_method} ${row.disposal_date}` : row.lifecycle_note}</small>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FixedAssetForecastReportTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Method</th>
+            <th>Book value</th>
+            <th>Remaining</th>
+            <th>Period</th>
+            <th>Forecast</th>
+            <th>Projected</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.asset_id}-${row.forecast_period_id}-${row.forecast_date}`}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.asset_number}</span>
+                  <small>{row.asset_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.depreciation_method}</span>
+                  <small>{row.useful_life_months} months</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.net_book_value)}</span>
+                  <small>Basis {formatMoney(row.depreciable_basis)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.remaining_depreciable_amount)}</span>
+                  <small>{formatNumber(row.remaining_life_months)} months</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.forecast_period_id}</span>
+                  <small>{row.forecast_period_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.forecast_date}</span>
+                  <small>{formatMoney(row.forecast_depreciation_amount)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.projected_net_book_value)}</span>
+                  <small>Accum {formatMoney(row.projected_accumulated_depreciation)}</small>
+                </div>
+              </td>
+              <td>{row.forecast_note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FixedAssetDisposalReportTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Disposal</th>
+            <th>Asset</th>
+            <th>Dates</th>
+            <th>Method</th>
+            <th>Status</th>
+            <th>Book value</th>
+            <th>Proceeds</th>
+            <th>Gain/Loss</th>
+            <th>Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.fixed_asset_disposal_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.disposal_number}</span>
+                  <small>{row.fixed_asset_disposal_id}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.asset_number}</span>
+                  <small>{row.asset_name || row.asset_category}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.disposal_date || "No disposal date"}</span>
+                  <small>{row.posting_date ? `Post ${row.posting_date}` : "Not posted"}</small>
+                </div>
+              </td>
+              <td>{row.disposal_method || "Unknown"}</td>
+              <td>
+                <div className="stacked-cell">
+                  <StatusBadge status={row.status || "Unknown"} />
+                  <small>{row.approval_status || "No approval"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.net_book_value_before_disposal)}</span>
+                  <small>Cost {formatMoney(row.acquisition_cost)} / Accum {formatMoney(row.accumulated_depreciation)}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{formatMoney(row.disposal_proceeds)}</span>
+                  <small>Costs {formatMoney(row.disposal_costs)}</small>
+                </div>
+              </td>
+              <td>{formatMoney(row.gain_loss_amount)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.buyer_or_recipient || "No recipient"}</span>
+                  <small>{row.reference_number || row.journal_id || "No reference"}</small>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

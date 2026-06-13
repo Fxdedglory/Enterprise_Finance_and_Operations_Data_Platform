@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, Inventory Valuation reporting, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation Schedules and Posting, and Fixed Assets Transfer and Disposal workflows. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance, Inventory Valuation, AR Aging, and Customer Balances are read-only reports.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger reports, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, Inventory Valuation reporting, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation Schedules and Posting, Fixed Assets Transfer and Disposal workflows, and Fixed Assets reporting. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance, Inventory Valuation, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only reports.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -28,6 +28,9 @@ The repository supports simulator operations, General Ledger transactional workf
 | Inventory Valuation report | Financial Reporting page | `GET /api/erp/reports/inventory-valuation` | No | None | Reads posted inventory transactions, item standard costs, warehouses, and cycle-count adjustment linkage without audit append |
 | AR Aging report | Financial Reporting page | `GET /api/erp/reports/ar-aging` | No | None | Reads Posted AR invoices, customer master data, and Posted cash receipt history without audit append |
 | Customer Balance report | Financial Reporting page | `GET /api/erp/reports/customer-balances` | No | None | Reads Posted AR invoices, customer master data, and optional unapplied Posted cash receipts without audit append |
+| Fixed Asset Register report | Financial Reporting page | `GET /api/erp/reports/fixed-asset-register` | No | None | Reads committed fixed assets, posted depreciation effects, latest posted transfer dates, and disposal context without audit append |
+| Depreciation Forecast report | Financial Reporting page | `GET /api/erp/reports/depreciation-forecast` | No | None | Reads committed fixed assets and posted depreciation to forecast remaining depreciation without creating schedules or audit events |
+| Disposal Register report | Financial Reporting page | `GET /api/erp/reports/fixed-asset-disposals` | No | None | Reads fixed asset disposal workflow records and asset dimensions without audit append |
 | Vendor Management list | Accounts Payable page | `GET /api/erp/ap/vendors` | No | None | Reads `data/erp/vendors.csv` |
 | Vendor Management preview | Accounts Payable modal | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/preview` | No | None | Standard preview response and preview hash |
 | Vendor Management commit | Accounts Payable modal | `POST /api/erp/ap/vendors/commit`, `POST /api/erp/ap/vendors/{vendor_id}/commit`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` | Writes/updates vendor CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
@@ -97,7 +100,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts, and ERP-08 uses it for Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Inventory Valuation, AR Aging, and Customer Balances are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, Cash Management, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts, and ERP-08 uses it for Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Inventory Valuation, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, Cash Management, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -128,7 +131,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Fixed Assets now hosts Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Financial Reporting now hosts Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Fixed Assets now hosts Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Financial Reporting now hosts Trial Balance, Inventory Valuation, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -904,12 +907,43 @@ Explicitly not implemented in ERP-08-03:
 - Impairment accounting.
 - Fixed asset close dashboard.
 
+## ERP-08-04 Fixed Assets Reporting Status
+
+ERP-08-04 added read-only Fixed Assets reporting over committed Fixed Assets data.
+
+Implemented behavior:
+
+- Financial Reporting page renders Fixed Asset Register, Depreciation Forecast, and Disposal Register sections alongside Trial Balance, Inventory Valuation, AR Aging, and Customer Balances.
+- `app/backend/erp_fixed_asset_reports.py` provides the read-only report service.
+- Report routes expose `GET /api/erp/reports/fixed-asset-register`, `GET /api/erp/reports/depreciation-forecast`, and `GET /api/erp/reports/fixed-asset-disposals`.
+- Fixed Asset Register reads committed assets, posted depreciation effects, latest posted transfer dates, and posted disposal context.
+- Depreciation Forecast reads committed Active/Capitalized depreciable assets and posted depreciation to project remaining depreciation without creating schedules.
+- Disposal Register reads fixed asset disposal workflow records and separates Posted counts from Draft, Pending Approval, Approved, Rejected, and Voided records.
+- Fixed Assets page includes a lightweight link to the Fixed Assets report sections.
+
+ERP-08-04 validation:
+
+- Empty report endpoints return HTTP 200 with clean empty payloads and do not create CSV files.
+- Fixed Asset Register includes Active Capitalized assets by default, excludes Disposed/Retired assets unless requested, reflects posted depreciation, reflects latest transfer dimensions, supports filters, and calculates totals.
+- Depreciation Forecast excludes non-depreciable, Disposed, and Retired assets by default; calculates remaining depreciable amount and forecast depreciation; supports filters; and does not mutate source CSV data.
+- Disposal Register includes posted and non-posted disposal workflow records, supports status/approval/date/category/location/method filters, and calculates gain/loss totals.
+- Report GET calls do not append workflow audit events.
+
+Explicitly not implemented in ERP-08-04:
+
+- CSV export for Fixed Asset reports.
+- Impairment accounting.
+- Fixed asset close dashboard.
+- Source-linked GL journal creation for disposal accounting.
+- Posted depreciation, transfer, or disposal reversal.
+- Enterprise RBAC hardening.
+
 ## Current Workflow Gaps
 
 - Modal form workflows beyond General Ledger, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
 - ERP domain preview and commit endpoints beyond GL, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
 - Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, `cycle_count_lines.csv`, `fixed_assets.csv`, `depreciation_schedules.csv`, `depreciation_schedule_lines.csv`, `fixed_asset_transfers.csv`, and `fixed_asset_disposals.csv`.
-- Reporting APIs beyond Trial Balance, Inventory Valuation, AR Aging, and Customer Balances.
+- Broader reporting APIs beyond Trial Balance, Inventory Valuation, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register.
 - No role-aware workflow gates.
 
 ## Target ERP Workflow Status
@@ -935,9 +969,10 @@ Explicitly not implemented in ERP-08-03:
 | FA-01 Asset Acquisition | `data/erp/fixed_assets.csv`, Fixed Assets modal UI, preview/commit endpoints, capitalization/status actions, audit append | Implemented |
 | FA-02 Depreciation Schedule | `data/erp/depreciation_schedules.csv`, `data/erp/depreciation_schedule_lines.csv`, Fixed Assets depreciation modal UI, preview/commit/action endpoints, fixed asset book-value update, audit append | Implemented |
 | FA-03 Asset Transfer/Disposal | `data/erp/fixed_asset_transfers.csv`, `data/erp/fixed_asset_disposals.csv`, Fixed Assets lifecycle modal UI, preview/commit/action endpoints, asset transfer/disposal posting updates, audit append | Implemented |
+| FA-04 Fixed Asset Reports | `GET /api/erp/reports/fixed-asset-register`, `GET /api/erp/reports/depreciation-forecast`, `GET /api/erp/reports/fixed-asset-disposals`, Financial Reporting Fixed Assets report UI | Implemented as read-only reports |
 | INV-05 Inventory Valuation | `GET /api/erp/reports/inventory-valuation`, Financial Reporting Inventory Valuation UI, Inventory page link | Implemented as read-only report |
 | AR-04 AR Aging and Customer Balances | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting AR report UI, Accounts Receivable page report link | Implemented as read-only reports |
-| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/inventory-valuation`, `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting report UI | Trial Balance, Inventory Valuation, AR Aging, and Customer Balances implemented; broader reporting package missing |
+| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/inventory-valuation`, `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Fixed Asset report endpoints, Financial Reporting report UI | Trial Balance, Inventory Valuation, AR Aging, Customer Balances, and Fixed Asset reports implemented; broader reporting package missing |
 | ERP Administration | Simulator config exists | ERP admin config missing |
 | RBAC/Audit | Empty monitoring schemas expose role fields | Enforcement and audit missing |
 

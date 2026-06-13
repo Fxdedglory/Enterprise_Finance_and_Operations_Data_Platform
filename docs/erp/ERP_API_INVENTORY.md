@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, and Transfer/Disposal lifecycle routes with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, and broader close workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, Transfer/Disposal lifecycle routes, and read-only Fixed Asset reports with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append for transactional workflows. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, impairment accounting, and broader close workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, Asset Disposal, and Fixed Asset report backend routes.
 
 ## Request Models
 
@@ -32,6 +32,7 @@ Current request models:
 | `JournalEntryActionRequest` | `actor`, `reason` | `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` |
 | `TrialBalanceFilters` | `fiscal_year`, `period_id`, `start_date`, `end_date`, `account_code`, `account_type`, `include_zero_activity` | `GET /api/erp/reports/trial-balance` query parameters |
 | `ARReportFilters` | `as_of_date`, `customer_id`, `customer_number`, `customer_status`, `currency`, `aging_bucket`, `include_zero_balance`, `include_unapplied_cash` | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances` query parameters |
+| `FixedAssetReportFilters` | `as_of_date`, `asset_id`, `asset_number`, `asset_category`, `asset_type`, `status`, `capitalization_status`, `department`, `location`, `custodian`, `depreciation_method`, `disposal_method`, `approval_status`, `start_date`, `end_date`, `include_disposed`, `include_retired`, `include_zero_book_value` | `GET /api/erp/reports/fixed-asset-register`, `GET /api/erp/reports/depreciation-forecast`, `GET /api/erp/reports/fixed-asset-disposals` query parameters |
 | `VendorCreateRequest` | `vendor_number`, `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, `status`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/commit` |
 | `VendorUpdateRequest` | `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/commit` |
 | `VendorStatusRequest` | `status`, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/status/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` |
@@ -291,6 +292,45 @@ include_unapplied_cash
 AR Aging row fields include customer id/number/name/status, invoice id/number/date/due date, payment terms, currency, total amount, open amount, payment status, days past due, aging bucket, last receipt date, credit hold, and invoice eligibility. Customer Balance row fields include customer id/number/name/status, default currency, currency, credit limit, open invoice count, total invoice amount, total open amount, current amount, past due amount, unapplied cash amount, net balance, oldest due date, max days past due, credit hold, and invoice eligibility.
 
 AR Aging bucket totals include Current, 1-30, 31-60, 61-90, Over 90, total open amount, invoice count, and customer count. Customer Balance totals include customer count, open invoice count, total open amount, current amount, past due amount, unapplied cash amount, net balance, and credit-hold customer count. Totals are grouped by currency through `totals_by_currency`; top-level totals are populated only when a single currency is present. GET report calls are read-only and do not append workflow operation audit events. CSV export is documented as a near-term follow-up and is not implemented in ERP-07-04.
+
+### ERP Reports Fixed Assets
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/reports/fixed-asset-register` | Return a read-only Fixed Asset Register over committed asset records, posted depreciation, latest transfer date, and disposal context | None |
+| GET | `/api/erp/reports/depreciation-forecast` | Return a read-only depreciation forecast over Active, Capitalized, depreciable assets | None |
+| GET | `/api/erp/reports/fixed-asset-disposals` | Return a read-only disposal register over fixed asset disposal workflow records | None |
+
+Supported query filters:
+
+```text
+as_of_date
+asset_id
+asset_number
+asset_category
+asset_type
+status
+capitalization_status
+department
+location
+custodian
+depreciation_method
+disposal_method
+approval_status
+start_date
+end_date
+include_disposed
+include_retired
+include_zero_book_value
+```
+
+Fixed Asset Register row fields include asset identity/name/category/type, capitalization and asset status, acquisition and placed-in-service dates, acquisition cost, salvage value, depreciable basis, accumulated depreciation, net book value, depreciation method, useful life, depreciation start date, location, department, custodian, vendor/AP/PO references, latest transfer date, disposal date/method, gain/loss amount, and lifecycle note. Report totals include asset counts by lifecycle status, acquisition cost, depreciable basis, accumulated depreciation, net book value, generated timestamp, as-of date, and filters applied.
+
+Depreciation Forecast row fields include asset identity/name/category/type, depreciation method and start date, useful life, acquisition cost, salvage value, depreciable basis, accumulated depreciation, net book value, remaining depreciable amount, remaining life months, forecast period/date, forecast depreciation amount, projected accumulated depreciation, projected net book value, and forecast note. Report totals include forecast line count, asset count, total remaining depreciable amount, total forecast depreciation amount, generated timestamp, as-of date, and filters applied.
+
+Disposal Register row fields include disposal identity/number, asset identity/name/category/type, disposal and posting dates, period, disposal method, status, approval status, acquisition cost, accumulated depreciation, net book value before disposal, proceeds, costs, gain/loss amount, journal id placeholder, buyer/recipient, reference number, posted metadata, and current asset dimensions. Report totals include disposal count, posted disposal count, acquisition cost, accumulated depreciation, net book value before disposal, disposal proceeds, disposal costs, gain/loss amount, generated timestamp, and filters applied.
+
+Fixed Asset reports are read-only and do not create CSV files, mutate Fixed Assets operational CSV data, or append workflow operation audit events. Fixed Asset Register includes Capitalized assets by default and excludes Disposed and Retired assets unless requested. Depreciation Forecast excludes Disposed, Retired, and depreciation method `None` assets by default. CSV export is documented as a near-term follow-up and is not implemented in ERP-08-04.
 
 ### ERP Reports Inventory Valuation
 
@@ -693,7 +733,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AR Aging, and Customer Balance reports. ERP Administration and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Trial Balance, Inventory Valuation, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. ERP Administration and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -748,7 +788,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfers, Fixed Asset Disposals, and Fixed Asset reports:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -1140,6 +1180,17 @@ Implemented tests in `tests/test_erp_fixed_asset_lifecycle.py`:
 - Disposal submit, approve, reject, and post commits update status and audit events.
 - Disposal posting marks the asset Disposed, preserves disposal book value details, and sets active net book value to zero.
 - Posted disposals are immutable, invalid transitions are rejected, and lifecycle helper surfaces return expected history, disposed register, and close readiness outputs.
+
+Implemented tests in `tests/test_erp_fixed_asset_reports.py`:
+
+- Fixed Asset Register, Depreciation Forecast, and Disposal Register endpoints return HTTP 200 with clean empty report payloads.
+- Empty report GET calls do not create Fixed Assets, depreciation, transfer, or disposal CSV files.
+- Asset Register includes Active Capitalized assets, excludes Disposed assets by default, includes Disposed assets when requested, reflects posted depreciation, reflects latest transfer dimensions/date, and calculates totals.
+- Asset Register filters by asset number, category, department, and location.
+- Depreciation Forecast excludes non-depreciable, Disposed, and Retired assets by default.
+- Depreciation Forecast calculates remaining depreciable amount, forecast depreciation amounts, projected accumulated depreciation, projected net book value, and filters.
+- Report GET calls do not mutate Fixed Assets/depreciation CSV data or append workflow audit events.
+- Disposal Register includes Posted and non-posted disposal records, filters status and approval status, calculates gain/loss totals, and supports disposal method, category, location, and date-range filters.
 
 Still needed for future domain routes:
 

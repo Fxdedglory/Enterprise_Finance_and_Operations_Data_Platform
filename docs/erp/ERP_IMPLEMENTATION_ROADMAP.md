@@ -27,7 +27,7 @@ Already present:
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting pages; ERP Administration and Audit Log remain placeholder pages.
-- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, and ERP-07-04 AR Aging and Customer Balance reports.
+- Financial Reporting page with the ERP-03-04 Trial Balance report, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, and ERP-08-04 Fixed Asset reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
@@ -49,6 +49,7 @@ Already present:
 - ERP-08-01 Fixed Assets Asset Register and Acquisition workflow with modal preview, confirmed commit, CSV persistence, Chart of Accounts validation, Fiscal Period posting eligibility for capitalization, capitalization/activation, book value helpers, asset register reporting inputs, and audit append.
 - ERP-08-02 Fixed Assets Depreciation Schedules and Posting workflow with Straight Line schedule generation, header/line CSV persistence, approval/posting lifecycle, Fiscal Period posting eligibility, fixed asset accumulated depreciation and net book value updates, close readiness helper, and audit append.
 - ERP-08-03 Fixed Assets Transfer and Disposal workflows with header CSV persistence, submit/approve/reject/post/void lifecycle, transfer posting updates to location/department/custodian, disposal gain/loss calculation, disposal posting to Disposed status and zero active net book value, lifecycle helper surfaces, and audit append.
+- ERP-08-04 Fixed Assets read-only reports for Fixed Asset Register, Depreciation Forecast, and Disposal Register over committed Fixed Assets, depreciation, transfer, and disposal data.
 
 Not present yet:
 
@@ -813,7 +814,7 @@ Explicitly not implemented in ERP-07-04:
 
 ## Sprint ERP-08: Fixed Assets Foundations
 
-Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation Schedules and Depreciation Posting implemented as ERP-08-02. Asset Transfers and Asset Disposals implemented as ERP-08-03. Depreciation journal posting, posted depreciation reversal, transfer/disposal reversal, impairment accounting, and fixed asset close dashboard remain unimplemented.
+Status: Fixed Assets Asset Register and Acquisition implemented as ERP-08-01. Depreciation Schedules and Depreciation Posting implemented as ERP-08-02. Asset Transfers and Asset Disposals implemented as ERP-08-03. Fixed Asset reports implemented as ERP-08-04. Depreciation journal posting, posted depreciation reversal, transfer/disposal reversal, impairment accounting, and fixed asset close dashboard remain unimplemented.
 
 ERP-08-01 implemented:
 
@@ -931,6 +932,43 @@ Explicitly not implemented in ERP-08-03:
 - Posted depreciation reversal.
 - Impairment accounting.
 - Fixed asset close dashboard.
+
+ERP-08-04 implemented:
+
+- `app/backend/erp_fixed_asset_reports.py` read-only Fixed Assets reporting service.
+- `GET /api/erp/reports/fixed-asset-register`.
+- `GET /api/erp/reports/depreciation-forecast`.
+- `GET /api/erp/reports/fixed-asset-disposals`.
+- Fixed Asset Register report over committed asset records, posted depreciation effects, latest posted transfer dates, and posted disposal context.
+- Depreciation Forecast report over Active, Capitalized, depreciable assets with remaining depreciable amount, remaining life, projected depreciation, projected accumulated depreciation, and projected net book value.
+- Disposal Register report over fixed asset disposal workflow records with posted/non-posted status visibility, book value before disposal, proceeds, costs, and gain/loss totals.
+- Financial Reporting page sections for Fixed Asset Register, Depreciation Forecast, and Disposal Register with filters, run/reset actions, totals, tables, empty states, and error states.
+- Fixed Assets page includes a lightweight link to the Fixed Assets reports.
+
+ERP-08-04 calculation and audit rules:
+
+- Fixed Asset Register includes Capitalized assets by default and excludes Disposed and Retired assets unless requested.
+- Posted depreciation schedules are reflected in accumulated depreciation and net book value.
+- Latest posted transfers are reflected through the current asset location/department/custodian and `last_transfer_date`.
+- Depreciation Forecast excludes Disposed, Retired, and non-depreciable assets by default.
+- Disposal Register includes disposal workflow records and reports Posted counts separately from Draft/Pending/Approved/Rejected/Voided records.
+- Report GET calls are read-only, do not mutate CSV data, and do not append workflow operation audit events.
+- CSV export remains a near-term reporting follow-up.
+
+ERP-08-04 validation:
+
+- Empty Fixed Asset Register, Depreciation Forecast, and Disposal Register endpoints return HTTP 200 with clean empty report payloads.
+- Asset Register active/capitalized inclusion, disposed exclusion/inclusion, posted depreciation, latest transfer fields, totals, and filters are covered in `tests/test_erp_fixed_asset_reports.py`.
+- Depreciation Forecast non-depreciable/disposed/retired exclusions, remaining amount, forecast amounts, filters, and read-only/no-audit behavior are covered in `tests/test_erp_fixed_asset_reports.py`.
+- Disposal Register posted/non-posted visibility, status/approval filters, gain/loss totals, disposal method, asset category, location, and date-range filters are covered in `tests/test_erp_fixed_asset_reports.py`.
+
+Explicitly not implemented in ERP-08-04:
+
+- Impairment accounting.
+- Fixed asset financial close dashboard.
+- Enterprise RBAC hardening.
+- Cash Management or bank reconciliation.
+- Source-linked General Ledger journal creation or posted lifecycle reversals.
 
 ## Later Domain Sprints
 
