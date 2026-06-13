@@ -39,12 +39,13 @@ Already present:
 - ERP-05-01 Accounts Payable AP Invoices workflow with Non-PO invoices, PO-backed receipt matching, match detail persistence, approval/post/void transitions, payment eligibility helper, modal preview, confirmed commit, and audit append.
 - ERP-05-02 Accounts Payable Payment Runs workflow with eligible Posted invoice selection, header/line CSV persistence, submit/approve/reject/schedule/paid/cancel/void transitions, invoice payment status updates, future Cash Management obligation helper, modal preview, confirmed commit, and audit append.
 - ERP-06-01 Inventory Item Master and Warehouses workflows with modal preview, confirmed commit, CSV persistence, transaction-eligibility helpers, and audit append.
+- ERP-06-02 Inventory Transactions workflow with receipt, issue, transfer, adjustment, post, void, derived stock balances, valuation input helper, modal preview, confirmed commit, CSV persistence, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- AR, Inventory transactions/valuation/cycle counts, Fixed Assets, broader Reporting, and Close workflows.
+- AR, Inventory receiving integration/valuation reports/cycle counts, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -471,7 +472,7 @@ Explicitly not implemented in ERP-05-02:
 
 ## Sprint ERP-06: Inventory Foundations
 
-Status: Item Master and Warehouses implemented as ERP-06-01. Inventory transactions, valuation postings/reports, receiving-to-inventory movement integration, transfers, adjustments, cycle counts, and lot/batch/serial tracking remain unimplemented.
+Status: Item Master and Warehouses implemented as ERP-06-01. Inventory Transactions implemented as ERP-06-02. Inventory valuation postings/reports, receiving-to-inventory movement integration, cycle counts, reservations, and lot/batch/serial tracking remain unimplemented.
 
 ERP-06-01 implemented:
 
@@ -511,11 +512,58 @@ ERP-06-01 validation:
 
 Explicitly not implemented in ERP-06-01:
 
-- Inventory transactions or on-hand balance records.
+- Inventory transactions or on-hand balance records, implemented later in ERP-06-02.
 - Inventory valuation reports or GL inventory postings.
 - Receiving integration that creates inventory movements.
-- Transfers, adjustments, cycle counts, physical counts, or reservations.
+- Cycle counts, physical counts, or reservations.
 - Lot, batch, or serial tracking workflows.
+
+ERP-06-02 implemented:
+
+- `data/erp/inventory_transactions.csv`.
+- `data/erp/inventory_transaction_lines.csv`.
+- `app/backend/erp_inventory_transactions.py` service.
+- `GET /api/erp/inventory/transactions` and detail `GET /api/erp/inventory/transactions/{inventory_transaction_id}`.
+- `GET /api/erp/inventory/stock-balances` and item/warehouse balance lookup.
+- Preview and commit endpoints for transaction create and Draft update.
+- Preview and commit endpoints for post and void actions.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Receipt, Issue, Transfer, and Adjustment transaction types.
+- Draft, Posted, and Voided statuses.
+- Derived stock balances from Posted transaction lines only.
+- Draft and Voided transactions excluded from stock balances.
+- Inventory page with Inventory Transactions table, create/edit/post/void modal, line-entry grid, stock availability warnings, preview state, Stock Balances table, and confirmed commit.
+- Reusable helpers for current stock balance, stock availability, transaction history, and standard-cost valuation input.
+
+ERP-06-02 validation:
+
+- Transaction number is required and unique.
+- Transaction type and transaction date are required.
+- At least one transaction line is required.
+- Lines require an existing Active inventory-tracked item.
+- Lines require Active warehouses for source and destination references.
+- Quantity must be greater than zero.
+- Unit cost must be greater than or equal to zero.
+- Blank unit cost defaults from Item Master standard cost.
+- Total cost equals quantity multiplied by unit cost.
+- Receipt requires destination warehouse.
+- Issue requires source warehouse.
+- Transfer requires source and destination warehouses, and they cannot match.
+- Adjustment requires reason code and Increase or Decrease movement direction.
+- Issue, Transfer, and Decrease Adjustment reject insufficient stock unless the relevant warehouse allows negative stock.
+- Draft transactions may be edited and posted.
+- Posted transactions may be voided but not edited or posted again.
+- Voided transactions are immutable and do not affect stock balances.
+- Preview paths do not mutate transaction CSVs, stock balances, or audit files.
+
+Explicitly not implemented in ERP-06-02:
+
+- Cycle counts or count variance approval.
+- Procurement Receiving auto-creation of inventory transactions.
+- Inventory valuation reports.
+- Automated General Ledger journal entry creation for inventory movements.
+- Lot, batch, serial, reservation, or allocation workflows.
 
 ## Later Domain Sprints
 
@@ -525,7 +573,7 @@ After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Managem
 2. Posted journal reversal workflow.
 3. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
 4. AP aging report.
-5. Inventory transactions, receiving integration, cycle counts, and valuation.
+5. Receiving-to-inventory integration, cycle counts, inventory valuation reporting, and lot/batch/serial controls.
 6. Customer management, AR invoices, cash receipts, AR aging.
 7. Fixed assets, depreciation, transfers, disposals.
 8. Financial reporting package and close dashboard.

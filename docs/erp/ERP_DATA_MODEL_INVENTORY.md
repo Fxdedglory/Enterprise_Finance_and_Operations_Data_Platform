@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master and Warehouse operational files, and should be reused by later operational ERP CSVs.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, and the ERP-06 Inventory Item Master, Warehouse, and Transaction operational files, and should be reused by later operational ERP CSVs.
 
 ## NetSuite-Like Source Tables
 
@@ -908,7 +908,7 @@ Inactive
 Retired
 ```
 
-Tracked items require a valuation method. Active tracked items require both valuation method and standard cost. Optional item GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. Only Active items are transaction eligible for future inventory movement workflows. Blocked, Inactive, and Retired items are not transaction eligible. `InventoryItemsService.is_inventory_tracked_item` and `InventoryItemsService.standard_cost_for_item` expose item controls for later inventory transactions and valuation without implementing those movements in ERP-06-01.
+Tracked items require a valuation method. Active tracked items require both valuation method and standard cost. Optional item GL account codes validate against `data/erp/chart_of_accounts.csv` for Active posting accounts. Only Active items are transaction eligible for Inventory Transactions. Blocked, Inactive, and Retired items are not transaction eligible. `InventoryItemsService.is_inventory_tracked_item` and `InventoryItemsService.standard_cost_for_item` expose item controls used by ERP-06-02 Inventory Transactions and future valuation reporting.
 
 `data/erp/warehouses.csv` is the operational Inventory warehouse master file. It is maintained by `app/backend/erp_inventory.py` and written only by confirmed commit endpoints.
 
@@ -957,7 +957,86 @@ Inactive
 Retired
 ```
 
-Only Active warehouses are transaction eligible for future inventory movement workflows. Blocked, Inactive, and Retired warehouses are not transaction eligible. `WarehousesService.is_warehouse_transaction_eligible` exposes that gate without implementing transactions or on-hand balances in ERP-06-01.
+Only Active warehouses are transaction eligible for Inventory Transactions. Blocked, Inactive, and Retired warehouses are not transaction eligible. `WarehousesService.is_warehouse_transaction_eligible` exposes that gate for ERP-06-02 Inventory Transactions.
+
+## ERP-06-02 Inventory Transaction Operational Files
+
+`data/erp/inventory_transactions.csv` is the operational Inventory transaction header file. It is maintained by `app/backend/erp_inventory_transactions.py` and written only by confirmed commit endpoints.
+
+Header fields:
+
+```text
+inventory_transaction_id
+transaction_number
+transaction_type
+transaction_date
+source_document_type
+source_document_id
+status
+reason_code
+memo
+total_quantity
+total_cost
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/inventory_transaction_lines.csv` is the operational Inventory transaction line file.
+
+Line fields:
+
+```text
+inventory_transaction_line_id
+inventory_transaction_id
+line_number
+item_id
+item_number
+source_warehouse_id
+source_warehouse_code
+destination_warehouse_id
+destination_warehouse_code
+quantity
+unit_cost
+total_cost
+movement_direction
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported transaction types:
+
+```text
+Receipt
+Issue
+Transfer
+Adjustment
+```
+
+Supported transaction statuses:
+
+```text
+Draft
+Posted
+Voided
+```
+
+Stock balances are derived, not stored in a separate balance table. `InventoryTransactionsService.current_stock_balances` reads Posted transaction headers and lines only. Draft and Voided transactions do not affect balances. Receipts increase destination warehouse quantity. Issues decrease source warehouse quantity. Transfers decrease source and increase destination warehouse quantity. Adjustment lines use `movement_direction` to increase or decrease the referenced warehouse.
+
+Inventory value in stock balances is derived from transaction line unit cost and total cost. `InventoryTransactionsService.inventory_valuation_input_summary` provides a standard-cost-only summary for future valuation reporting by combining current stock quantities with Item Master standard cost. ERP-06-02 does not create automated General Ledger journal entries for inventory movement accounting.
 
 ## Target Operational ERP Files
 
@@ -987,7 +1066,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/receipt_lines.csv` | Present | `data/synthetic/sap_hana/goods_receipts.csv` |
 | `data/erp/items.csv` | Present | `data/synthetic/netsuite/items.csv`, `data/synthetic/sap_hana/material_master.csv` |
 | `data/erp/warehouses.csv` | Present | `data/synthetic/sap_hana/storage_locations.csv` |
-| `data/erp/inventory_transactions.csv` | Missing | `data/synthetic/sap_hana/inventory_movements.csv` |
+| `data/erp/inventory_transactions.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
+| `data/erp/inventory_transaction_lines.csv` | Present | `data/synthetic/sap_hana/inventory_movements.csv` |
 | `data/erp/fixed_assets.csv` | Missing | None found |
 | `data/erp/depreciation_schedules.csv` | Missing | None found |
 | `data/erp/approval_rules.json` | Missing | None found |

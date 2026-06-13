@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master and Warehouses with Active-only eligibility helpers. Cash Management, bank reconciliation, AR, Inventory transactions/valuation/cycle counts, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, and standard-cost valuation input helpers. Cash Management, bank reconciliation, AR, Inventory receiving integration/valuation reports/cycle counts, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master and Warehouse backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, and Stock Balance backend routes.
 
 ## Request Models
 
@@ -48,6 +48,10 @@ Current request models:
 | `WarehouseCreateRequest` | `warehouse_code`, `warehouse_name`, `warehouse_type`, `site_code`, `status`, manager/address fields, `allow_negative_stock`, `actor` | `POST /api/erp/inventory/warehouses/preview`, `POST /api/erp/inventory/warehouses/commit` |
 | `WarehouseUpdateRequest` | `warehouse_name`, `warehouse_type`, `site_code`, manager/address fields, `allow_negative_stock`, `actor` | `POST /api/erp/inventory/warehouses/{warehouse_id}/preview`, `POST /api/erp/inventory/warehouses/{warehouse_id}/commit` |
 | `WarehouseStatusRequest` | `status`, `actor` | `POST /api/erp/inventory/warehouses/{warehouse_id}/status/preview`, `POST /api/erp/inventory/warehouses/{warehouse_id}/status/commit` |
+| `InventoryTransactionLineRequest` | `item_id`, `item_number`, source/destination warehouse IDs/codes, `quantity`, `unit_cost`, `total_cost`, `movement_direction`, `memo` | Nested in Inventory Transaction create and update requests |
+| `InventoryTransactionCreateRequest` | `transaction_number`, `transaction_type`, `transaction_date`, `source_document_type`, `source_document_id`, `reason_code`, `memo`, `lines`, `actor` | `POST /api/erp/inventory/transactions/preview`, `POST /api/erp/inventory/transactions/commit` |
+| `InventoryTransactionUpdateRequest` | `transaction_type`, `transaction_date`, `source_document_type`, `source_document_id`, `reason_code`, `memo`, `lines`, `actor` | `POST /api/erp/inventory/transactions/{inventory_transaction_id}/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/commit` |
+| `InventoryTransactionActionRequest` | `actor`, `void_reason` | `POST /api/erp/inventory/transactions/{inventory_transaction_id}/post/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/post/commit`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/void/preview`, `POST /api/erp/inventory/transactions/{inventory_transaction_id}/void/commit` |
 | `PurchaseRequisitionLineRequest` | `item_description`, `category`, `quantity`, `unit_price`, `line_amount`, `gl_account_code`, `department`, `project`, `memo` | Nested in purchase requisition create and update requests |
 | `PurchaseRequisitionCreateRequest` | `requisition_number`, `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/preview`, `POST /api/erp/procurement/requisitions/commit` |
 | `PurchaseRequisitionUpdateRequest` | `requester`, `department`, `cost_center`, `requested_date`, `needed_by_date`, `preferred_vendor_id`, `business_justification`, `currency`, `lines`, `actor` | `POST /api/erp/procurement/requisitions/{requisition_id}/preview`, `POST /api/erp/procurement/requisitions/{requisition_id}/commit` |
@@ -398,6 +402,25 @@ Item type support is limited to Inventory, Non-Inventory, Service, and Consumabl
 
 Warehouse type support is limited to Main, Regional, Production, Distribution, and Virtual. Warehouse statuses are limited to Draft, Active, Blocked, Inactive, and Retired. Only Active warehouses are transaction eligible for later movement workflows.
 
+### ERP Inventory Transactions
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/inventory/transactions` | List committed inventory transaction headers with line counts | None |
+| GET | `/api/erp/inventory/transactions/{inventory_transaction_id}` | Read one inventory transaction header with lines | None |
+| GET | `/api/erp/inventory/stock-balances` | Return derived stock balances by item and warehouse | None |
+| GET | `/api/erp/inventory/stock-balances/{item_id_or_number}/{warehouse_id_or_code}` | Return one derived item/warehouse stock balance | None |
+| POST | `/api/erp/inventory/transactions/preview` | Validate and preview inventory transaction creation | None |
+| POST | `/api/erp/inventory/transactions/commit` | Commit Draft inventory transaction header/lines to operational CSVs and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/preview` | Validate and preview Draft inventory transaction update | None |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/commit` | Commit Draft inventory transaction update and replace lines | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/post/preview` | Validate and preview posting a Draft inventory transaction | None |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/post/commit` | Mark transaction Posted and append audit; Posted lines are included in derived balances | `X-Confirm-Generation: true` |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/void/preview` | Validate and preview voiding a Posted inventory transaction | None |
+| POST | `/api/erp/inventory/transactions/{inventory_transaction_id}/void/commit` | Mark transaction Voided and append audit; Voided lines are excluded from derived balances | `X-Confirm-Generation: true` |
+
+Transaction type support is limited to Receipt, Issue, Transfer, and Adjustment. Status support is limited to Draft, Posted, and Voided. Draft transactions may be edited and posted. Posted transactions may be voided but not edited or posted again. Voided transactions are immutable. Stock balances are derived from Posted lines only; Draft and Voided transactions do not affect quantity on hand. The service exposes helper methods for current stock balance, stock availability, transaction history, and standard-cost valuation input. ERP-06-02 does not create automated General Ledger inventory journals.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -421,7 +444,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master and Warehouses instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, and Stock Balances instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Accounts Receivable, Fixed Assets, ERP Administration, and Audit Log remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -445,7 +468,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, and Inventory Warehouses commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, and Inventory Transactions commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -476,7 +499,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, and Warehouses:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, AP Invoices, Payment Runs, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, and Inventory Transactions:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -486,7 +509,7 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
-| POST | `/api/erp/inventory/transactions/preview` | Validate and preview future inventory movement workflow |
+| POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
 | POST | `/api/erp/inventory/cycle-counts/preview` | Validate and preview future cycle count workflow |
 | GET | `/api/erp/reports/inventory-valuation` | Read future inventory valuation report |
 
@@ -686,6 +709,27 @@ Implemented tests in `tests/test_erp_inventory.py`:
 - Warehouse status change commit updates status and audit event.
 - Invalid warehouse status transition is rejected.
 - Warehouse eligibility helper returns true only for Active warehouses.
+
+Implemented tests in `tests/test_erp_inventory_transactions.py`:
+
+- Inventory transaction create preview does not mutate data.
+- Inventory transaction create commit requires `X-Confirm-Generation: true`.
+- Inventory transaction create commit writes header and line CSV records and appends an audit event.
+- Duplicate transaction number is rejected.
+- Invalid, Blocked, Inactive, Retired, and non-inventory-tracked items are rejected.
+- Invalid, Blocked, Inactive, and Retired warehouses are rejected.
+- Quantity less than or equal to zero is rejected.
+- Total cost calculates from quantity and standard/default unit cost.
+- Receipt, Issue, Transfer, and Adjustment type-specific warehouse/reason rules are enforced.
+- Issue, Transfer, and Decrease Adjustment reject insufficient stock when negative stock is blocked.
+- Posted Receipt increases stock balance.
+- Posted Issue decreases stock balance.
+- Posted Transfer moves stock between warehouses.
+- Draft and Voided transactions do not affect stock balance.
+- Posted transactions are immutable except for voiding.
+- Invalid post/void transitions are rejected.
+- Empty stock balance endpoint returns HTTP 200 with an empty list.
+- Inventory valuation input helper returns expected standard-cost value.
 
 Implemented tests in `tests/test_erp_receiving.py`:
 

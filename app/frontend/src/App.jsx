@@ -288,10 +288,11 @@ const erpPageConfig = {
     ],
   },
   Inventory: {
-    description: "Maintain item and warehouse master data before later movement, transfer, adjustment, cycle count, and valuation workflows.",
+    description: "Maintain item and warehouse master data, record inventory transactions, and review derived stock balances.",
     statusCards: [
       ["Item Master", "Active", "Create, edit, block, inactive, and retire controls use ERP preview and audit controls."],
       ["Warehouses", "Active", "Warehouse configuration and transaction eligibility are now audit-backed."],
+      ["Transactions", "Active", "Receipts, issues, transfers, adjustments, posting, and voiding use preview and confirmed commit."],
       ["Cycle Counts", "Pending", "Variance preview, approval, and adjustment commits are pending."],
     ],
   },
@@ -337,6 +338,8 @@ const itemValuationMethods = ["Standard Cost", "Average Cost", "FIFO"];
 const itemStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
 const warehouseTypes = ["Main", "Distribution", "Production", "Quarantine", "Service", "Virtual"];
 const warehouseStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
+const inventoryTransactionTypes = ["Receipt", "Issue", "Transfer", "Adjustment"];
+const adjustmentDirections = ["Increase", "Decrease"];
 const requisitionStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Converted to PO", "Canceled"];
 const requisitionCategories = ["Supplies", "Services", "Equipment", "Maintenance", "Software", "Other"];
 const requisitionCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
@@ -558,6 +561,39 @@ function defaultWarehouseForm(warehouse = {}) {
     country: warehouse.country ?? "US",
     allow_negative_stock: warehouse.allow_negative_stock ?? false,
     actor: warehouse.updated_by || warehouse.created_by || "warehouse.manager@example.com",
+  };
+}
+
+function defaultInventoryTransactionLine(line = {}, item = null) {
+  const source = item ?? line;
+  return {
+    item_id: line.item_id ?? source.item_id ?? "",
+    item_number: line.item_number ?? source.item_number ?? "",
+    source_warehouse_id: line.source_warehouse_id ?? "",
+    source_warehouse_code: line.source_warehouse_code ?? "",
+    destination_warehouse_id: line.destination_warehouse_id ?? "",
+    destination_warehouse_code: line.destination_warehouse_code ?? "",
+    quantity: line.quantity ?? "1",
+    unit_cost: line.unit_cost ?? source.standard_cost ?? "0.00",
+    total_cost: line.total_cost ?? "",
+    movement_direction: line.movement_direction ?? "Increase",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultInventoryTransactionForm(transaction = {}) {
+  const sourceLines = Array.isArray(transaction.lines) && transaction.lines.length ? transaction.lines : [{}];
+  return {
+    transaction_number: transaction.transaction_number ?? "",
+    transaction_type: transaction.transaction_type ?? "Receipt",
+    transaction_date: transaction.transaction_date || todayIso(),
+    source_document_type: transaction.source_document_type ?? "Manual",
+    source_document_id: transaction.source_document_id ?? "",
+    reason_code: transaction.reason_code ?? "",
+    memo: transaction.memo ?? "",
+    actor: transaction.updated_by || transaction.created_by || transaction.posted_by || "inventory.manager@example.com",
+    void_reason: "",
+    lines: sourceLines.map((line) => defaultInventoryTransactionLine(line)),
   };
 }
 
@@ -1044,6 +1080,70 @@ function warehouseWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function inventoryTransactionLineTotal(line) {
+  const quantity = Number(line.quantity || 0);
+  const unitCost = Number(line.unit_cost || 0);
+  if (!Number.isFinite(quantity) || !Number.isFinite(unitCost)) return "0.00";
+  return (quantity * unitCost).toFixed(2);
+}
+
+function inventoryTransactionTotals(form) {
+  return form.lines.reduce(
+    (totals, line) => ({
+      quantity: totals.quantity + Number(line.quantity || 0),
+      cost: totals.cost + Number(inventoryTransactionLineTotal(line)),
+    }),
+    { quantity: 0, cost: 0 },
+  );
+}
+
+function inventoryTransactionRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      void_reason: form.void_reason,
+    };
+  }
+  const common = {
+    transaction_type: form.transaction_type,
+    transaction_date: form.transaction_date,
+    source_document_type: form.source_document_type,
+    source_document_id: form.source_document_id,
+    reason_code: form.reason_code,
+    memo: form.memo,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      item_id: line.item_id,
+      item_number: line.item_number,
+      source_warehouse_id: line.source_warehouse_id,
+      source_warehouse_code: line.source_warehouse_code,
+      destination_warehouse_id: line.destination_warehouse_id,
+      destination_warehouse_code: line.destination_warehouse_code,
+      quantity: line.quantity,
+      unit_cost: line.unit_cost,
+      total_cost: inventoryTransactionLineTotal(line),
+      movement_direction: line.movement_direction,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    transaction_number: form.transaction_number,
+    ...common,
+  };
+}
+
+function inventoryTransactionWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/inventory/transactions";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.transaction.inventory_transaction_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.transaction.inventory_transaction_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
 function requisitionLineAmount(line) {
   const quantity = Number(line.quantity || 0);
   const unitPrice = Number(line.unit_price || 0);
@@ -1484,6 +1584,15 @@ function App() {
   const [warehouseForm, setWarehouseForm] = useState(() => defaultWarehouseForm());
   const [warehousePreview, setWarehousePreview] = useState(null);
   const [warehouseErrors, setWarehouseErrors] = useState([]);
+  const [inventoryTransactions, setInventoryTransactions] = useState([]);
+  const [inventoryTransactionsLoading, setInventoryTransactionsLoading] = useState(false);
+  const [stockBalances, setStockBalances] = useState([]);
+  const [stockBalancesLoading, setStockBalancesLoading] = useState(false);
+  const [inventoryTransactionBusy, setInventoryTransactionBusy] = useState(false);
+  const [inventoryTransactionModal, setInventoryTransactionModal] = useState(null);
+  const [inventoryTransactionForm, setInventoryTransactionForm] = useState(() => defaultInventoryTransactionForm());
+  const [inventoryTransactionPreview, setInventoryTransactionPreview] = useState(null);
+  const [inventoryTransactionErrors, setInventoryTransactionErrors] = useState([]);
   const [purchaseRequisitions, setPurchaseRequisitions] = useState([]);
   const [purchaseRequisitionsLoading, setPurchaseRequisitionsLoading] = useState(false);
   const [purchaseRequisitionBusy, setPurchaseRequisitionBusy] = useState(false);
@@ -1680,6 +1789,36 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setWarehousesLoading(false);
+    }
+  }, []);
+
+  const loadInventoryTransactions = useCallback(async () => {
+    setInventoryTransactionsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/inventory/transactions");
+      setInventoryTransactions(payload.inventory_transactions ?? []);
+      setInventoryTransactionErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Inventory Transactions unavailable";
+      setInventoryTransactionErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setInventoryTransactionsLoading(false);
+    }
+  }, []);
+
+  const loadStockBalances = useCallback(async () => {
+    setStockBalancesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/inventory/stock-balances");
+      setStockBalances(payload.stock_balances ?? []);
+      setInventoryTransactionErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Stock Balances unavailable";
+      setInventoryTransactionErrors([{ field: "stock_balances", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setStockBalancesLoading(false);
     }
   }, []);
 
@@ -2293,6 +2432,74 @@ function App() {
     }
   }
 
+  async function postInventoryTransactionWorkflow(phase, { confirm = false } = {}) {
+    if (!inventoryTransactionModal) return null;
+    const response = await fetch(apiUrl(inventoryTransactionWorkflowPath(inventoryTransactionModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(inventoryTransactionRequestBody(inventoryTransactionForm, inventoryTransactionModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewInventoryTransactionWorkflow() {
+    if (!inventoryTransactionModal) return;
+    setInventoryTransactionBusy(true);
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+    try {
+      const payload = await postInventoryTransactionWorkflow("preview");
+      setInventoryTransactionPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setInventoryTransactionErrors(errors);
+      setMessage(errors.length ? "Inventory Transaction validation needs attention" : "Inventory Transaction preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setInventoryTransactionErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setInventoryTransactionBusy(false);
+    }
+  }
+
+  async function commitInventoryTransactionWorkflow() {
+    if (!inventoryTransactionModal || !inventoryTransactionPreview?.validation?.valid) return;
+    setInventoryTransactionBusy(true);
+    setInventoryTransactionErrors([]);
+    try {
+      await postInventoryTransactionWorkflow("commit", { confirm: true });
+      setMessage("Inventory Transaction workflow committed");
+      setInventoryTransactionModal(null);
+      setInventoryTransactionPreview(null);
+      setInventoryTransactionForm(defaultInventoryTransactionForm());
+      await Promise.all([loadInventoryTransactions(), loadStockBalances()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setInventoryTransactionErrors(
+        errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }],
+      );
+      setMessage(fallback);
+    } finally {
+      setInventoryTransactionBusy(false);
+    }
+  }
+
   async function postPurchaseRequisitionWorkflow(phase, { confirm = false } = {}) {
     if (!purchaseRequisitionModal) return null;
     const response = await fetch(apiUrl(purchaseRequisitionWorkflowPath(purchaseRequisitionModal, phase)), {
@@ -2576,11 +2783,17 @@ function App() {
 
   useEffect(() => {
     if (active === "Inventory") {
-      Promise.all([loadInventoryItems(), loadWarehouses(), loadChartAccounts()]).catch((loadError) => {
+      Promise.all([
+        loadInventoryItems(),
+        loadWarehouses(),
+        loadInventoryTransactions(),
+        loadStockBalances(),
+        loadChartAccounts(),
+      ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Inventory data unavailable");
       });
     }
-  }, [active, loadChartAccounts, loadInventoryItems, loadWarehouses]);
+  }, [active, loadChartAccounts, loadInventoryItems, loadInventoryTransactions, loadStockBalances, loadWarehouses]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -3131,6 +3344,128 @@ function App() {
     setWarehouseErrors([]);
   }
 
+  function resetInventoryTransactionModal() {
+    setInventoryTransactionModal(null);
+    setInventoryTransactionForm(defaultInventoryTransactionForm());
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  function openInventoryTransactionCreate() {
+    const firstItem = inventoryItems.find((item) => item.status === "Active" && item.track_inventory);
+    const firstWarehouse = warehouses.find((warehouse) => warehouse.status === "Active");
+    setInventoryTransactionModal({ mode: "create", title: "Create Inventory Transaction" });
+    setInventoryTransactionForm(
+      defaultInventoryTransactionForm({
+        lines: [
+          {
+            ...(firstItem ? defaultInventoryTransactionLine({}, firstItem) : defaultInventoryTransactionLine()),
+            destination_warehouse_id: firstWarehouse?.warehouse_id ?? "",
+            destination_warehouse_code: firstWarehouse?.warehouse_code ?? "",
+          },
+        ],
+      }),
+    );
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  async function openInventoryTransactionEdit(transaction) {
+    setInventoryTransactionBusy(true);
+    setInventoryTransactionErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/inventory/transactions/${transaction.inventory_transaction_id}`);
+      setInventoryTransactionModal({ mode: "edit", title: "Edit Inventory Transaction", transaction });
+      setInventoryTransactionForm(defaultInventoryTransactionForm({ ...detail.transaction, lines: detail.lines ?? [] }));
+      setInventoryTransactionPreview(null);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Inventory transaction detail unavailable";
+      setInventoryTransactionErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setInventoryTransactionBusy(false);
+    }
+  }
+
+  function openInventoryTransactionAction(transaction, action) {
+    const titles = {
+      post: "Post Inventory Transaction",
+      void: "Void Inventory Transaction",
+    };
+    setInventoryTransactionModal({
+      mode: "action",
+      title: titles[action] ?? "Inventory Transaction Action",
+      transaction,
+      action,
+    });
+    setInventoryTransactionForm(defaultInventoryTransactionForm(transaction));
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  function updateInventoryTransactionForm(field, value) {
+    setInventoryTransactionForm((current) => {
+      if (field === "transaction_type" && value === "Adjustment") {
+        return {
+          ...current,
+          transaction_type: value,
+          lines: current.lines.map((line) => ({ ...line, movement_direction: line.movement_direction || "Increase" })),
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  function addInventoryTransactionLine() {
+    const firstItem = inventoryItems.find((item) => item.status === "Active" && item.track_inventory);
+    setInventoryTransactionForm((current) => ({
+      ...current,
+      lines: [...current.lines, firstItem ? defaultInventoryTransactionLine({}, firstItem) : defaultInventoryTransactionLine()],
+    }));
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  function updateInventoryTransactionLine(index, field, value) {
+    setInventoryTransactionForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        if (field === "item_id") {
+          const item = inventoryItems.find((candidate) => candidate.item_id === value);
+          return {
+            ...line,
+            item_id: value,
+            item_number: item?.item_number ?? "",
+            unit_cost: item?.standard_cost ?? line.unit_cost,
+          };
+        }
+        if (field === "source_warehouse_id") {
+          const warehouse = warehouses.find((candidate) => candidate.warehouse_id === value);
+          return { ...line, source_warehouse_id: value, source_warehouse_code: warehouse?.warehouse_code ?? "" };
+        }
+        if (field === "destination_warehouse_id") {
+          const warehouse = warehouses.find((candidate) => candidate.warehouse_id === value);
+          return { ...line, destination_warehouse_id: value, destination_warehouse_code: warehouse?.warehouse_code ?? "" };
+        }
+        return { ...line, [field]: value };
+      }),
+    }));
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
+  function removeInventoryTransactionLine(index) {
+    setInventoryTransactionForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setInventoryTransactionPreview(null);
+    setInventoryTransactionErrors([]);
+  }
+
   function resetPurchaseRequisitionModal() {
     setPurchaseRequisitionModal(null);
     setPurchaseRequisitionForm(defaultPurchaseRequisitionForm());
@@ -3501,7 +3836,7 @@ function App() {
                 : active === "Procurement"
                 ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Inventory"
-                ? "Inventory: item master and warehouse workflows use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "Inventory: item master, warehouses, and inventory transactions use modal preview, confirmed commit, CSV persistence, stock balances, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -3716,22 +4051,43 @@ function App() {
             itemModal={inventoryItemModal}
             itemPreview={inventoryItemPreview}
             items={inventoryItems}
+            onAddInventoryTransactionLine={addInventoryTransactionLine}
+            onCloseInventoryTransactionModal={resetInventoryTransactionModal}
             onCloseItemModal={resetInventoryItemModal}
             onCloseWarehouseModal={resetWarehouseModal}
+            onCommitInventoryTransaction={commitInventoryTransactionWorkflow}
             onCommitItem={commitInventoryItemWorkflow}
             onCommitWarehouse={commitWarehouseWorkflow}
+            onCreateInventoryTransaction={openInventoryTransactionCreate}
             onCreateItem={openInventoryItemCreate}
             onCreateWarehouse={openWarehouseCreate}
+            onEditInventoryTransaction={openInventoryTransactionEdit}
             onEditItem={openInventoryItemEdit}
             onEditWarehouse={openWarehouseEdit}
+            onInventoryTransactionAction={openInventoryTransactionAction}
+            onInventoryTransactionFormChange={updateInventoryTransactionForm}
+            onInventoryTransactionLineChange={updateInventoryTransactionLine}
             onItemFormChange={updateInventoryItemForm}
             onItemStatusChange={openInventoryItemStatus}
+            onPreviewInventoryTransaction={previewInventoryTransactionWorkflow}
             onPreviewItem={previewInventoryItemWorkflow}
             onPreviewWarehouse={previewWarehouseWorkflow}
+            onRefreshInventoryTransactions={loadInventoryTransactions}
             onRefreshItems={loadInventoryItems}
+            onRefreshStockBalances={loadStockBalances}
             onRefreshWarehouses={loadWarehouses}
+            onRemoveInventoryTransactionLine={removeInventoryTransactionLine}
             onWarehouseFormChange={updateWarehouseForm}
             onWarehouseStatusChange={openWarehouseStatus}
+            stockBalances={stockBalances}
+            stockBalancesLoading={stockBalancesLoading}
+            transactionBusy={inventoryTransactionBusy}
+            transactionErrors={inventoryTransactionErrors}
+            transactionForm={inventoryTransactionForm}
+            transactionLoading={inventoryTransactionsLoading}
+            transactionModal={inventoryTransactionModal}
+            transactionPreview={inventoryTransactionPreview}
+            transactions={inventoryTransactions}
             warehouseBusy={warehouseBusy}
             warehouseErrors={warehouseErrors}
             warehouseForm={warehouseForm}
@@ -4540,22 +4896,43 @@ function InventoryPage({
   itemModal,
   itemPreview,
   items,
+  onAddInventoryTransactionLine,
+  onCloseInventoryTransactionModal,
   onCloseItemModal,
   onCloseWarehouseModal,
+  onCommitInventoryTransaction,
   onCommitItem,
   onCommitWarehouse,
+  onCreateInventoryTransaction,
   onCreateItem,
   onCreateWarehouse,
+  onEditInventoryTransaction,
   onEditItem,
   onEditWarehouse,
+  onInventoryTransactionAction,
+  onInventoryTransactionFormChange,
+  onInventoryTransactionLineChange,
   onItemFormChange,
   onItemStatusChange,
+  onPreviewInventoryTransaction,
   onPreviewItem,
   onPreviewWarehouse,
+  onRefreshInventoryTransactions,
   onRefreshItems,
+  onRefreshStockBalances,
   onRefreshWarehouses,
+  onRemoveInventoryTransactionLine,
   onWarehouseFormChange,
   onWarehouseStatusChange,
+  stockBalances,
+  stockBalancesLoading,
+  transactionBusy,
+  transactionErrors,
+  transactionForm,
+  transactionLoading,
+  transactionModal,
+  transactionPreview,
+  transactions,
   warehouseBusy,
   warehouseErrors,
   warehouseForm,
@@ -4570,10 +4947,20 @@ function InventoryPage({
   const sortedWarehouses = [...warehouses].sort((left, right) =>
     String(left.warehouse_code).localeCompare(String(right.warehouse_code)),
   );
+  const sortedTransactions = [...transactions].sort((left, right) =>
+    String(right.transaction_date).localeCompare(String(left.transaction_date)) ||
+    String(right.transaction_number).localeCompare(String(left.transaction_number)),
+  );
+  const sortedBalances = [...stockBalances].sort((left, right) =>
+    String(left.item_number).localeCompare(String(right.item_number)) ||
+    String(left.warehouse_code).localeCompare(String(right.warehouse_code)),
+  );
   const activeItems = items.filter((item) => item.status === "Active").length;
   const trackedItems = items.filter((item) => item.track_inventory).length;
   const activeWarehouses = warehouses.filter((warehouse) => warehouse.status === "Active").length;
   const negativeStockWarehouses = warehouses.filter((warehouse) => warehouse.allow_negative_stock).length;
+  const postedTransactions = transactions.filter((transaction) => transaction.status === "Posted").length;
+  const quantityOnHand = stockBalances.reduce((sum, balance) => sum + Number(balance.quantity_on_hand || 0), 0);
 
   return (
     <>
@@ -4583,7 +4970,60 @@ function InventoryPage({
         <Metric label="Tracked" value={formatNumber(trackedItems)} tone="violet" />
         <Metric label="Warehouses" value={formatNumber(warehouses.length)} tone="teal" />
         <Metric label="Active warehouses" value={formatNumber(activeWarehouses)} tone="green" />
-        <Metric label="Negative stock" value={formatNumber(negativeStockWarehouses)} tone="amber" />
+        <Metric label="Posted txns" value={formatNumber(postedTransactions)} tone="green" />
+        <Metric label="Qty on hand" value={formatNumber(quantityOnHand)} tone="amber" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Inventory Transactions" meta={transactionLoading ? "loading" : `${transactions.length} transactions`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Create manual receipts, issues, transfers, and adjustments with previewed stock impact before posting to derived balances.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={transactionBusy} onClick={onRefreshInventoryTransactions} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={transactionBusy} onClick={onCreateInventoryTransaction} type="button">
+                <Plus size={16} />
+                <span>Create Transaction</span>
+              </button>
+            </div>
+          </div>
+
+          {transactionErrors.length > 0 && !transactionModal && <ValidationErrors errors={transactionErrors} />}
+
+          {sortedTransactions.length ? (
+            <InventoryTransactionsTable
+              busy={transactionBusy}
+              onAction={onInventoryTransactionAction}
+              onEdit={onEditInventoryTransaction}
+              transactions={sortedTransactions}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No inventory transactions exist yet. Create a Draft transaction, preview it, then post it to affect stock balances.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Stock Balances" meta={stockBalancesLoading ? "loading" : `${stockBalances.length} balances`}>
+          <div className="module-intro module-intro-actions">
+            <p>Posted transactions derive quantity on hand and inventory value by item and warehouse.</p>
+            <button className="control-button compact" disabled={stockBalancesLoading} onClick={onRefreshStockBalances} type="button">
+              <RefreshCw size={16} />
+              <span>Refresh</span>
+            </button>
+          </div>
+          {sortedBalances.length ? (
+            <StockBalancesTable balances={sortedBalances} />
+          ) : (
+            <div className="empty-state tall">
+              No posted stock balances exist. Draft and Voided transactions do not affect quantity on hand.
+            </div>
+          )}
+        </Panel>
       </section>
 
       <section className="content-grid">
@@ -4630,7 +5070,7 @@ function InventoryPage({
             ]}
           />
           <div className="status-detail">
-            <strong>Inventory transactions, quantity balances, and valuation posting remain future workflows.</strong>
+            <strong>Inventory transactions now use active, tracked items; cycle counts and valuation posting remain future workflows.</strong>
           </div>
         </Panel>
       </section>
@@ -4639,7 +5079,7 @@ function InventoryPage({
         <Panel title="Warehouses" meta={warehouseLoading ? "loading" : `${warehouses.length} warehouses`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Maintain warehouse sites, transaction eligibility, manager ownership, address metadata, and negative-stock policy before movement workflows are added.
+              Maintain warehouse sites, transaction eligibility, manager ownership, address metadata, and negative-stock policy for inventory movements.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={warehouseBusy} onClick={onRefreshWarehouses} type="button">
@@ -4664,7 +5104,7 @@ function InventoryPage({
             />
           ) : (
             <div className="empty-state tall">
-              No warehouses exist yet. Create a warehouse before future stock receipt, transfer, adjustment, and count workflows are activated.
+              No warehouses exist yet. Create a warehouse before stock receipt, issue, transfer, and adjustment workflows are activated.
             </div>
           )}
         </Panel>
@@ -4679,11 +5119,30 @@ function InventoryPage({
             ]}
           />
           <div className="status-detail">
-            <strong>Receiving does not create inventory movements in ERP-06-01.</strong>
+            <strong>Receiving still does not create inventory movements automatically in ERP-06-02.</strong>
           </div>
         </Panel>
       </section>
 
+      {transactionModal && (
+        <InventoryTransactionModal
+          busy={transactionBusy}
+          errors={transactionErrors}
+          form={transactionForm}
+          items={items}
+          modal={transactionModal}
+          onAddLine={onAddInventoryTransactionLine}
+          onClose={onCloseInventoryTransactionModal}
+          onCommit={onCommitInventoryTransaction}
+          onFormChange={onInventoryTransactionFormChange}
+          onLineChange={onInventoryTransactionLineChange}
+          onPreview={onPreviewInventoryTransaction}
+          onRemoveLine={onRemoveInventoryTransactionLine}
+          preview={transactionPreview}
+          stockBalances={stockBalances}
+          warehouses={warehouses}
+        />
+      )}
       {itemModal && (
         <InventoryItemModal
           accounts={accounts}
@@ -4712,6 +5171,492 @@ function InventoryPage({
         />
       )}
     </>
+  );
+}
+
+function InventoryTransactionsTable({ busy, onAction, onEdit, transactions }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Transaction</th>
+            <th>Type</th>
+            <th>Date</th>
+            <th>Lines</th>
+            <th>Quantity</th>
+            <th>Total cost</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {transactions.map((transaction) => (
+            <tr key={transaction.inventory_transaction_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{transaction.transaction_number}</span>
+                  <small>{transaction.source_document_type || "Manual"}</small>
+                </div>
+              </td>
+              <td>{transaction.transaction_type}</td>
+              <td>{transaction.transaction_date}</td>
+              <td>{formatNumber(transaction.line_count)}</td>
+              <td>{formatNumber(transaction.total_quantity)}</td>
+              <td>{formatMoney(transaction.total_cost)}</td>
+              <td>
+                <StatusBadge status={transaction.status} />
+              </td>
+              <td>{transaction.updated_at || transaction.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || transaction.status !== "Draft"}
+                    onClick={() => onEdit(transaction)}
+                    title="Edit draft transaction"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {inventoryTransactionActionsFor(transaction).map(({ action, icon: Icon, label }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={action}
+                      onClick={() => onAction(transaction, action)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function StockBalancesTable({ balances }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Warehouse</th>
+            <th>Quantity on hand</th>
+            <th>Inventory value</th>
+            <th>Last transaction</th>
+          </tr>
+        </thead>
+        <tbody>
+          {balances.map((balance) => (
+            <tr key={`${balance.item_id}-${balance.warehouse_id}`}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{balance.item_number}</span>
+                  <small>{balance.item_name}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{balance.warehouse_code}</span>
+                  <small>{balance.warehouse_name}</small>
+                </div>
+              </td>
+              <td>{formatNumber(balance.quantity_on_hand)}</td>
+              <td>{formatMoney(balance.inventory_value)}</td>
+              <td>{balance.last_transaction_date || "No posted movement"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function inventoryTransactionActionsFor(transaction) {
+  if (transaction.status === "Draft") {
+    return [{ action: "post", label: "Post transaction", icon: Play }];
+  }
+  if (transaction.status === "Posted") {
+    return [{ action: "void", label: "Void transaction", icon: Ban }];
+  }
+  return [];
+}
+
+function InventoryTransactionModal({
+  busy,
+  errors,
+  form,
+  items,
+  modal,
+  onAddLine,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+  stockBalances,
+  warehouses,
+}) {
+  const canCommit = preview?.validation?.valid;
+  const previewTransaction = preview?.preview?.transaction;
+  const totals = inventoryTransactionTotals(form);
+  const activeTrackedItems = items.filter((item) => item.status === "Active" && item.track_inventory);
+  const activeWarehouses = warehouses.filter((warehouse) => warehouse.status === "Active");
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Inventory / Transactions</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={16} />
+          </button>
+        </div>
+
+        {modal.mode === "action" ? (
+          <div className="status-change-summary">
+            <span>Requested action</span>
+            <strong>
+              {modal.transaction.transaction_number} / {modal.action === "post" ? "Post" : "Void"}
+            </strong>
+            <p>
+              Posting includes the transaction in stock balances. Voiding removes its balance effect while retaining audit history.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {modal.action === "void" && (
+              <label className="form-field">
+                <span>Void reason</span>
+                <input onChange={(event) => onFormChange("void_reason", event.target.value)} value={form.void_reason} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Transaction number</span>
+                <input
+                  disabled={modal.mode === "edit"}
+                  onChange={(event) => onFormChange("transaction_number", event.target.value)}
+                  value={form.transaction_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Type</span>
+                <select onChange={(event) => onFormChange("transaction_type", event.target.value)} value={form.transaction_type}>
+                  {inventoryTransactionTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Transaction date</span>
+                <input
+                  onChange={(event) => onFormChange("transaction_date", event.target.value)}
+                  type="date"
+                  value={form.transaction_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Source document type</span>
+                <input onChange={(event) => onFormChange("source_document_type", event.target.value)} value={form.source_document_type} />
+              </label>
+              <label className="form-field">
+                <span>Source document ID</span>
+                <input onChange={(event) => onFormChange("source_document_id", event.target.value)} value={form.source_document_id} />
+              </label>
+              <label className="form-field">
+                <span>Reason code</span>
+                <input onChange={(event) => onFormChange("reason_code", event.target.value)} value={form.reason_code} />
+              </label>
+              <label className="form-field span-2">
+                <span>Memo</span>
+                <input onChange={(event) => onFormChange("memo", event.target.value)} value={form.memo} />
+              </label>
+              <label className="form-field span-2">
+                <span>Actor</span>
+                <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+              </label>
+            </div>
+
+            <InventoryTransactionLinesEditor
+              activeTrackedItems={activeTrackedItems}
+              activeWarehouses={activeWarehouses}
+              form={form}
+              onAddLine={onAddLine}
+              onLineChange={onLineChange}
+              onRemoveLine={onRemoveLine}
+            />
+
+            <div className="preview-summary">
+              <div>
+                <span>Line count</span>
+                <strong>{formatNumber(form.lines.length)}</strong>
+              </div>
+              <div>
+                <span>Total quantity</span>
+                <strong>{formatNumber(totals.quantity)}</strong>
+              </div>
+              <div>
+                <span>Total cost</span>
+                <strong>{formatMoney(totals.cost)}</strong>
+              </div>
+              <div>
+                <span>Balance timing</span>
+                <strong>After post</strong>
+              </div>
+            </div>
+
+            <InventoryStockWarnings form={form} stockBalances={stockBalances} warehouses={warehouses} />
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewTransaction && (
+          <div className="preview-summary">
+            <div>
+              <span>Transaction</span>
+              <strong>{previewTransaction.transaction_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Type</span>
+              <strong>{previewTransaction.transaction_type}</strong>
+            </div>
+            <div>
+              <span>Quantity</span>
+              <strong>{formatNumber(previewTransaction.total_quantity)}</strong>
+            </div>
+            <div>
+              <span>Total cost</span>
+              <strong>{formatMoney(previewTransaction.total_cost)}</strong>
+            </div>
+          </div>
+        )}
+
+        {preview?.preview?.stock_balance_effect?.length > 0 && (
+          <div className="status-detail">
+            <strong>Previewed stock effect:</strong>
+            <span>
+              {preview.preview.stock_balance_effect
+                .map((effect) => `${effect.item_number} ${effect.quantity_delta} at ${effect.warehouse_code}`)
+                .join("; ")}
+            </span>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function InventoryTransactionLinesEditor({
+  activeTrackedItems,
+  activeWarehouses,
+  form,
+  onAddLine,
+  onLineChange,
+  onRemoveLine,
+}) {
+  return (
+    <div className="line-editor">
+      <div className="line-editor-heading">
+        <strong>Transaction Lines</strong>
+        <button className="control-button compact" onClick={onAddLine} type="button">
+          <Plus size={16} />
+          <span>Add Line</span>
+        </button>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Source</th>
+              <th>Destination</th>
+              <th>Direction</th>
+              <th>Qty</th>
+              <th>Unit cost</th>
+              <th>Total</th>
+              <th>Memo</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {form.lines.map((line, index) => (
+              <tr key={`${index}-${line.item_id || "new"}`}>
+                <td>
+                  <select onChange={(event) => onLineChange(index, "item_id", event.target.value)} value={line.item_id}>
+                    <option value="">Select item</option>
+                    {activeTrackedItems.map((item) => (
+                      <option key={item.item_id} value={item.item_id}>
+                        {item.item_number} - {item.item_name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select onChange={(event) => onLineChange(index, "source_warehouse_id", event.target.value)} value={line.source_warehouse_id}>
+                    <option value="">None</option>
+                    {activeWarehouses.map((warehouse) => (
+                      <option key={warehouse.warehouse_id} value={warehouse.warehouse_id}>
+                        {warehouse.warehouse_code}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select
+                    onChange={(event) => onLineChange(index, "destination_warehouse_id", event.target.value)}
+                    value={line.destination_warehouse_id}
+                  >
+                    <option value="">None</option>
+                    {activeWarehouses.map((warehouse) => (
+                      <option key={warehouse.warehouse_id} value={warehouse.warehouse_id}>
+                        {warehouse.warehouse_code}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <select
+                    disabled={form.transaction_type !== "Adjustment"}
+                    onChange={(event) => onLineChange(index, "movement_direction", event.target.value)}
+                    value={form.transaction_type === "Adjustment" ? line.movement_direction : ""}
+                  >
+                    <option value="">Auto</option>
+                    {adjustmentDirections.map((direction) => (
+                      <option key={direction} value={direction}>
+                        {direction}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity}
+                  />
+                </td>
+                <td>
+                  <input
+                    min="0"
+                    onChange={(event) => onLineChange(index, "unit_cost", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.unit_cost}
+                  />
+                </td>
+                <td>{formatMoney(inventoryTransactionLineTotal(line))}</td>
+                <td>
+                  <input onChange={(event) => onLineChange(index, "memo", event.target.value)} value={line.memo} />
+                </td>
+                <td>
+                  <button
+                    className="icon-button"
+                    disabled={form.lines.length <= 1}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function InventoryStockWarnings({ form, stockBalances, warehouses }) {
+  const warnings = form.lines.flatMap((line, index) => {
+    const warehouseId =
+      form.transaction_type === "Issue" ||
+      form.transaction_type === "Transfer" ||
+      (form.transaction_type === "Adjustment" && line.movement_direction === "Decrease")
+        ? line.source_warehouse_id
+        : "";
+    if (!warehouseId || !line.item_id) return [];
+    const warehouse = warehouses.find((candidate) => candidate.warehouse_id === warehouseId);
+    if (warehouse?.allow_negative_stock) return [];
+    const balance = stockBalances.find(
+      (candidate) => candidate.item_id === line.item_id && candidate.warehouse_id === warehouseId,
+    );
+    const quantityOnHand = Number(balance?.quantity_on_hand || 0);
+    const requested = Number(line.quantity || 0);
+    if (requested <= quantityOnHand) return [];
+    return [
+      {
+        index,
+        quantityOnHand,
+        requested,
+        warehouseCode: warehouse?.warehouse_code ?? "warehouse",
+      },
+    ];
+  });
+  if (!warnings.length) return null;
+  return (
+    <div className="status-detail">
+      <strong>Stock availability warning</strong>
+      {warnings.map((warning) => (
+        <span key={`${warning.index}-${warning.warehouseCode}`}>
+          Line {warning.index + 1} requests {formatNumber(warning.requested)} from {warning.warehouseCode}; current
+          quantity on hand is {formatNumber(warning.quantityOnHand)}.
+        </span>
+      ))}
+    </div>
   );
 }
 

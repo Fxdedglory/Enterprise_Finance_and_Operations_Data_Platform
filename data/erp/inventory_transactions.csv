@@ -1,0 +1,1 @@
+inventory_transaction_id,transaction_number,transaction_type,transaction_date,source_document_type,source_document_id,status,reason_code,memo,total_quantity,total_cost,posted_at,posted_by,voided_at,voided_by,void_reason,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

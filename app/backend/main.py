@@ -48,6 +48,12 @@ from app.backend.erp_inventory import (
     WarehouseStatusRequest,
     WarehouseUpdateRequest,
 )
+from app.backend.erp_inventory_transactions import (
+    InventoryTransactionActionRequest,
+    InventoryTransactionCreateRequest,
+    InventoryTransactionsService,
+    InventoryTransactionUpdateRequest,
+)
 from app.backend.erp_journal_entries import (
     JournalEntriesService,
     JournalEntryActionRequest,
@@ -525,6 +531,10 @@ payment_runs_service = PaymentRunsService(
 )
 inventory_items_service = InventoryItemsService(accounts_service=chart_accounts_service)
 warehouses_service = WarehousesService()
+inventory_transactions_service = InventoryTransactionsService(
+    items_service=inventory_items_service,
+    warehouses_service=warehouses_service,
+)
 
 
 app.add_middleware(
@@ -1807,6 +1817,116 @@ def commit_warehouse_status_change(
 ) -> dict[str, Any]:
     return warehouses_service.commit_status_change(
         warehouse_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/inventory/transactions")
+def list_inventory_transactions() -> dict[str, Any]:
+    transactions = inventory_transactions_service.list_transactions()
+    return {"inventory_transactions": transactions, "count": len(transactions)}
+
+
+@app.get("/api/erp/inventory/transactions/{inventory_transaction_id}")
+def get_inventory_transaction_detail(inventory_transaction_id: str) -> dict[str, Any]:
+    return inventory_transactions_service.get_transaction_detail(inventory_transaction_id)
+
+
+@app.get("/api/erp/inventory/stock-balances")
+def list_inventory_stock_balances() -> dict[str, Any]:
+    balances = inventory_transactions_service.current_stock_balances()
+    return {"stock_balances": balances, "count": len(balances)}
+
+
+@app.get("/api/erp/inventory/stock-balances/{item_id_or_number}/{warehouse_id_or_code}")
+def get_inventory_stock_balance(
+    item_id_or_number: str,
+    warehouse_id_or_code: str,
+) -> dict[str, Any]:
+    balance = inventory_transactions_service.current_stock_balance(
+        item_id_or_number=item_id_or_number,
+        warehouse_id_or_code=warehouse_id_or_code,
+    )
+    if balance is None:
+        raise HTTPException(status_code=404, detail="Item or warehouse not found for stock balance lookup.")
+    return {"stock_balance": balance}
+
+
+@app.post("/api/erp/inventory/transactions/preview")
+def preview_create_inventory_transaction(request: InventoryTransactionCreateRequest) -> dict[str, Any]:
+    return inventory_transactions_service.preview_create(request)
+
+
+@app.post("/api/erp/inventory/transactions/commit")
+def commit_create_inventory_transaction(
+    request: InventoryTransactionCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_transactions_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/preview")
+def preview_update_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionUpdateRequest,
+) -> dict[str, Any]:
+    return inventory_transactions_service.preview_update(inventory_transaction_id, request)
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/commit")
+def commit_update_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_transactions_service.commit_update(
+        inventory_transaction_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/post/preview")
+def preview_post_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionActionRequest,
+) -> dict[str, Any]:
+    return inventory_transactions_service.preview_post(inventory_transaction_id, request)
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/post/commit")
+def commit_post_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_transactions_service.commit_post(
+        inventory_transaction_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/void/preview")
+def preview_void_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionActionRequest,
+) -> dict[str, Any]:
+    return inventory_transactions_service.preview_void(inventory_transaction_id, request)
+
+
+@app.post("/api/erp/inventory/transactions/{inventory_transaction_id}/void/commit")
+def commit_void_inventory_transaction(
+    inventory_transaction_id: str,
+    request: InventoryTransactionActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return inventory_transactions_service.commit_void(
+        inventory_transaction_id,
         request,
         confirmation_header=x_confirm_generation,
     )
