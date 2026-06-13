@@ -1,10 +1,10 @@
 # ERP Workflow Inventory
 
-Date: 2026-06-12
+Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, Accounts Payable Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Purchase Requisitions, and Purchase Orders use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
+The repository supports simulator operations, General Ledger transactional workflows, the first General Ledger report, Accounts Payable Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving. Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append. Trial Balance is a read-only report over posted journal data.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -34,6 +34,10 @@ The repository supports simulator operations, General Ledger transactional workf
 | Purchase Orders list/detail | Procurement page | `GET /api/erp/procurement/purchase-orders`, `GET /api/erp/procurement/purchase-orders/{po_id}` | No | None | Reads `data/erp/purchase_orders.csv` and `data/erp/purchase_order_lines.csv` |
 | Purchase Orders preview | Procurement modal | `POST /api/erp/procurement/purchase-orders/preview`, `POST /api/erp/procurement/purchase-orders/from-requisition/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/preview` | No | None | Standard preview response and preview hash |
 | Purchase Orders commit | Procurement modal | `POST /api/erp/procurement/purchase-orders/commit`, `POST /api/erp/procurement/purchase-orders/from-requisition/commit`, `POST /api/erp/procurement/purchase-orders/{po_id}/commit`, `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/commit` | Writes/updates PO header and line CSV records; conversion also marks source requisition Converted to PO | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
+| Receiving list/detail | Procurement page | `GET /api/erp/procurement/receipts`, `GET /api/erp/procurement/receipts/{receipt_id}` | No | None | Reads `data/erp/receipts.csv` and `data/erp/receipt_lines.csv` |
+| Receiving matching helper | API/helper surface | `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` | No | None | Reads posted receipt lines and PO lines for future AP invoice matching |
+| Receiving preview | Procurement modal | `POST /api/erp/procurement/receipts/preview`, `POST /api/erp/procurement/receipts/{receipt_id}/void/preview` | No | None | Standard preview response and preview hash |
+| Receiving commit | Procurement modal | `POST /api/erp/procurement/receipts/commit`, `POST /api/erp/procurement/receipts/{receipt_id}/void/commit` | Writes/updates receipt header/line CSV records and updates PO line received quantities/status | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
 | Sample data browsing | Domain pages | `GET /api/samples/{source}/{entity}` | No | None | None |
 | Monitoring views | Health page | `GET /api/monitoring/*` | No | None | Monitoring payloads and placeholders |
 
@@ -47,7 +51,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, and ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders. AR, Inventory, Fixed Assets, and most AP/procurement subledger workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, and ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving. AR, Inventory, Fixed Assets, and most AP/procurement subledger workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -78,7 +82,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Procurement, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Procurement now hosts Purchase Requisitions and Purchase Orders. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Procurement, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -190,7 +194,7 @@ Explicitly still pending:
 
 - AP invoice entry and approval.
 - Payment runs.
-- Procurement receiving and invoice matching workflows.
+- Procurement invoice matching workflow.
 - Inactive vendor reactivation workflow.
 - Audit Log read/filter API.
 
@@ -215,7 +219,6 @@ Implemented behavior:
 
 Explicitly still pending:
 
-- Receiving workflow.
 - AP invoice matching and payment runs.
 - Rejected requisition resubmission workflow.
 - Audit Log read/filter API.
@@ -238,7 +241,7 @@ Implemented behavior:
 - Operational PO lines persist to `data/erp/purchase_order_lines.csv`.
 - Vendor validation uses AP Vendor Management Active-only eligibility.
 - Optional GL account validation uses Chart of Accounts Active posting account rules.
-- Future workflow helpers expose receiving eligibility for Issued POs and invoice matching eligibility for Issued, Partially Received, and Received POs.
+- Workflow helpers expose receiving eligibility for Issued and Partially Received POs and invoice matching eligibility for Issued, Partially Received, and Received POs.
 
 Validation and transition behavior:
 
@@ -248,7 +251,7 @@ Validation and transition behavior:
 - Expected delivery date cannot be before order date.
 - At least one line is required.
 - Quantity ordered must be greater than zero.
-- Quantity received initializes to zero until the Receiving workflow exists.
+- Quantity received initializes to zero and is updated by the Receiving workflow.
 - Unit price, tax, and shipping must be greater than or equal to zero.
 - Line amount equals quantity ordered multiplied by unit price; blank line amount is computed.
 - Subtotal equals the sum of line amounts.
@@ -256,23 +259,65 @@ Validation and transition behavior:
 - Source requisition, when supplied, must be Approved and PO-conversion eligible.
 - Only Draft POs may be edited.
 - Supported transitions are Draft to Pending Approval, Pending Approval to Approved or Rejected, Approved to Issued, Draft to Canceled, Rejected to Canceled, and Approved to Canceled.
-- Issued receiving, Received/Partially Received updates, manual close, revisions, and AP invoice matching are reserved for future workflows.
+- Issued and Partially Received POs are eligible for Receiving commits that update received quantities and recalculate status.
+- Manual close, revisions, and AP invoice matching are reserved for future workflows.
 - Partially Received, Received, Closed, and Canceled POs are immutable.
 - Preview paths do not mutate PO or requisition CSV data.
 
 Explicitly still pending:
 
-- Receiving workflow.
 - AP invoice matching and payment runs.
 - PO revision and manual close workflows.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 - Audit Log read/filter API.
 
+## ERP-04-04 Receiving Status
+
+ERP-04-04 added the Procurement receiving workflow.
+
+Implemented behavior:
+
+- Procurement page renders a Receiving section alongside Purchase Requisitions and Purchase Orders.
+- Receipts table shows receipt number, PO, vendor, received date, receiver, line count, received quantity, status, and void action.
+- Create Receipt modal supports receipt header fields, PO selector limited to receiving-eligible POs, PO-line receiving grid, remaining quantity display, validation display, preview, and commit.
+- Purchase Orders table shows received quantity versus ordered quantity and remaining quantity/status.
+- Void Receipt modal supports Posted receipt reversal with required void reason, preview, and commit.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Every create or void commit appends a Receiving audit event to `metadata/workflow_operations.json`.
+- Operational receipt headers persist to `data/erp/receipts.csv`.
+- Operational receipt lines persist to `data/erp/receipt_lines.csv`.
+- Create receipt commits update `data/erp/purchase_order_lines.csv` `quantity_received`.
+- Receipt commits recalculate PO status to Issued, Partially Received, or Received without auto-closing the PO.
+- Void commits reverse received quantities and recalculate PO status.
+- `ReceivingService.get_receipt_backed_po_quantities` and `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` expose received quantities for future AP invoice matching.
+
+Validation and transition behavior:
+
+- Receipt number is required and unique.
+- PO is required and must exist.
+- Only Issued and Partially Received POs are eligible for new receipt creation.
+- Draft, Pending Approval, Approved, Rejected, Canceled, Closed, and Received POs are rejected for new receiving.
+- Received date and receiver are required.
+- At least one receipt line is required.
+- Each receipt line must reference a PO line on the selected PO.
+- Quantity received must be greater than zero and cannot exceed remaining ordered quantity.
+- Accepted plus rejected quantity must equal received quantity.
+- Over-receipt tolerance is deferred to future ERP Administration configuration.
+- Only Posted receipts may be voided, and voiding requires a void reason.
+- Preview paths do not mutate receipt CSV files or purchase order CSV files.
+
+Explicitly still pending:
+
+- AP invoice entry, invoice matching, and payment runs.
+- Full Inventory item master and inventory transactions.
+- PO revision and manual close workflows.
+- Audit Log read/filter API.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger, AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders.
-- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, Purchase Requisitions, and Purchase Orders.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, and `purchase_order_lines.csv`.
+- Modal form workflows beyond General Ledger, AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving.
+- ERP domain preview and commit endpoints beyond GL, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `vendors.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, and `receipt_lines.csv`.
 - Reporting APIs beyond Trial Balance.
 - No role-aware workflow gates.
 
@@ -291,7 +336,7 @@ Explicitly still pending:
 | AR-03 Cash Receipt Application | Generated `payments.csv` exists | Not implemented as operational workflow |
 | PR-01 Purchase Requisition | `data/erp/requisitions.csv`, `data/erp/requisition_lines.csv`, Procurement modal UI, preview/commit endpoints, approval scaffold, PO eligibility helper, audit append | Implemented |
 | PO-01 Purchase Order | `data/erp/purchase_orders.csv`, `data/erp/purchase_order_lines.csv`, Procurement modal UI, preview/commit endpoints, requisition conversion, issue transition, receiving/matching helpers, audit append | Implemented |
-| REC-01 Receiving | SAP goods receipt tables exist | Not implemented as operational workflow |
+| REC-01 Receiving | `data/erp/receipts.csv`, `data/erp/receipt_lines.csv`, Procurement Receiving UI, preview/commit/void endpoints, PO quantity updates, audit append | Implemented |
 | INV-01 Item Master | NetSuite `items` and SAP `material_master` exist | Not implemented as operational workflow |
 | INV-02 Inventory Transaction | SAP `inventory_movements` exists | Not implemented as operational workflow |
 | INV-03 Cycle Count | No cycle count workflow/table found | Missing |

@@ -850,6 +850,93 @@ function purchaseOrderWorkflowPath(modal, phase) {
   return `${basePath}/${phase}`;
 }
 
+function defaultReceiptLine(line = {}) {
+  const ordered = Number(line.quantity_ordered || 0);
+  const previouslyReceived = Number(line.quantity_previously_received ?? line.quantity_received ?? 0);
+  const remaining = Math.max(ordered - previouslyReceived, 0);
+  const received = line.quantity_received ?? (remaining > 0 ? String(remaining) : "0");
+  return {
+    po_line_id: line.po_line_id ?? "",
+    item_description: line.item_description ?? "",
+    quantity_ordered: line.quantity_ordered ?? "0",
+    quantity_previously_received: line.quantity_previously_received ?? line.quantity_received ?? "0",
+    quantity_received: received,
+    quantity_accepted: line.quantity_accepted ?? received,
+    quantity_rejected: line.quantity_rejected ?? "0",
+    rejection_reason: line.rejection_reason ?? "",
+    remaining_quantity: line.remaining_quantity ?? String(remaining),
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultReceiptForm(receipt = {}, sourceOrder = null) {
+  const sourceLines = Array.isArray(receipt.lines) && receipt.lines.length
+    ? receipt.lines
+    : Array.isArray(sourceOrder?.lines) && sourceOrder.lines.length
+    ? sourceOrder.lines.filter((line) => Number(line.remaining_quantity ?? 0) > 0)
+    : [{}];
+  return {
+    receipt_number: receipt.receipt_number ?? "",
+    po_id: receipt.po_id ?? sourceOrder?.po_id ?? "",
+    received_date: receipt.received_date || todayIso(),
+    receiver: receipt.receiver ?? "",
+    packing_slip_number: receipt.packing_slip_number ?? "",
+    carrier: receipt.carrier ?? "",
+    tracking_number: receipt.tracking_number ?? "",
+    notes: receipt.notes ?? "",
+    actor: receipt.updated_by || receipt.created_by || receipt.posted_by || "erp.user@example.com",
+    void_reason: "",
+    lines: sourceLines.map((line) => defaultReceiptLine(line)),
+  };
+}
+
+function receiptRequestBody(form, modal) {
+  if (modal?.mode === "void") {
+    return {
+      actor: form.actor,
+      void_reason: form.void_reason,
+    };
+  }
+  return {
+    receipt_number: form.receipt_number,
+    po_id: form.po_id,
+    received_date: form.received_date,
+    receiver: form.receiver,
+    packing_slip_number: form.packing_slip_number,
+    carrier: form.carrier,
+    tracking_number: form.tracking_number,
+    notes: form.notes,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      po_line_id: line.po_line_id,
+      quantity_received: line.quantity_received,
+      quantity_accepted: line.quantity_accepted,
+      quantity_rejected: line.quantity_rejected,
+      rejection_reason: line.rejection_reason,
+      memo: line.memo,
+    })),
+  };
+}
+
+function receiptWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/procurement/receipts";
+  if (modal?.mode === "void") {
+    return `${basePath}/${modal.receipt.receipt_id}/void/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function receiptTotals(form) {
+  return form.lines.reduce((total, line) => total + Number(line.quantity_received || 0), 0);
+}
+
+function receiptLineRemainingAfter(line) {
+  const ordered = Number(line.quantity_ordered || 0);
+  const previouslyReceived = Number(line.quantity_previously_received || 0);
+  const receivingNow = Number(line.quantity_received || 0);
+  return Math.max(ordered - previouslyReceived - receivingNow, 0);
+}
+
 function journalTotals(lines) {
   return lines.reduce(
     (totals, line) => ({
@@ -1039,6 +1126,13 @@ function App() {
   const [purchaseOrderForm, setPurchaseOrderForm] = useState(() => defaultPurchaseOrderForm());
   const [purchaseOrderPreview, setPurchaseOrderPreview] = useState(null);
   const [purchaseOrderErrors, setPurchaseOrderErrors] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [receiptsLoading, setReceiptsLoading] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptModal, setReceiptModal] = useState(null);
+  const [receiptForm, setReceiptForm] = useState(() => defaultReceiptForm());
+  const [receiptPreview, setReceiptPreview] = useState(null);
+  const [receiptErrors, setReceiptErrors] = useState([]);
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -1173,6 +1267,21 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setPurchaseOrdersLoading(false);
+    }
+  }, []);
+
+  const loadReceipts = useCallback(async () => {
+    setReceiptsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/procurement/receipts");
+      setReceipts(payload.receipts ?? []);
+      setReceiptErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Receiving unavailable";
+      setReceiptErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setReceiptsLoading(false);
     }
   }, []);
 
@@ -1617,6 +1726,70 @@ function App() {
     }
   }
 
+  async function postReceiptWorkflow(phase, { confirm = false } = {}) {
+    if (!receiptModal) return null;
+    const response = await fetch(apiUrl(receiptWorkflowPath(receiptModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(receiptRequestBody(receiptForm, receiptModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewReceiptWorkflow() {
+    if (!receiptModal) return;
+    setReceiptBusy(true);
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+    try {
+      const payload = await postReceiptWorkflow("preview");
+      setReceiptPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setReceiptErrors(errors);
+      setMessage(errors.length ? "Receiving validation needs attention" : "Receiving preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setReceiptErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setReceiptBusy(false);
+    }
+  }
+
+  async function commitReceiptWorkflow() {
+    if (!receiptModal || !receiptPreview?.validation?.valid) return;
+    setReceiptBusy(true);
+    setReceiptErrors([]);
+    try {
+      await postReceiptWorkflow("commit", { confirm: true });
+      setMessage(receiptModal.mode === "void" ? "Receipt void committed" : "Receiving workflow committed");
+      setReceiptModal(null);
+      setReceiptPreview(null);
+      setReceiptForm(defaultReceiptForm());
+      await Promise.all([loadReceipts(), loadPurchaseOrders()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setReceiptErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setReceiptBusy(false);
+    }
+  }
+
   async function postAction(path, body, successMessage, options = {}) {
     if (options.confirmMessage && !window.confirm(options.confirmMessage)) {
       setMessage("Action cancelled");
@@ -1677,11 +1850,11 @@ function App() {
 
   useEffect(() => {
     if (active === "Procurement") {
-      Promise.all([loadPurchaseRequisitions(), loadPurchaseOrders(), loadVendors(), loadChartAccounts()]).catch((loadError) => {
+      Promise.all([loadPurchaseRequisitions(), loadPurchaseOrders(), loadReceipts(), loadVendors(), loadChartAccounts()]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Procurement data unavailable");
       });
     }
-  }, [active, loadChartAccounts, loadPurchaseOrders, loadPurchaseRequisitions, loadVendors]);
+  }, [active, loadChartAccounts, loadPurchaseOrders, loadPurchaseRequisitions, loadReceipts, loadVendors]);
 
   useEffect(() => {
     if (active === "Financial Reporting") {
@@ -2107,6 +2280,115 @@ function App() {
     setPurchaseOrderErrors([]);
   }
 
+  function resetReceiptModal() {
+    setReceiptModal(null);
+    setReceiptForm(defaultReceiptForm());
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+  }
+
+  async function openReceiptCreate(order = null) {
+    const sourceOrder = order ?? purchaseOrders.find((item) => item.receiving_eligible);
+    if (!sourceOrder) return;
+    setReceiptBusy(true);
+    setReceiptErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/procurement/purchase-orders/${sourceOrder.po_id}`);
+      setReceiptModal({ mode: "create", title: "Create Receipt", order: detail });
+      setReceiptForm(
+        defaultReceiptForm(
+          {
+            receipt_number: `RCV-${detail.po_number}`,
+            receiver: detail.buyer,
+            notes: `Receipt against ${detail.po_number}`,
+          },
+          detail,
+        ),
+      );
+      setReceiptPreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Purchase order detail unavailable";
+      setReceiptErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setReceiptBusy(false);
+    }
+  }
+
+  async function selectReceiptPurchaseOrder(poId) {
+    if (!poId) {
+      setReceiptForm((current) => ({ ...current, po_id: "", lines: [defaultReceiptLine()] }));
+      setReceiptPreview(null);
+      setReceiptErrors([]);
+      return;
+    }
+    setReceiptBusy(true);
+    setReceiptErrors([]);
+    try {
+      const detail = await getJson(`/api/erp/procurement/purchase-orders/${poId}`);
+      setReceiptModal((current) => (current ? { ...current, order: detail } : current));
+      setReceiptForm((current) =>
+        defaultReceiptForm(
+          {
+            ...current,
+            po_id: detail.po_id,
+            receipt_number: current.receipt_number || `RCV-${detail.po_number}`,
+            receiver: current.receiver || detail.buyer,
+          },
+          detail,
+        ),
+      );
+      setReceiptPreview(null);
+    } catch (detailError) {
+      const nextMessage = detailError instanceof Error ? detailError.message : "Purchase order detail unavailable";
+      setReceiptErrors([{ field: "workflow", message: nextMessage, code: "detail_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setReceiptBusy(false);
+    }
+  }
+
+  function openReceiptVoid(receipt) {
+    setReceiptModal({ mode: "void", title: "Void Receipt", receipt });
+    setReceiptForm(defaultReceiptForm(receipt));
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+  }
+
+  function updateReceiptForm(field, value) {
+    if (field === "po_id") {
+      selectReceiptPurchaseOrder(value);
+      return;
+    }
+    setReceiptForm((current) => ({ ...current, [field]: value }));
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+  }
+
+  function updateReceiptLine(index, field, value) {
+    setReceiptForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => {
+        if (lineIndex !== index) return line;
+        if (field === "quantity_received") {
+          return { ...line, quantity_received: value, quantity_accepted: value, quantity_rejected: "0" };
+        }
+        return { ...line, [field]: value };
+      }),
+    }));
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+  }
+
+  function removeReceiptLine(index) {
+    setReceiptForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_line, lineIndex) => lineIndex !== index),
+    }));
+    setReceiptPreview(null);
+    setReceiptErrors([]);
+  }
+
   function updateTrialBalanceFilter(field, value) {
     setTrialBalanceFilters((current) => ({ ...current, [field]: value }));
   }
@@ -2181,7 +2463,7 @@ function App() {
                 : active === "Accounts Payable"
                 ? "Accounts Payable: vendors use modal preview, confirmed commit, CSV persistence, Active-only eligibility, and workflow audit append."
                 : active === "Procurement"
-                ? "Procurement: purchase requisitions and purchase orders use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -2324,6 +2606,22 @@ function App() {
             onRefreshOrders={loadPurchaseOrders}
             onRemoveOrderLine={removePurchaseOrderLine}
             onOrderStatusChange={openPurchaseOrderAction}
+            receiptBusy={receiptBusy}
+            receiptErrors={receiptErrors}
+            receiptForm={receiptForm}
+            receiptLoading={receiptsLoading}
+            receiptModal={receiptModal}
+            receiptPreview={receiptPreview}
+            receipts={receipts}
+            onCloseReceiptModal={resetReceiptModal}
+            onCommitReceipt={commitReceiptWorkflow}
+            onCreateReceipt={openReceiptCreate}
+            onPreviewReceipt={previewReceiptWorkflow}
+            onReceiptFormChange={updateReceiptForm}
+            onReceiptLineChange={updateReceiptLine}
+            onRefreshReceipts={loadReceipts}
+            onRemoveReceiptLine={removeReceiptLine}
+            onVoidReceipt={openReceiptVoid}
             requisitions={purchaseRequisitions}
             vendors={vendors}
           />
@@ -2899,6 +3197,13 @@ function ProcurementPage({
   orderModal,
   orderPreview,
   orders,
+  receiptBusy,
+  receiptErrors,
+  receiptForm,
+  receiptLoading,
+  receiptModal,
+  receiptPreview,
+  receipts,
   requisitionBusy,
   requisitionErrors,
   requisitionForm,
@@ -2908,11 +3213,14 @@ function ProcurementPage({
   onAddOrderLine,
   onCloseModal,
   onCloseOrderModal,
+  onCloseReceiptModal,
   onCommit,
   onCommitOrder,
+  onCommitReceipt,
   onCreate,
   onCreateOrder,
   onCreateOrderFromRequisition,
+  onCreateReceipt,
   onEdit,
   onEditOrder,
   onFormChange,
@@ -2922,11 +3230,17 @@ function ProcurementPage({
   onOrderStatusChange,
   onPreview,
   onPreviewOrder,
+  onPreviewReceipt,
+  onReceiptFormChange,
+  onReceiptLineChange,
   onRefresh,
   onRefreshOrders,
+  onRefreshReceipts,
   onRemoveOrderLine,
+  onRemoveReceiptLine,
   onRemoveLine,
   onStatusChange,
+  onVoidReceipt,
   preview,
   requisitions,
   vendors,
@@ -2939,15 +3253,19 @@ function ProcurementPage({
     String(right.order_date).localeCompare(String(left.order_date)) ||
     String(right.po_number).localeCompare(String(left.po_number)),
   );
+  const sortedReceipts = [...receipts].sort((left, right) =>
+    String(right.received_date).localeCompare(String(left.received_date)) ||
+    String(right.receipt_number).localeCompare(String(left.receipt_number)),
+  );
   const approvedForPo = requisitions.filter((requisition) => requisition.status === "Approved");
+  const receivingEligibleOrders = orders.filter((order) => order.receiving_eligible);
   const pendingCount = requisitions.filter((requisition) => requisition.status === "Pending Approval").length;
   const pendingPoCount = orders.filter((order) => order.status === "Pending Approval").length;
-  const issuedCount = orders.filter((order) => order.status === "Issued").length;
-  const totalRequested = requisitions.reduce(
-    (total, requisition) => total + Number(requisition.total_amount || 0),
+  const postedReceiptCount = receipts.filter((receipt) => receipt.status === "Posted").length;
+  const totalReceivedQuantity = receipts.reduce(
+    (total, receipt) => total + Number(receipt.total_quantity_received || 0),
     0,
   );
-  const totalOrdered = orders.reduce((total, order) => total + Number(order.total_amount || 0), 0);
 
   return (
     <>
@@ -2956,8 +3274,9 @@ function ProcurementPage({
         <Metric label="PO eligible" value={formatNumber(approvedForPo.length)} tone="green" />
         <Metric label="Purchase orders" value={formatNumber(orders.length)} tone="teal" />
         <Metric label="Pending approvals" value={formatNumber(pendingCount + pendingPoCount)} tone="amber" />
-        <Metric label="Issued POs" value={formatNumber(issuedCount)} tone="green" />
-        <Metric label="Ordered" value={formatMoney(totalOrdered || totalRequested)} tone="violet" />
+        <Metric label="Receiving eligible" value={formatNumber(receivingEligibleOrders.length)} tone="green" />
+        <Metric label="Posted receipts" value={formatNumber(postedReceiptCount)} tone="teal" />
+        <Metric label="Received qty" value={formatNumber(totalReceivedQuantity)} tone="violet" />
       </section>
 
       <section className="content-grid">
@@ -3001,11 +3320,11 @@ function ProcurementPage({
               ["Preview", "Active", "Create, edit, submit, approve, reject, and cancel actions validate before writing."],
               ["Approval", formatMoney(requisitionApprovalThreshold), "Static threshold scaffold; ERP Admin rules will make this configurable later."],
               ["PO Conversion", "Active", "Approved requisitions can create Draft purchase orders and then become Converted to PO."],
-              ["Audit", "Appending", "Each requisition commit appends a Procurement workflow operation event."],
+              ["Receiving", "Active", "Issued and partially received POs can create posted receipt records with audit append."],
             ]}
           />
           <div className="status-detail">
-            <strong>Receiving, AP invoice matching, payment runs, and inventory updates remain future workflows.</strong>
+            <strong>AP invoice matching, payment runs, and inventory updates remain future workflows.</strong>
           </div>
         </Panel>
       </section>
@@ -3058,12 +3377,65 @@ function ProcurementPage({
             cards={[
               ["Preview", "Active", "Create, conversion, edit, and status actions validate before writing CSV data."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before persistence and audit append."],
-              ["Receiving", "Scaffolded", "Issued POs are eligible for future receiving; received quantities stay zero in this sprint."],
-              ["Invoice Match", "Scaffolded", "Issued and future received statuses are eligible for AP invoice matching helpers."],
+              ["Receiving", "Active", "Issued and partially received POs expose remaining quantities to the Receiving workflow."],
+              ["Invoice Match", "Scaffolded", "Receipt-backed quantities are available for future AP invoice matching helpers."],
             ]}
           />
           <div className="status-detail">
             <strong>Issued POs are locked from edits until a future revision workflow is implemented.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Receiving" meta={receiptLoading ? "loading" : `${receipts.length} receipts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Post receipt records against issued purchase orders, capture accepted and rejected quantities, update PO received quantities, and keep receipt reversal controlled through void commits.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={receiptBusy} onClick={onRefreshReceipts} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={receiptBusy || receivingEligibleOrders.length === 0}
+                onClick={() => onCreateReceipt()}
+                type="button"
+              >
+                <PackageSearch size={16} />
+                <span>Create Receipt</span>
+              </button>
+            </div>
+          </div>
+
+          {receiptErrors.length > 0 && !receiptModal && <ValidationErrors errors={receiptErrors} />}
+
+          {sortedReceipts.length ? (
+            <ReceiptsTable
+              busy={receiptBusy}
+              onVoid={onVoidReceipt}
+              receipts={sortedReceipts}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No receipts exist yet. Issue a purchase order, then post receiving against the remaining PO line quantities.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Receiving Control" meta="ERP-04 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Receipt create and void paths validate without mutating receipt or PO CSV data."],
+              ["Commit", "Confirmed", "Posted receipts require X-Confirm-Generation: true and append Procurement Receiving audit events."],
+              ["PO Quantities", "Updating", "Receipt commits update PO line quantity_received and recalculate Partially Received or Received status."],
+              ["Matching", "Prepared", "Receipt-backed PO quantities are exposed for future AP invoice matching."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Over-receipt tolerances remain a future ERP Administration configuration.</strong>
           </div>
         </Panel>
       </section>
@@ -3103,6 +3475,22 @@ function ProcurementPage({
           onRemoveLine={onRemoveOrderLine}
           preview={orderPreview}
           vendors={vendors}
+        />
+      )}
+      {receiptModal && (
+        <ReceiptModal
+          busy={receiptBusy}
+          eligibleOrders={receivingEligibleOrders}
+          errors={receiptErrors}
+          form={receiptForm}
+          modal={receiptModal}
+          onClose={onCloseReceiptModal}
+          onCommit={onCommitReceipt}
+          onFormChange={onReceiptFormChange}
+          onLineChange={onReceiptLineChange}
+          onPreview={onPreviewReceipt}
+          onRemoveLine={onRemoveReceiptLine}
+          preview={receiptPreview}
         />
       )}
     </>
@@ -3224,6 +3612,7 @@ function PurchaseOrdersTable({ busy, onEdit, onStatusChange, orders }) {
             <th>Department</th>
             <th>Delivery</th>
             <th>Lines</th>
+            <th>Received</th>
             <th>Total</th>
             <th>Approval</th>
             <th>Status</th>
@@ -3240,6 +3629,20 @@ function PurchaseOrdersTable({ busy, onEdit, onStatusChange, orders }) {
               <td>{order.department || order.cost_center}</td>
               <td>{order.expected_delivery_date}</td>
               <td>{formatNumber(order.line_count ?? 0)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>
+                    {formatNumber(order.quantity_received_total ?? 0)} / {formatNumber(order.quantity_ordered_total ?? 0)}
+                  </span>
+                  <small>
+                    {order.receiving_eligible
+                      ? `${formatNumber(order.quantity_remaining_total ?? 0)} remaining`
+                      : order.status === "Received"
+                      ? "Fully received"
+                      : "Not eligible"}
+                  </small>
+                </div>
+              </td>
               <td>{formatMoney(order.total_amount)}</td>
               <td>{order.approval_status}</td>
               <td>
@@ -3313,6 +3716,355 @@ function purchaseOrderActionTitle(action) {
     cancel: "Cancel Purchase Order",
   };
   return titles[action] ?? "Purchase Order Action";
+}
+
+function ReceiptsTable({ busy, onVoid, receipts }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Receipt</th>
+            <th>PO</th>
+            <th>Vendor</th>
+            <th>Received date</th>
+            <th>Receiver</th>
+            <th>Lines</th>
+            <th>Quantity</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {receipts.map((receipt) => (
+            <tr key={receipt.receipt_id}>
+              <td>{receipt.receipt_number}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{receipt.po_number || receipt.po_id}</span>
+                  <small>{receipt.po_id}</small>
+                </div>
+              </td>
+              <td>{receipt.vendor_id || "Not assigned"}</td>
+              <td>{receipt.received_date}</td>
+              <td>{receipt.receiver}</td>
+              <td>{formatNumber(receipt.line_count ?? 0)}</td>
+              <td>{formatNumber(receipt.total_quantity_received ?? 0)}</td>
+              <td>
+                <StatusBadge status={receipt.status} />
+              </td>
+              <td>{receipt.updated_at || receipt.created_at || receipt.posted_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || receipt.status !== "Posted"}
+                    onClick={() => onVoid(receipt)}
+                    title="Void posted receipt"
+                    type="button"
+                  >
+                    <Archive size={15} />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ReceiptModal({
+  busy,
+  eligibleOrders,
+  errors,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onLineChange,
+  onPreview,
+  onRemoveLine,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewReceipt = preview?.preview?.receipt;
+  const previewLines = preview?.preview?.lines ?? [];
+  const previewQuantity = previewLines.reduce((total, line) => total + Number(line.quantity_received || 0), 0);
+  const selectedOrder = modal.order ?? eligibleOrders.find((order) => order.po_id === form.po_id);
+  const selectorOrders = selectedOrder && !eligibleOrders.some((order) => order.po_id === selectedOrder.po_id)
+    ? [selectedOrder, ...eligibleOrders]
+    : eligibleOrders;
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Receiving</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "void" ? (
+          <div className="status-change-summary">
+            <span>Requested reversal</span>
+            <strong>
+              {modal.receipt.receipt_number} from {modal.receipt.status} to Voided
+            </strong>
+            <p>
+              Voiding reverses receipt-backed PO quantities, recalculates PO receiving status, and appends a Procurement Receiving audit event.
+            </p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input
+                onChange={(event) => onFormChange("actor", event.target.value)}
+                type="email"
+                value={form.actor}
+              />
+            </label>
+            <label className="form-field">
+              <span>Void reason</span>
+              <input
+                onChange={(event) => onFormChange("void_reason", event.target.value)}
+                value={form.void_reason}
+              />
+            </label>
+          </div>
+        ) : (
+          <>
+            <div className="form-grid">
+              <label className="form-field">
+                <span>Receipt number</span>
+                <input
+                  onChange={(event) => onFormChange("receipt_number", event.target.value)}
+                  value={form.receipt_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Purchase order</span>
+                <select
+                  disabled={busy}
+                  onChange={(event) => onFormChange("po_id", event.target.value)}
+                  value={form.po_id}
+                >
+                  <option value="">Select PO</option>
+                  {selectorOrders.map((order) => (
+                    <option key={order.po_id} value={order.po_id}>
+                      {order.po_number} - {order.vendor_id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="form-field">
+                <span>Received date</span>
+                <input
+                  onChange={(event) => onFormChange("received_date", event.target.value)}
+                  type="date"
+                  value={form.received_date}
+                />
+              </label>
+              <label className="form-field">
+                <span>Receiver</span>
+                <input
+                  onChange={(event) => onFormChange("receiver", event.target.value)}
+                  value={form.receiver}
+                />
+              </label>
+              <label className="form-field">
+                <span>Packing slip</span>
+                <input
+                  onChange={(event) => onFormChange("packing_slip_number", event.target.value)}
+                  value={form.packing_slip_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Carrier</span>
+                <input
+                  onChange={(event) => onFormChange("carrier", event.target.value)}
+                  value={form.carrier}
+                />
+              </label>
+              <label className="form-field">
+                <span>Tracking</span>
+                <input
+                  onChange={(event) => onFormChange("tracking_number", event.target.value)}
+                  value={form.tracking_number}
+                />
+              </label>
+              <label className="form-field">
+                <span>Actor</span>
+                <input
+                  onChange={(event) => onFormChange("actor", event.target.value)}
+                  type="email"
+                  value={form.actor}
+                />
+              </label>
+              <label className="form-field span-2">
+                <span>Notes</span>
+                <input
+                  onChange={(event) => onFormChange("notes", event.target.value)}
+                  value={form.notes}
+                />
+              </label>
+            </div>
+
+            <div className="journal-lines">
+              <div className="journal-lines-heading">
+                <div>
+                  <span>Receipt Lines</span>
+                  <strong>Remaining quantity is calculated from ordered, previously received, and current receipt quantities</strong>
+                </div>
+              </div>
+              <div className="receipt-line-grid header" aria-hidden="true">
+                <span>Description</span>
+                <span>Ordered</span>
+                <span>Prev received</span>
+                <span>Receive</span>
+                <span>Accepted</span>
+                <span>Rejected</span>
+                <span>Remaining</span>
+                <span>Reject reason</span>
+                <span>Memo</span>
+                <span />
+              </div>
+              {form.lines.map((line, index) => (
+                <div className="receipt-line-grid" key={`${line.po_line_id || "receipt-line"}-${index + 1}`}>
+                  <output aria-label={`Receipt line ${index + 1} description`}>{line.item_description || line.po_line_id}</output>
+                  <output aria-label={`Receipt line ${index + 1} ordered`}>{formatNumber(line.quantity_ordered)}</output>
+                  <output aria-label={`Receipt line ${index + 1} previously received`}>
+                    {formatNumber(line.quantity_previously_received)}
+                  </output>
+                  <input
+                    aria-label={`Receipt line ${index + 1} quantity received`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity_received", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity_received}
+                  />
+                  <input
+                    aria-label={`Receipt line ${index + 1} accepted quantity`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity_accepted", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity_accepted}
+                  />
+                  <input
+                    aria-label={`Receipt line ${index + 1} rejected quantity`}
+                    min="0"
+                    onChange={(event) => onLineChange(index, "quantity_rejected", event.target.value)}
+                    step="0.01"
+                    type="number"
+                    value={line.quantity_rejected}
+                  />
+                  <output aria-label={`Receipt line ${index + 1} remaining after receipt`}>
+                    {formatNumber(receiptLineRemainingAfter(line))}
+                  </output>
+                  <input
+                    aria-label={`Receipt line ${index + 1} rejection reason`}
+                    onChange={(event) => onLineChange(index, "rejection_reason", event.target.value)}
+                    value={line.rejection_reason}
+                  />
+                  <input
+                    aria-label={`Receipt line ${index + 1} memo`}
+                    onChange={(event) => onLineChange(index, "memo", event.target.value)}
+                    value={line.memo}
+                  />
+                  <button
+                    className="icon-button"
+                    disabled={busy || form.lines.length <= 1}
+                    onClick={() => onRemoveLine(index)}
+                    title="Remove line"
+                    type="button"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="journal-totals balanced">
+              <div>
+                <span>Lines</span>
+                <strong>{formatNumber(form.lines.length)}</strong>
+              </div>
+              <div>
+                <span>Receiving now</span>
+                <strong>{formatNumber(receiptTotals(form))}</strong>
+              </div>
+              <div>
+                <span>PO status</span>
+                <strong>{selectedOrder?.status ?? "Select PO"}</strong>
+              </div>
+            </div>
+          </>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewReceipt && (
+          <div className="preview-summary">
+            <div>
+              <span>Receipt</span>
+              <strong>{previewReceipt.receipt_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>PO status</span>
+              <strong>
+                {preview.preview.prior_po_status
+                  ? `${preview.preview.prior_po_status} to ${preview.preview.new_po_status}`
+                  : preview.preview.new_po_status}
+              </strong>
+            </div>
+            <div>
+              <span>Quantity</span>
+              <strong>{formatNumber(previewQuantity)}</strong>
+            </div>
+            <div>
+              <span>Lines</span>
+              <strong>{formatNumber(previewLines.length)}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function ChartAccountsTable({ accounts, busy, onEdit, onStatusChange }) {

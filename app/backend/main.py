@@ -51,6 +51,11 @@ from app.backend.erp_purchase_requisitions import (
     PurchaseRequisitionsService,
     PurchaseRequisitionUpdateRequest,
 )
+from app.backend.erp_receiving import (
+    ReceiptCreateRequest,
+    ReceiptVoidRequest,
+    ReceivingService,
+)
 from app.backend.erp_trial_balance import TrialBalanceFilters, TrialBalanceService
 from app.backend.erp_vendors import (
     VendorCreateRequest,
@@ -484,6 +489,7 @@ purchase_orders_service = PurchaseOrdersService(
     vendor_management_service=vendor_management_service,
     purchase_requisitions_service=purchase_requisitions_service,
 )
+receiving_service = ReceivingService(purchase_orders_service=purchase_orders_service)
 
 
 app.add_middleware(
@@ -1429,6 +1435,59 @@ def commit_purchase_order_action(
     return purchase_orders_service.commit_action(
         po_id,
         action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/procurement/receipts")
+def list_receipts() -> dict[str, Any]:
+    receipts = receiving_service.list_receipts()
+    return {"receipts": receipts, "count": len(receipts)}
+
+
+@app.get("/api/erp/procurement/receipts/po/{po_id}/matching-quantities")
+def receipt_backed_po_quantities(po_id: str) -> dict[str, Any]:
+    return receiving_service.get_receipt_backed_po_quantities(po_id)
+
+
+@app.get("/api/erp/procurement/receipts/{receipt_id}")
+def get_receipt(receipt_id: str) -> dict[str, Any]:
+    return receiving_service.get_receipt(receipt_id)
+
+
+@app.post("/api/erp/procurement/receipts/preview")
+def preview_create_receipt(request: ReceiptCreateRequest) -> dict[str, Any]:
+    return receiving_service.preview_create(request)
+
+
+@app.post("/api/erp/procurement/receipts/commit")
+def commit_create_receipt(
+    request: ReceiptCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return receiving_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/procurement/receipts/{receipt_id}/void/preview")
+def preview_void_receipt(
+    receipt_id: str,
+    request: ReceiptVoidRequest,
+) -> dict[str, Any]:
+    return receiving_service.preview_void(receipt_id, request)
+
+
+@app.post("/api/erp/procurement/receipts/{receipt_id}/void/commit")
+def commit_void_receipt(
+    receipt_id: str,
+    request: ReceiptVoidRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return receiving_service.commit_void(
+        receipt_id,
         request,
         confirmation_header=x_confirm_generation,
     )

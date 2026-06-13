@@ -655,10 +655,11 @@ def test_purchase_order_receiving_and_invoice_matching_eligibility_helpers(
 
     issued = service._read_orders_without_mutation()[0]
     service._replace_order(service._read_orders_without_mutation(), po_id, {**issued, "status": "Partially Received"})
-    assert service.is_purchase_order_receiving_eligible(po_id) is False
+    assert service.is_purchase_order_receiving_eligible(po_id) is True
     assert service.is_purchase_order_invoice_matching_eligible(po_id) is True
     partially_received = service._read_orders_without_mutation()[0]
     service._replace_order(service._read_orders_without_mutation(), po_id, {**partially_received, "status": "Received"})
+    assert service.is_purchase_order_receiving_eligible(po_id) is False
     assert service.is_purchase_order_invoice_matching_eligible(po_id) is True
     received = service._read_orders_without_mutation()[0]
     service._replace_order(service._read_orders_without_mutation(), po_id, {**received, "status": "Closed"})

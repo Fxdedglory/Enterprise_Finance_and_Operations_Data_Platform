@@ -1,0 +1,1 @@
+receipt_line_id,receipt_id,po_line_id,po_id,line_number,item_description,quantity_ordered,quantity_previously_received,quantity_received,quantity_accepted,quantity_rejected,rejection_reason,remaining_quantity,memo,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

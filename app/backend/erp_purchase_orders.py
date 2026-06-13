@@ -128,6 +128,7 @@ ZERO_MONEY = Decimal("0.00")
 ZERO_QUANTITY = Decimal("0")
 CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
 INVOICE_MATCHING_ELIGIBLE_STATUSES = {"Issued", "Partially Received", "Received"}
+RECEIVING_ELIGIBLE_STATUSES = {"Issued", "Partially Received"}
 
 
 class PurchaseOrderLineRequest(BaseModel):
@@ -232,14 +233,7 @@ class PurchaseOrdersService:
         orders = []
         for order in self._read_orders_without_mutation():
             lines = lines_by_order.get(order["po_id"], [])
-            orders.append(
-                {
-                    **order,
-                    "line_count": len(lines),
-                    "receiving_eligible": self._is_receiving_eligible_record(order),
-                    "invoice_matching_eligible": self._is_invoice_matching_eligible_record(order),
-                }
-            )
+            orders.append(self._enriched_order(order, lines))
         return sorted(orders, key=lambda item: (item["order_date"], item["po_number"]))
 
     def get_purchase_order(self, po_id: str) -> dict[str, Any]:
@@ -248,13 +242,14 @@ class PurchaseOrdersService:
         if not order:
             raise HTTPException(status_code=404, detail=f"Purchase order not found: {po_id}")
         lines = self._lines_for_order(self._read_lines_without_mutation(), order["po_id"])
-        return {
-            **order,
-            "lines": lines,
-            "line_count": len(lines),
-            "receiving_eligible": self._is_receiving_eligible_record(order),
-            "invoice_matching_eligible": self._is_invoice_matching_eligible_record(order),
-        }
+        return {**self._enriched_order(order, lines), "lines": self._enriched_lines(lines)}
+
+    def get_receiving_snapshot(self, po_id_or_number: str) -> dict[str, Any] | None:
+        order = self._find_by_id_or_number(self._read_orders_without_mutation(), po_id_or_number)
+        if not order:
+            return None
+        lines = self._lines_for_order(self._read_lines_without_mutation(), order["po_id"])
+        return {**self._enriched_order(order, lines), "lines": self._enriched_lines(lines)}
 
     def is_purchase_order_receiving_eligible(self, po_id_or_number: str) -> bool:
         order = self._find_by_id_or_number(self._read_orders_without_mutation(), po_id_or_number)
@@ -263,6 +258,69 @@ class PurchaseOrdersService:
     def is_purchase_order_invoice_matching_eligible(self, po_id_or_number: str) -> bool:
         order = self._find_by_id_or_number(self._read_orders_without_mutation(), po_id_or_number)
         return bool(order and self._is_invoice_matching_eligible_record(order))
+
+    def apply_receipt_quantity_delta(
+        self,
+        po_id: str,
+        quantity_deltas: dict[str, Decimal],
+        *,
+        actor: str,
+        timestamp: str,
+        operation_id: str,
+        source_workflow: str,
+    ) -> dict[str, Any]:
+        orders = self._read_orders_without_mutation()
+        order = self._find_purchase_order(orders, po_id)
+        if not order:
+            raise HTTPException(status_code=404, detail=f"Purchase order not found: {po_id}")
+        lines = self._read_lines_without_mutation()
+        updated_lines = []
+        for line in lines:
+            if line["po_id"] != po_id:
+                updated_lines.append(line)
+                continue
+            delta = quantity_deltas.get(line["po_line_id"], ZERO_QUANTITY)
+            next_quantity_received = (self._parse_decimal(line.get("quantity_received", "")) or ZERO_QUANTITY) + delta
+            if next_quantity_received < ZERO_QUANTITY:
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "valid": False,
+                        "error_count": 1,
+                        "errors": [
+                            validation_error(
+                                field="quantity_received",
+                                code="negative_received_quantity",
+                                message="Receipt reversal cannot reduce PO line received quantity below zero.",
+                                value=self._format_decimal(next_quantity_received),
+                            )
+                        ],
+                    },
+                )
+            updated_lines.append(
+                {
+                    **line,
+                    "quantity_received": self._format_decimal(next_quantity_received),
+                    "updated_at": timestamp,
+                    "updated_by": actor,
+                    "source_workflow": source_workflow,
+                    "source_operation_id": operation_id,
+                }
+            )
+        po_lines = [line for line in updated_lines if line["po_id"] == po_id]
+        next_status = self._receiving_status_for_lines(po_lines)
+        updated_order = {
+            **order,
+            "status": next_status,
+            "approval_status": self._approval_status_for_status(next_status),
+            "updated_at": timestamp,
+            "updated_by": actor,
+            "source_workflow": source_workflow,
+            "source_operation_id": operation_id,
+        }
+        self._replace_order(orders, po_id, updated_order)
+        self._write_lines(updated_lines)
+        return {**self._enriched_order(updated_order, po_lines), "lines": self._enriched_lines(po_lines)}
 
     def preview_create(self, request: PurchaseOrderCreateRequest) -> dict[str, Any]:
         orders = self._read_orders_without_mutation()
@@ -1538,10 +1596,53 @@ class PurchaseOrdersService:
         return f"{po_id}-L{line_number:03d}"
 
     def _is_receiving_eligible_record(self, order: dict[str, Any]) -> bool:
-        return order["status"] == "Issued"
+        return order["status"] in RECEIVING_ELIGIBLE_STATUSES
 
     def _is_invoice_matching_eligible_record(self, order: dict[str, Any]) -> bool:
         return order["status"] in INVOICE_MATCHING_ELIGIBLE_STATUSES
+
+    def _enriched_order(self, order: dict[str, Any], lines: list[dict[str, Any]]) -> dict[str, Any]:
+        quantity_ordered_total = ZERO_QUANTITY
+        quantity_received_total = ZERO_QUANTITY
+        for line in lines:
+            quantity_ordered_total += self._parse_decimal(line.get("quantity_ordered", "")) or ZERO_QUANTITY
+            quantity_received_total += self._parse_decimal(line.get("quantity_received", "")) or ZERO_QUANTITY
+        return {
+            **order,
+            "line_count": len(lines),
+            "quantity_ordered_total": self._format_decimal(quantity_ordered_total),
+            "quantity_received_total": self._format_decimal(quantity_received_total),
+            "quantity_remaining_total": self._format_decimal(max(quantity_ordered_total - quantity_received_total, ZERO_QUANTITY)),
+            "receiving_eligible": self._is_receiving_eligible_record(order),
+            "invoice_matching_eligible": self._is_invoice_matching_eligible_record(order),
+        }
+
+    def _enriched_lines(self, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        enriched = []
+        for line in lines:
+            quantity_ordered = self._parse_decimal(line.get("quantity_ordered", "")) or ZERO_QUANTITY
+            quantity_received = self._parse_decimal(line.get("quantity_received", "")) or ZERO_QUANTITY
+            enriched.append(
+                {
+                    **line,
+                    "remaining_quantity": self._format_decimal(max(quantity_ordered - quantity_received, ZERO_QUANTITY)),
+                }
+            )
+        return enriched
+
+    def _receiving_status_for_lines(self, lines: list[dict[str, Any]]) -> str:
+        if not lines:
+            return "Issued"
+        ordered_total = ZERO_QUANTITY
+        received_total = ZERO_QUANTITY
+        for line in lines:
+            ordered_total += self._parse_decimal(line.get("quantity_ordered", "")) or ZERO_QUANTITY
+            received_total += self._parse_decimal(line.get("quantity_received", "")) or ZERO_QUANTITY
+        if ordered_total > ZERO_QUANTITY and received_total >= ordered_total:
+            return "Received"
+        if received_total > ZERO_QUANTITY:
+            return "Partially Received"
+        return "Issued"
 
     def _find_vendor_snapshot(self, lookup: str) -> dict[str, Any] | None:
         vendors_path = self.vendor_management_service.vendors_path

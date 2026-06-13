@@ -1,14 +1,14 @@
 # ERP API Inventory
 
-Date: 2026-06-12
+Date: 2026-06-13
 
 ## API Summary
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders. Receiving, AP invoices, payments, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Receiving. AP invoices, payments, AR, Inventory, Fixed Assets, and broader Reporting workflows remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, and Purchase Orders backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes.
 
 ## Request Models
 
@@ -43,6 +43,9 @@ Current request models:
 | `PurchaseOrderUpdateRequest` | `vendor_id`, `buyer`, `department`, `cost_center`, `order_date`, `expected_delivery_date`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `notes`, `lines`, `actor` | `POST /api/erp/procurement/purchase-orders/{po_id}/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/commit` |
 | `PurchaseOrderFromRequisitionRequest` | `po_number`, `source_requisition_id`, `vendor_id`, `buyer`, `order_date`, `expected_delivery_date`, `payment_terms`, `currency`, `tax_amount`, `shipping_amount`, `notes`, `actor` | `POST /api/erp/procurement/purchase-orders/from-requisition/preview`, `POST /api/erp/procurement/purchase-orders/from-requisition/commit` |
 | `PurchaseOrderActionRequest` | `actor`, `reason` | `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/preview`, `POST /api/erp/procurement/purchase-orders/{po_id}/{action_key}/commit` |
+| `ReceiptLineRequest` | `po_line_id`, `quantity_received`, `quantity_accepted`, `quantity_rejected`, `rejection_reason`, `memo` | Nested in receipt create requests |
+| `ReceiptCreateRequest` | `receipt_number`, `po_id`, `received_date`, `receiver`, `packing_slip_number`, `carrier`, `tracking_number`, `notes`, `lines`, `actor` | `POST /api/erp/procurement/receipts/preview`, `POST /api/erp/procurement/receipts/commit` |
+| `ReceiptVoidRequest` | `actor`, `void_reason` | `POST /api/erp/procurement/receipts/{receipt_id}/void/preview`, `POST /api/erp/procurement/receipts/{receipt_id}/void/commit` |
 
 ## Existing Routes
 
@@ -280,7 +283,21 @@ issue
 cancel
 ```
 
-Status support is limited to Draft, Pending Approval, Approved, Rejected, Issued, Partially Received, Received, Closed, and Canceled. Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft, Rejected, and Approved POs may be canceled. Issued POs are eligible for future Receiving and AP Invoice Matching helpers but cannot be edited in ERP-04-03. Partially Received, Received, Closed, and Canceled are immutable in the current workflow.
+Status support is limited to Draft, Pending Approval, Approved, Rejected, Issued, Partially Received, Received, Closed, and Canceled. Draft POs may be edited. Pending Approval POs may be approved or rejected. Approved POs may be issued or canceled. Draft, Rejected, and Approved POs may be canceled. Issued and Partially Received POs are eligible for Receiving, and Issued, Partially Received, and Received POs are eligible for the future AP Invoice Matching helper. Partially Received, Received, Closed, and Canceled are immutable through the Purchase Orders edit workflow.
+
+### ERP Procurement Receiving
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/procurement/receipts` | List committed operational receipt headers with line counts and received quantity totals | None |
+| GET | `/api/erp/procurement/receipts/{receipt_id}` | Read one receipt header with lines | None |
+| GET | `/api/erp/procurement/receipts/po/{po_id}/matching-quantities` | Return posted receipt-backed quantities by PO line for future AP invoice matching | None |
+| POST | `/api/erp/procurement/receipts/preview` | Validate and preview receipt creation against an Issued or Partially Received PO | None |
+| POST | `/api/erp/procurement/receipts/commit` | Commit receipt header/lines, update PO line received quantities/status, and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/procurement/receipts/{receipt_id}/void/preview` | Validate and preview posted receipt reversal | None |
+| POST | `/api/erp/procurement/receipts/{receipt_id}/void/commit` | Mark receipt Voided, reverse PO line received quantities/status, and append audit | `X-Confirm-Generation: true` |
+
+Receipt status support is limited to Posted and Voided. New receipt creation is allowed only for Issued or Partially Received POs. Draft, Pending Approval, Approved, Rejected, Canceled, Closed, and Received POs are rejected for new receiving. Receipt quantity cannot exceed remaining ordered quantity. Void commits require a Posted receipt and a void reason.
 
 ## ERP-02-01 Frontend Route Inventory
 
@@ -305,7 +322,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management instead of a placeholder. The `/procurement` route now renders Purchase Requisitions and Purchase Orders instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/reporting` route now renders the Trial Balance report. Other ERP module routes remain placeholder pages.
 
 ## Existing Confirmation Behavior
 
@@ -329,7 +346,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Procurement Purchase Requisitions, and Procurement Purchase Orders commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, Procurement Purchase Requisitions, Procurement Purchase Orders, and Procurement Receiving commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -360,7 +377,7 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, Purchase Requisitions, and Purchase Orders:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -368,7 +385,6 @@ Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, AP V
 | POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
 | POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | GET | `/api/erp/gl/detail` | Read posted General Ledger detail by account and period |
-| POST | `/api/erp/procurement/receipts/preview` | Validate and preview future receiving workflow |
 | POST | `/api/erp/ap/invoices/preview` | Validate and preview future AP invoice entry |
 | POST | `/api/erp/ap/payment-runs/preview` | Validate and preview future AP payment run |
 
@@ -505,7 +521,27 @@ Implemented tests in `tests/test_erp_purchase_orders.py`:
 - Conversion commit creates PO records and updates requisition status to Converted to PO.
 - Submit, approve, reject, issue, and cancel commits update status and append audit events.
 - Invalid status transition is rejected.
-- Receiving and invoice matching eligibility helpers expose future workflow gates.
+- Receiving and invoice matching eligibility helpers expose receiving and future invoice matching workflow gates.
+
+Implemented tests in `tests/test_erp_receiving.py`:
+
+- Receipt create preview does not mutate receipt or PO data.
+- Receipt create commit requires `X-Confirm-Generation: true`.
+- Receipt create commit writes receipt header and line CSV records.
+- Receipt create commit appends an audit event.
+- Duplicate receipt number is rejected.
+- Missing receiver is rejected.
+- Invalid PO ID is rejected.
+- Draft, Pending Approval, Approved, Rejected, Canceled, Closed, and Received POs are rejected for receiving.
+- Issued PO is eligible for receiving.
+- Quantity received less than or equal to zero is rejected.
+- Receiving more than remaining quantity is rejected.
+- Partial receipt updates PO status to Partially Received.
+- Full receipt updates PO status to Received.
+- PO line `quantity_received` is updated correctly.
+- Receipt-backed matching helper returns expected received quantities.
+- Void preview does not mutate data.
+- Void commit reverses PO received quantity, updates status, and appends audit.
 
 Still needed for future domain routes:
 

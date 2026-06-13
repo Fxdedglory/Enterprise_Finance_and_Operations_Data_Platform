@@ -1,6 +1,6 @@
 # ERP Implementation Roadmap
 
-Date: 2026-06-12
+Date: 2026-06-13
 
 Repository: `E:\Enterprise_Finance_and_Operations_Data_Platform`
 
@@ -35,12 +35,13 @@ Already present:
 - ERP-04-01 Accounts Payable Vendor Management workflow with modal preview, confirmed commit, CSV persistence, Active-only transaction eligibility helper, and audit append.
 - ERP-04-02 Procurement Purchase Requisitions workflow with header/line CSV persistence, approval threshold scaffold, modal preview, confirmed commit, audit append, and PO-conversion eligibility helper.
 - ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
+- ERP-04-04 Procurement Receiving workflow with receipt header/line CSV persistence, Issued/Partially Received PO eligibility, PO line received quantity updates, void reversal, receipt-backed matching helper, modal preview, confirmed commit, and audit append.
 
 Not present yet:
 
 - GL detail reporting.
 - AP invoice approval and payment run workflows.
-- Receiving, AP invoice matching, and payment runs.
+- AP invoice matching and payment runs.
 - AR, Inventory, Fixed Assets, broader Reporting, and Close workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
@@ -220,7 +221,7 @@ Explicitly not implemented in ERP-03:
 
 ## Sprint ERP-04: Accounts Payable Foundations
 
-Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving, AP invoice approval, invoice matching, and payment runs remain intentionally unimplemented.
+Status: Vendor Management implemented as ERP-04-01. Purchase Requisitions implemented as ERP-04-02. Purchase Orders implemented as ERP-04-03. Receiving implemented as ERP-04-04. AP invoice approval, invoice matching, and payment runs remain intentionally unimplemented.
 
 ERP-04-01 implemented:
 
@@ -306,7 +307,7 @@ ERP-04-03 implemented:
 - Audit events appended to `metadata/workflow_operations.json`.
 - Procurement page with Purchase Orders table, direct create modal, create-from-requisition flow, edit/action modal, line-entry grid, live subtotal/tax/shipping/total, validation errors, preview state, and confirmed commit.
 - Conversion commit creates PO records and updates the source requisition to Converted to PO.
-- Future Receiving helper: `PurchaseOrdersService.is_purchase_order_receiving_eligible`.
+- Receiving helper: `PurchaseOrdersService.is_purchase_order_receiving_eligible`.
 - Future AP Invoice Matching helper: `PurchaseOrdersService.is_purchase_order_invoice_matching_eligible`.
 
 ERP-04-03 validation:
@@ -327,30 +328,66 @@ ERP-04-03 validation:
 - GL account code is optional but must reference an Active posting account when supplied.
 - Only Draft POs may be edited.
 - Supported transitions are Draft to Pending Approval, Pending Approval to Approved or Rejected, Approved to Issued, Draft to Canceled, Rejected to Canceled, and Approved to Canceled.
-- Issued receiving updates, Partially Received/Received transitions, manual close, revisions, and AP invoice matching are reserved for future workflows.
+- Issued and Partially Received POs are eligible for Receiving. Receipt commits update PO line `quantity_received` and recalculate Partially Received or Received status.
+- Manual close, revisions, and AP invoice matching are reserved for future workflows.
 - Partially Received, Received, Closed, and Canceled POs are immutable.
 - Preview paths do not mutate PO or requisition CSV data.
 
 Explicitly not implemented in ERP-04-03:
 
-- Receiving commits and quantity received updates.
 - AP invoice matching and payment runs.
 - PO revision and manual close workflows.
 - Inventory, AR, Fixed Assets, reporting package, and close workflows.
 
+ERP-04-04 implemented:
+
+- `data/erp/receipts.csv`.
+- `data/erp/receipt_lines.csv`.
+- `app/backend/erp_receiving.py` service.
+- `GET /api/erp/procurement/receipts` and detail `GET /api/erp/procurement/receipts/{receipt_id}`.
+- `GET /api/erp/procurement/receipts/po/{po_id}/matching-quantities` for future AP invoice matching.
+- Preview and commit endpoints for create receipt and void receipt.
+- `X-Confirm-Generation: true` enforcement on all commit endpoints.
+- Audit events appended to `metadata/workflow_operations.json`.
+- Receipt commits write receipt header/line records, update PO line `quantity_received`, and recalculate PO status.
+- Void commits mark posted receipts Voided, reverse PO line received quantities, and recalculate PO status.
+- Procurement page now includes Purchase Requisitions, Purchase Orders with received quantity visibility, and Receiving with receipt table/create/void modal workflows.
+
+ERP-04-04 validation:
+
+- Receipt number is required and unique.
+- Purchase order is required and must exist.
+- Only Issued and Partially Received POs are eligible for new receipts.
+- Draft, Pending Approval, Approved, Rejected, Canceled, Closed, and Received POs are rejected for new receiving.
+- Received date and receiver are required.
+- At least one receipt line is required.
+- Each receipt line must reference an existing PO line on the selected PO.
+- Quantity received must be greater than zero.
+- Accepted plus rejected quantity must equal received quantity.
+- Received quantity cannot exceed remaining ordered quantity.
+- Over-receipt tolerance is documented as future ERP Administration configuration.
+- Void requires a Posted receipt and a void reason.
+- Preview paths do not mutate receipt CSV files or purchase order CSV files.
+
+Explicitly not implemented in ERP-04-04:
+
+- AP invoice entry, invoice matching, and payment runs.
+- Full Inventory item master or inventory transactions.
+- PO revision and manual close workflows.
+- AR, Fixed Assets, reporting package beyond Trial Balance, and close workflows.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, and Purchase Requisitions are stable:
+After workflow foundation, shell, GL workflows, Trial Balance, AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving are stable:
 
 1. GL detail reporting.
 2. Posted journal reversal workflow.
-3. Receiving.
-4. AP invoice matching and payment run.
-5. Item master, warehouses, inventory transactions, cycle counts.
-6. Customer management, AR invoices, cash receipts, AR aging.
-7. Fixed assets, depreciation, transfers, disposals.
-8. Financial reporting package and close dashboard.
-9. ERP Administration, RBAC hardening, and analytics readiness.
+3. AP invoice matching and payment run.
+4. Item master, warehouses, inventory transactions, cycle counts.
+5. Customer management, AR invoices, cash receipts, AR aging.
+6. Fixed assets, depreciation, transfers, disposals.
+7. Financial reporting package and close dashboard.
+8. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails
 
