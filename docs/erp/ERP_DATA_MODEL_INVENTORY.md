@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, and the ERP-11 Cash Management and Bank Reconciliation operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, and the ERP-12 Budget Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -169,6 +169,7 @@ Fixed Assets
 Financial Close
 Administration
 Reporting
+Planning & Analytics
 ```
 
 `app/backend/erp_analytics.py` reads the taxonomy, committed `data/erp` CSV/JSON records, and `metadata/workflow_operations.json` to produce read-only:
@@ -2507,6 +2508,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
 | `data/erp/financial_close_runs.csv` | Present | `data/synthetic/netsuite/fiscal_close_status.csv` |
 | `data/erp/financial_close_check_results.csv` | Present | `data/synthetic/netsuite/fiscal_close_status.csv` |
+| `data/erp/budget_versions.csv` | Present | `data/synthetic/netsuite/budget_versions.csv` |
+| `data/erp/budget_lines.csv` | Present | `data/synthetic/netsuite/budget_actuals.csv` |
 | `data/erp/vendors.csv` | Present | `data/synthetic/netsuite/vendors.csv` |
 | `data/erp/ap_invoices.csv` | Present | `data/synthetic/netsuite/vendor_bills.csv` |
 | `data/erp/ap_invoice_lines.csv` | Present | `data/synthetic/netsuite/vendor_bill_lines.csv` |
@@ -2775,6 +2778,141 @@ source_operation_id
 Supported statement statuses are Draft, Submitted, and Voided. Supported reconciliation statuses are Draft, Matching, Pending Approval, Approved, Posted, Rejected, Reopened, and Voided. Posting a reconciliation updates matched `cash_ledger_entries.csv` rows to `reconciled_status=Reconciled`; reopening releases them back to Unreconciled where safe.
 
 The Bank Reconciliation Status report is derived and does not create a separate operational CSV.
+
+## ERP-12-01 Budget Management Operational Files
+
+`data/erp/budget_versions.csv` stores committed budget version headers and lifecycle metadata.
+
+Fields:
+
+```text
+budget_version_id
+budget_version_code
+budget_version_name
+fiscal_year
+scenario
+status
+approval_status
+currency
+description
+total_budget_amount
+line_count
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+activated_at
+activated_by
+locked_at
+locked_by
+archived_at
+archived_by
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported budget version statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Active
+Locked
+Rejected
+Archived
+```
+
+`data/erp/budget_lines.csv` stores account, period, dimension, amount, and lifecycle detail rows for budget versions.
+
+Fields:
+
+```text
+budget_line_id
+budget_version_id
+budget_version_code
+fiscal_year
+period_id
+period_number
+account_code
+account_name
+account_type
+department
+project
+budget_amount
+currency
+line_status
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported budget line statuses:
+
+```text
+Active
+Voided
+```
+
+Budget version and line writes are performed only by confirmed commit endpoints. Version creation and line creation/update/voiding append workflow audit events to `metadata/workflow_operations.json`; preview and list calls are non-mutating. Only one Active budget version is allowed for the same fiscal year, scenario, and currency. Locked and Archived versions are immutable.
+
+Budget line validation requires an existing budget version, fiscal period alignment with the version fiscal year, an Active posting Chart of Accounts record, a nonnegative budget amount, matching currency, and a unique combination of budget version, account, period, department, and project among non-Voided lines.
+
+The Budget vs Actual report is derived and does not create a separate operational CSV. Inputs:
+
+```text
+data/erp/budget_versions.csv
+data/erp/budget_lines.csv
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+```
+
+Output row fields:
+
+```text
+budget_version_id
+budget_version_code
+budget_version_name
+scenario
+fiscal_year
+period_id
+period_number
+account_code
+account_name
+account_type
+department
+project
+currency
+budget_amount
+actual_amount
+variance_amount
+variance_percent
+variance_status
+activity_count
+```
+
+Calculation contract:
+
+- Only Journal Entries with `status = Posted` are included in actuals.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded.
+- Revenue, Liability, and Equity actuals use credit minus debit; Asset, Expense, and other account types use debit minus credit.
+- Variance equals actual minus budget.
+- Expense variance is favorable when actual is below budget; other account types are favorable when actual is above budget.
+- Budget rows are included by default; zero-budget actual rows are opt-in.
+- Report reads do not create missing CSV files, mutate budget or GL data, or append workflow audit events.
 
 ## Data Model Recommendation
 

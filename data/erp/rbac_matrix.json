@@ -16,6 +16,10 @@
     "void.reverse",
     "admin.configuration",
     "financial_close.commit",
+    "budget.workflow.commit",
+    "budget.approve",
+    "budget.post",
+    "budget.void.reverse",
     "cash.workflow.commit",
     "cash.approve",
     "cash.post",
@@ -32,6 +36,10 @@
       "permissions": [
         "admin.configuration",
         "audit_log.read",
+        "budget.approve",
+        "budget.post",
+        "budget.void.reverse",
+        "budget.workflow.commit",
         "cash.approve",
         "cash.post",
         "cash.void.reverse",
@@ -45,6 +53,10 @@
       "role": "Controller",
       "permissions": [
         "audit_log.read",
+        "budget.approve",
+        "budget.post",
+        "budget.void.reverse",
+        "budget.workflow.commit",
         "cash.approve",
         "cash.post",
         "cash.void.reverse",
@@ -62,6 +74,7 @@
     {
       "role": "Accountant",
       "permissions": [
+        "budget.workflow.commit",
         "cash.workflow.commit",
         "gl.workflow.commit",
         "module.read",

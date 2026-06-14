@@ -36,6 +36,8 @@ import {
   BankStatementsTable,
   CashLedgerEntryModal,
 } from "./BankReconciliationWorkflow.jsx";
+import { BudgetManagementPage } from "./BudgetManagementPage.jsx";
+import { ErpDashboardPage } from "./ErpDashboardPage.jsx";
 
 function detectAppBasePath() {
   if (typeof window === "undefined") return "";
@@ -104,6 +106,7 @@ const sectionRoutes = {
   Inventory: "/inventory",
   "Fixed Assets": "/finance/fixed-assets",
   "Financial Reporting": "/reporting",
+  "Budget Management": "/planning/budget-management",
   "ERP Administration": "/administration",
   "Audit Log": "/administration/audit-log",
   "Simulator Dashboard": "/dashboard",
@@ -147,7 +150,7 @@ const navGroups = [
   },
   { label: "Procurement", items: [["Procurement", PackageSearch]] },
   { label: "Inventory", items: [["Inventory", Boxes]] },
-  { label: "Reporting", items: [["Financial Reporting", ClipboardList]] },
+  { label: "Reporting", items: [["Financial Reporting", ClipboardList], ["Budget Management", ClipboardCheck]] },
   {
     label: "Administration",
     items: [
@@ -238,72 +241,6 @@ const sampleConfig = {
   ],
 };
 
-const erpDashboardModules = [
-  {
-    label: "General Ledger",
-    description: "Accounts, fiscal periods, journal governance, and close controls.",
-    status: "Workflows live",
-    route: "General Ledger",
-    icon: CircleDollarSign,
-  },
-  {
-    label: "Cash Management",
-    description: "Bank account master data, cash ledger activity, and cash position reporting.",
-    status: "Foundation live",
-    route: "Cash Management",
-    icon: CircleDollarSign,
-  },
-  {
-    label: "AP",
-    description: "Vendor controls plus future invoice, liability, and payment run workflows.",
-    status: "Vendor workflow live",
-    route: "Accounts Payable",
-    icon: FileOutput,
-  },
-  {
-    label: "AR",
-    description: "Customer billing, receivables, cash application, and aging controls.",
-    status: "Workflow pending",
-    route: "Accounts Receivable",
-    icon: UsersRound,
-  },
-  {
-    label: "Procurement",
-    description: "Purchase requisitions plus future purchase order, receiving, and match readiness.",
-    status: "Requisition workflow live",
-    route: "Procurement",
-    icon: PackageSearch,
-  },
-  {
-    label: "Inventory",
-    description: "Item master, warehouses, transfers, cycle counts, and movement controls.",
-    status: "Workflow pending",
-    route: "Inventory",
-    icon: Boxes,
-  },
-  {
-    label: "Fixed Assets",
-    description: "Capitalization, depreciation, transfers, disposals, and asset register.",
-    status: "Lifecycle workflows live",
-    route: "Fixed Assets",
-    icon: Database,
-  },
-  {
-    label: "Reporting",
-    description: "Trial balance, aging, valuation, fixed asset reports, and statement packages.",
-    status: "Reports live",
-    route: "Financial Reporting",
-    icon: ClipboardList,
-  },
-  {
-    label: "Administration",
-    description: "Approval rules, numbering, workflow configuration, roles, and audit.",
-    status: "Foundation ready",
-    route: "ERP Administration",
-    icon: ShieldCheck,
-  },
-];
-
 const erpPageConfig = {
   "General Ledger": {
     description: "Maintain accounts, fiscal periods, and journals through modal preview, confirmed commit, and workflow audit events.",
@@ -375,6 +312,14 @@ const erpPageConfig = {
       ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer and currency."],
       ["Inventory Valuation", "Active", "Posted inventory transactions are valued using Item Master Standard Cost."],
       ["Fixed Asset Reports", "Active", "Asset register, depreciation forecast, and disposal register reports read committed Fixed Assets data."],
+    ],
+  },
+  "Budget Management": {
+    description: "Maintain budget versions and lines, approve active plans, and compare budgets to Posted General Ledger actuals.",
+    statusCards: [
+      ["Budget Versions", "Active", "Draft, submit, approve, activate, lock, and archive controls are audit-backed."],
+      ["Budget Lines", "Active", "Draft budget versions accept account, fiscal period, department, and project planning amounts."],
+      ["Budget vs Actual", "Read Only", "Posted GL actuals compare against active or selected budget versions without audit append."],
     ],
   },
   "ERP Administration": {
@@ -8933,6 +8878,8 @@ function App() {
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
                 : active === "Cash Management"
                 ? "Cash Management: bank accounts and cash ledger entries use modal preview, confirmed commit, CSV persistence, cash position reporting, and workflow audit append."
+                : active === "Budget Management"
+                ? "Budget Management: budget versions and lines use modal preview, confirmed commit, CSV persistence, approval controls, and Budget vs Actual reporting."
                 : active === "Accounts Payable"
                 ? "Accounts Payable: vendors, AP invoices, and payment runs use modal preview, confirmed commit, CSV persistence, matching/payment controls, and workflow audit append."
                 : active === "Procurement"
@@ -9008,6 +8955,7 @@ function App() {
             onJournalEntryLineChange={updateJournalEntryLine}
             onJournalEntryLineRemove={removeJournalEntryLine}
             onJournalEntryLineAdd={addJournalEntryLine}
+            onOpenBudgetManagement={() => navigateToSection("Budget Management")}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
             onPreviewJournalEntry={previewJournalEntryWorkflow}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
@@ -9166,6 +9114,7 @@ function App() {
             cashPositionFilters={cashPositionFilters}
             cashPositionLoading={cashPositionLoading}
             cashPositionReport={cashPositionReport}
+            onOpenBudgetManagement={() => navigateToSection("Budget Management")}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -9561,6 +9510,14 @@ function App() {
           />
         )}
 
+        {active === "Budget Management" && (
+          <BudgetManagementPage
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
+            onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
+            onOpenGeneralLedger={() => navigateToSection("General Ledger")}
+          />
+        )}
+
         {active === "ERP Administration" && (
           <ErpAdministrationPage
             analytics={{
@@ -9667,46 +9624,6 @@ function App() {
   );
 }
 
-function ErpDashboardPage({ onNavigate }) {
-  return (
-    <>
-      <section className="erp-module-grid" aria-label="ERP module readiness">
-        {erpDashboardModules.map(({ description, icon: Icon, label, route, status }) => (
-          <button
-            className="erp-module-card"
-            key={label}
-            onClick={() => onNavigate(route)}
-            type="button"
-          >
-            <Icon size={20} />
-            <span>{label}</span>
-            <strong>{status}</strong>
-            <p>{description}</p>
-          </button>
-        ))}
-      </section>
-
-      <section className="content-grid">
-        <Panel title="Workflow Foundation" meta="ERP-01 ready" wide>
-          <ReadinessCards
-            cards={[
-              ["Preview", "Ready", "Standard preview response shape and hash helpers are available."],
-              ["Commit", "Ready", "Commit helpers enforce X-Confirm-Generation: true before audit append."],
-              ["Audit", "Ready", "Workflow events append to metadata/workflow_operations.json."],
-              ["Domain Workflows", "Pending", "Transactional pages will be activated in later sprints."],
-            ]}
-          />
-        </Panel>
-        <Panel title="Transactional Empty State" meta="shell only">
-          <div className="empty-state tall">
-            ERP module pages are ready to host modal-first workflows. General Ledger, AP, AR, Procurement, Inventory, and Fixed Assets workflows are active where scoped; remaining subledger lifecycle workflows are staged for later sprints.
-          </div>
-        </Panel>
-      </section>
-    </>
-  );
-}
-
 function GeneralLedgerPage({
   accounts,
   busy,
@@ -9748,6 +9665,7 @@ function GeneralLedgerPage({
   onJournalEntryLineAdd,
   onJournalEntryLineChange,
   onJournalEntryLineRemove,
+  onOpenBudgetManagement,
   onOpenFinancialClose,
   onOpenTrialBalance,
   onPreview,
@@ -9794,6 +9712,10 @@ function GeneralLedgerPage({
               Govern account master data with non-mutating previews, confirmed commits, CSV persistence, and ERP workflow audit events.
             </p>
             <div className="table-actions">
+              <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
+                <ClipboardList size={16} />
+                <span>Budgets</span>
+              </button>
               <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
                 <RefreshCw size={16} />
                 <span>Refresh</span>
@@ -19699,6 +19621,7 @@ function FinancialReportingPage({
   onCashPositionFilterChange,
   onCashPositionReset,
   onCashPositionRun,
+  onOpenBudgetManagement,
   onOpenCashManagement,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
@@ -19808,6 +19731,7 @@ function FinancialReportingPage({
             loading={financialCloseLoading}
             onCommit={onFinancialCloseCommit}
             onFormChange={onFinancialCloseFormChange}
+            onOpenBudgetManagement={onOpenBudgetManagement}
             onOpenCashManagement={onOpenCashManagement}
             onPreview={onFinancialClosePreview}
             onRefresh={onFinancialCloseRefresh}
@@ -19836,6 +19760,10 @@ function FinancialReportingPage({
               Summarizes posted revenue and expense activity for the selected period or date range, with fiscal year-to-date amounts.
             </p>
             <div className="table-actions">
+              <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
+                <ClipboardCheck size={16} />
+                <span>Budget vs Actual</span>
+              </button>
               <button className="control-button compact" disabled={incomeStatementLoading} onClick={onIncomeStatementReset} type="button">
                 <RefreshCw size={16} />
                 <span>Reset</span>
@@ -20620,6 +20548,7 @@ function FinancialCloseDashboardPanel({
   loading,
   onCommit,
   onFormChange,
+  onOpenBudgetManagement,
   onOpenCashManagement,
   onPreview,
   onRefresh,
@@ -20643,6 +20572,10 @@ function FinancialCloseDashboardPanel({
           Coordinate fiscal period close readiness across General Ledger, Cash Management bank reconciliation evidence, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
         </p>
         <div className="table-actions">
+          <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
+            <ClipboardCheck size={16} />
+            <span>Open Budget</span>
+          </button>
           <button className="control-button compact" onClick={onOpenCashManagement} type="button">
             <CircleDollarSign size={16} />
             <span>Open Cash</span>

@@ -28,7 +28,7 @@ Explicitly not implemented:
 - External bank feeds.
 - Payment file generation.
 - Check printing.
-- Budget vs Actual.
+- Forecasting and external planning integrations.
 - New analytics warehouse integration.
 - Automated AP/AR-to-cash-ledger posting.
 

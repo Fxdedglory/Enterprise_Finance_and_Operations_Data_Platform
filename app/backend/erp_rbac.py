@@ -69,6 +69,22 @@ PERMISSIONS = [
         "description": "Void Cash Management ledger entries.",
     },
     {
+        "permission": "budget.workflow.commit",
+        "description": "Commit Budget Management draft version and line workflows.",
+    },
+    {
+        "permission": "budget.approve",
+        "description": "Approve Budget Management versions.",
+    },
+    {
+        "permission": "budget.post",
+        "description": "Activate or lock Budget Management versions.",
+    },
+    {
+        "permission": "budget.void.reverse",
+        "description": "Reject, archive, or void Budget Management records.",
+    },
+    {
         "permission": "audit_log.read",
         "description": "Read the ERP workflow operation audit log.",
     },
@@ -86,6 +102,10 @@ ROLES: list[dict[str, Any]] = [
         "permissions": [
             "admin.configuration",
             "audit_log.read",
+            "budget.approve",
+            "budget.post",
+            "budget.void.reverse",
+            "budget.workflow.commit",
             "cash.approve",
             "cash.post",
             "cash.void.reverse",
@@ -100,6 +120,10 @@ ROLES: list[dict[str, Any]] = [
         "description": "General Ledger approval, posting, financial close, and reporting owner.",
         "permissions": [
             "audit_log.read",
+            "budget.approve",
+            "budget.post",
+            "budget.void.reverse",
+            "budget.workflow.commit",
             "cash.approve",
             "cash.post",
             "cash.void.reverse",
@@ -118,6 +142,7 @@ ROLES: list[dict[str, Any]] = [
         "role": "Accountant",
         "description": "General Ledger journal operator without administration authority.",
         "permissions": [
+            "budget.workflow.commit",
             "cash.workflow.commit",
             "gl.workflow.commit",
             "module.read",
@@ -204,6 +229,7 @@ ROLES: list[dict[str, Any]] = [
 DOMAIN_ALIASES = {
     "ap": "ap",
     "ar": "ar",
+    "budget": "budget",
     "cash": "cash",
     "fa": "fixed_assets",
     "financial-close": "financial_close",
@@ -214,10 +240,13 @@ DOMAIN_ALIASES = {
 
 ACTION_PERMISSIONS = {
     "approve": "approve",
+    "activate": "post",
+    "archive": "void.reverse",
     "cancel": "void.reverse",
     "capitalize": "post",
     "final-close": "financial_close.commit",
     "issue": "workflow.commit",
+    "lock": "post",
     "post": "post",
     "post-adjustments": "post",
     "reject": "void.reverse",

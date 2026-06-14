@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-11-02",
+  "version": "ERP-12-01",
   "subject_areas": [
     "GL",
     "AP",
@@ -10,6 +10,7 @@
     "Fixed Assets",
     "Financial Close",
     "Cash Management",
+    "Planning & Analytics",
     "Administration",
     "Reporting"
   ],
@@ -182,6 +183,45 @@
       "source_operation_id_semantics": "source_operation_id links reconciliation evidence and cash ledger reconciled status changes to the committing workflow event.",
       "analytics_category": "cash_reconciliation",
       "analytics_subject_area": "Cash Management"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Budget Versions",
+      "action": "workflow_commit",
+      "record_type": "budget_version",
+      "record_id_field_expectations": "budget_version_id",
+      "lifecycle_status_semantics": ["Draft", "Pending Approval", "Approved", "Active", "Locked", "Rejected", "Archived"],
+      "source_workflow_semantics": "Budget versions retain the workflow source that created or last changed the budget lifecycle state.",
+      "source_operation_id_semantics": "source_operation_id links budget version state to the committing workflow audit event.",
+      "analytics_category": "planning_control",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Budget Lines",
+      "action": "workflow_commit",
+      "record_type": "budget_line",
+      "record_id_field_expectations": "budget_line_id",
+      "lifecycle_status_semantics": ["Active", "Voided"],
+      "source_workflow_semantics": "Budget lines retain line workflow source metadata and inherit budget version fiscal/scenario context.",
+      "source_operation_id_semantics": "source_operation_id links each budget line change to the committing workflow audit event.",
+      "analytics_category": "planning_amount",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Budget vs Actual",
+      "action": "report_read",
+      "record_type": "report_result",
+      "record_id_field_expectations": "not_persisted",
+      "lifecycle_status_semantics": ["read_only"],
+      "source_workflow_semantics": "Budget vs Actual reports do not create source workflow metadata.",
+      "source_operation_id_semantics": "Read-only report calls should not append workflow operation events.",
+      "analytics_category": "planning_reporting",
+      "analytics_subject_area": "Planning & Analytics"
     },
     {
       "module": "ERP",

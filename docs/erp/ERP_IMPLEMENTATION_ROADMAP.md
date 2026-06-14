@@ -64,7 +64,7 @@ Already present:
 Not present yet:
 
 - Vendor payment files, external bank feeds, check printing, and automated AP/AR-to-cash-ledger posting.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, and budget vs actual.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, forecasting, rolling forecasts, workforce planning integration, and external BI/warehouse integration.
 
 ## Implementation Principles
 
@@ -975,7 +975,7 @@ Explicitly not implemented in ERP-08-04:
 
 ## Sprint ERP-09: Accounts Payable and General Ledger Reporting
 
-Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Enterprise RBAC hardening was implemented later in ERP-10-02. Cash Management was implemented later in ERP-11-01. Bank Reconciliation was implemented later in ERP-11-02. Payment files, automated payment journals, and budget vs actual remain unimplemented.
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Enterprise RBAC hardening was implemented later in ERP-10-02. Cash Management was implemented later in ERP-11-01. Bank Reconciliation was implemented later in ERP-11-02. Budget vs Actual was implemented later in ERP-12-01. Payment files and automated payment journals remain unimplemented.
 
 ERP-09-01 implemented:
 
@@ -1131,7 +1131,7 @@ ERP-09-05 validation:
 Explicitly not implemented in ERP-09:
 
 - Cash Management, implemented later in ERP-11-01; bank reconciliation implemented later in ERP-11-02; payment files and automated payment journals remain future work.
-- Budget vs actual reporting.
+- Budget vs actual reporting, implemented later in ERP-12-01.
 - Reopen period close workflow; this remains a future controlled workflow pending explicit reopen product rules.
 - Enterprise RBAC hardening, implemented later in ERP-10-02.
 
@@ -1257,7 +1257,7 @@ Explicitly not implemented in ERP-11-01:
 - Payment file generation.
 - Check printing.
 - Automated AP/AR-to-cash-ledger posting.
-- Budget vs Actual.
+- Budget vs Actual, implemented later in ERP-12-01.
 - New analytics warehouse integration.
 
 ERP-11-02 implemented:
@@ -1296,19 +1296,53 @@ Explicitly not implemented in ERP-11-02:
 - Payment file generation.
 - Check printing.
 - Automated AP/AR-to-cash-ledger posting.
-- Budget vs Actual.
+- Budget vs Actual, implemented later in ERP-12-01.
+- New analytics warehouse integration.
+
+ERP-12-01 implemented:
+
+- `app/backend/erp_budget_management.py` service.
+- `data/erp/budget_versions.csv`.
+- `data/erp/budget_lines.csv`.
+- Budget Version preview and commit endpoints for create, update draft, submit, approve, reject, activate, lock, and archive actions.
+- Budget Line preview and commit endpoints for create, update draft, and void actions.
+- `GET /api/erp/reports/budget-vs-actual`.
+- Posted General Ledger actual comparison for active or selected budget versions.
+- Budget helper surfaces for active version lookup, budget line lookup, budget amount by account/period, Budget vs Actual inputs, and budget close readiness.
+- Budget Management page with version table, line table, modal previews, status actions, Budget vs Actual filters, totals, and variance rows.
+- Lightweight Budget Management references from ERP Dashboard, General Ledger, Financial Reporting, and Financial Close Dashboard.
+- RBAC permissions for budget draft commits, approval, activation/locking, and reject/archive/void actions.
+- Analytics readiness coverage for Budget Versions, Budget Lines, and Budget vs Actual.
+
+ERP-12-01 validation:
+
+- Budget version and line previews do not mutate CSV data.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Budget version and line commits write CSV records and append audit events.
+- Duplicate budget version codes, invalid currencies, unsupported planning scenarios, invalid periods, invalid accounts, non-posting accounts, duplicate line combinations, and non-Draft line mutations are rejected.
+- Only one Active budget version is allowed per fiscal year, scenario, and currency.
+- Locked and Archived budget versions are immutable.
+- Budget vs Actual uses Posted journal entries only, excludes unposted/voided journals, calculates budget, actual, variance amount, and variance percent, and is read-only/non-auditing.
+- Controller can approve/activate/lock budget versions; Auditor can read Budget vs Actual but cannot commit budget changes.
+
+Explicitly not implemented in ERP-12-01:
+
+- Forecasting.
+- Rolling forecasts.
+- Workforce planning integration.
+- External BI integration.
 - New analytics warehouse integration.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, and Bank Reconciliation are stable:
+After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, and Budget Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.
 3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 4. Customer statements, collections, credit memos, posted AR invoice reversals, and automated AR-to-cash-ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
-6. Budget vs actual and close analytics beyond the Period Close dashboard.
+6. Forecasting, rolling forecasts, workforce planning integration, and close analytics beyond the Period Close dashboard.
 7. Operational dashboards, analytics exports, and cross-module governance reporting that consume the ERP-10-03 readiness foundation.
 
 ## Guardrails

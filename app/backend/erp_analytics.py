@@ -331,6 +331,17 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         amount_fields=("book_balance", "statement_balance", "matched_book_amount", "matched_statement_amount", "unreconciled_book_amount", "unreconciled_statement_amount", "reconciliation_difference"),
     ),
     ERPRecordDataset(
+        "budget_versions.csv",
+        "budget_version",
+        "budget_version_id",
+        ("budget_version_code",),
+        "Planning & Analytics",
+        "Planning & Analytics",
+        "Budget Versions",
+        valid_statuses=_statuses("Draft", "Pending Approval", "Approved", "Active", "Locked", "Rejected", "Archived"),
+        amount_fields=("total_budget_amount",),
+    ),
+    ERPRecordDataset(
         "module_settings.json",
         "module_setting",
         "setting_id",
@@ -355,6 +366,7 @@ CHILD_DATASETS: tuple[ERPRecordDataset, ...] = (
     ERPRecordDataset("depreciation_schedule_lines.csv", "depreciation_schedule_line", "depreciation_schedule_line_id", ("depreciation_schedule_id", "period_number"), "Fixed Assets", "Fixed Assets", "Depreciation Schedule Lines", status_field="", amount_fields=("depreciation_amount", "accumulated_depreciation", "net_book_value"), parent_file_name="depreciation_schedules.csv", parent_id_field="depreciation_schedule_id", parent_record_type="depreciation_schedule"),
     ERPRecordDataset("bank_statement_lines.csv", "bank_statement_line", "bank_statement_line_id", ("bank_statement_id", "line_number"), "Cash Management", "Cash Management", "Bank Statement Lines", status_field="matched_status", valid_statuses=_statuses("Unmatched", "Matched", "Exception"), amount_fields=("amount", "running_balance"), parent_file_name="bank_statements.csv", parent_id_field="bank_statement_id", parent_record_type="bank_statement"),
     ERPRecordDataset("bank_reconciliation_matches.csv", "bank_reconciliation_match", "bank_reconciliation_match_id", ("bank_reconciliation_id", "bank_statement_line_id", "cash_ledger_entry_id"), "Cash Management", "Cash Management", "Bank Reconciliation Matches", status_field="match_status", valid_statuses=_statuses("Matched", "Reopened", "Voided"), amount_fields=("statement_amount", "ledger_amount", "difference_amount"), parent_file_name="bank_reconciliations.csv", parent_id_field="bank_reconciliation_id", parent_record_type="bank_reconciliation"),
+    ERPRecordDataset("budget_lines.csv", "budget_line", "budget_line_id", ("budget_version_id", "period_id", "account_code", "department", "project"), "Planning & Analytics", "Planning & Analytics", "Budget Lines", status_field="line_status", valid_statuses=_statuses("Active", "Voided"), amount_fields=("budget_amount",), parent_file_name="budget_versions.csv", parent_id_field="budget_version_id", parent_record_type="budget_version"),
 )
 
 ALL_DATASETS = DATASETS + CHILD_DATASETS

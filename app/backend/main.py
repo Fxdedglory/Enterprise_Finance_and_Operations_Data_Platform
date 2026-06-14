@@ -52,6 +52,16 @@ from app.backend.erp_bank_reconciliation import (
     BankStatementCreateRequest,
     BankStatementUpdateRequest,
 )
+from app.backend.erp_budget_management import (
+    BudgetLineActionRequest,
+    BudgetLineCreateRequest,
+    BudgetLineUpdateRequest,
+    BudgetManagementService,
+    BudgetVersionActionRequest,
+    BudgetVersionCreateRequest,
+    BudgetVersionUpdateRequest,
+    BudgetVsActualFilters,
+)
 from app.backend.erp_cash_management import (
     BankAccountCreateRequest,
     BankAccountStatusRequest,
@@ -651,6 +661,10 @@ cash_management_service = CashManagementService(
 )
 bank_reconciliation_service = BankReconciliationService(
     cash_management_service=cash_management_service,
+)
+budget_management_service = BudgetManagementService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
 )
 ar_reports_service = ARReportsService(
     customer_management_service=customer_management_service,
@@ -1656,6 +1670,41 @@ def bank_reconciliation_status_report(
             currency=currency.strip().upper(),
             status=status.strip(),
             include_zero_activity=include_zero_activity,
+        )
+    )
+
+
+@app.get("/api/erp/reports/budget-vs-actual")
+def budget_vs_actual_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    budget_version_id: str = "",
+    budget_version_code: str = "",
+    scenario: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    department: str = "",
+    project: str = "",
+    currency: str = "",
+    include_zero_budget: bool = False,
+    include_zero_actual: bool = True,
+    variance_threshold_percent: str = "",
+) -> dict[str, Any]:
+    return budget_management_service.budget_vs_actual_report(
+        BudgetVsActualFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            budget_version_id=budget_version_id.strip(),
+            budget_version_code=budget_version_code.strip(),
+            scenario=scenario.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            currency=currency.strip().upper(),
+            include_zero_budget=include_zero_budget,
+            include_zero_actual=include_zero_actual,
+            variance_threshold_percent=variance_threshold_percent.strip(),
         )
     )
 
@@ -3194,6 +3243,156 @@ def commit_bank_reconciliation_action(
 ) -> dict[str, Any]:
     return bank_reconciliation_service.commit_reconciliation_action(
         bank_reconciliation_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/budget/versions")
+def list_budget_versions() -> dict[str, Any]:
+    versions = budget_management_service.list_budget_versions()
+    return {"budget_versions": versions, "count": len(versions)}
+
+
+@app.post("/api/erp/budget/versions/preview")
+def preview_create_budget_version(request: BudgetVersionCreateRequest) -> dict[str, Any]:
+    return budget_management_service.preview_create_version(request)
+
+
+@app.post("/api/erp/budget/versions/commit")
+def commit_create_budget_version(
+    request: BudgetVersionCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_create_version(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/budget/versions/{budget_version_id}")
+def get_budget_version(budget_version_id: str) -> dict[str, Any]:
+    return budget_management_service.get_budget_version(budget_version_id)
+
+
+@app.post("/api/erp/budget/versions/{budget_version_id}/preview")
+def preview_update_budget_version(
+    budget_version_id: str,
+    request: BudgetVersionUpdateRequest,
+) -> dict[str, Any]:
+    return budget_management_service.preview_update_version(budget_version_id, request)
+
+
+@app.post("/api/erp/budget/versions/{budget_version_id}/commit")
+def commit_update_budget_version(
+    budget_version_id: str,
+    request: BudgetVersionUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_update_version(
+        budget_version_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/budget/versions/{budget_version_id}/{action_key}/preview")
+def preview_budget_version_action(
+    budget_version_id: str,
+    action_key: str,
+    request: BudgetVersionActionRequest,
+) -> dict[str, Any]:
+    return budget_management_service.preview_version_action(budget_version_id, action_key, request)
+
+
+@app.post("/api/erp/budget/versions/{budget_version_id}/{action_key}/commit")
+def commit_budget_version_action(
+    budget_version_id: str,
+    action_key: str,
+    request: BudgetVersionActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_version_action(
+        budget_version_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/budget/lines")
+def list_budget_lines(
+    budget_version_id: str = "",
+    budget_version_code: str = "",
+) -> dict[str, Any]:
+    lines = budget_management_service.list_budget_lines(
+        budget_version_id=budget_version_id.strip(),
+        budget_version_code=budget_version_code.strip(),
+    )
+    return {"budget_lines": lines, "count": len(lines)}
+
+
+@app.post("/api/erp/budget/lines/preview")
+def preview_create_budget_line(request: BudgetLineCreateRequest) -> dict[str, Any]:
+    return budget_management_service.preview_create_line(request)
+
+
+@app.post("/api/erp/budget/lines/commit")
+def commit_create_budget_line(
+    request: BudgetLineCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_create_line(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/budget/lines/{budget_line_id}")
+def get_budget_line(budget_line_id: str) -> dict[str, Any]:
+    return budget_management_service.get_budget_line(budget_line_id)
+
+
+@app.post("/api/erp/budget/lines/{budget_line_id}/preview")
+def preview_update_budget_line(
+    budget_line_id: str,
+    request: BudgetLineUpdateRequest,
+) -> dict[str, Any]:
+    return budget_management_service.preview_update_line(budget_line_id, request)
+
+
+@app.post("/api/erp/budget/lines/{budget_line_id}/commit")
+def commit_update_budget_line(
+    budget_line_id: str,
+    request: BudgetLineUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_update_line(
+        budget_line_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/budget/lines/{budget_line_id}/{action_key}/preview")
+def preview_budget_line_action(
+    budget_line_id: str,
+    action_key: str,
+    request: BudgetLineActionRequest,
+) -> dict[str, Any]:
+    return budget_management_service.preview_line_action(budget_line_id, action_key, request)
+
+
+@app.post("/api/erp/budget/lines/{budget_line_id}/{action_key}/commit")
+def commit_budget_line_action(
+    budget_line_id: str,
+    action_key: str,
+    request: BudgetLineActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return budget_management_service.commit_line_action(
+        budget_line_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,
