@@ -66,6 +66,11 @@ from app.backend.erp_depreciation import (
     DepreciationScheduleUpdateRequest,
     FixedAssetsDepreciationService,
 )
+from app.backend.erp_financial_close import (
+    FinancialCloseActionRequest,
+    FinancialCloseReadinessRequest,
+    FinancialCloseService,
+)
 from app.backend.erp_fiscal_periods import (
     FiscalPeriodCreateRequest,
     FiscalPeriodsService,
@@ -639,6 +644,12 @@ fixed_asset_reports_service = FixedAssetReportsService(
     depreciation_service=fixed_assets_depreciation_service,
     transfers_service=fixed_asset_transfers_service,
     disposals_service=fixed_asset_disposals_service,
+)
+financial_close_service = FinancialCloseService(
+    fiscal_periods_service=fiscal_periods_service,
+    trial_balance_service=trial_balance_service,
+    inventory_valuation_service=inventory_valuation_service,
+    fixed_asset_reports_service=fixed_asset_reports_service,
 )
 
 
@@ -1560,6 +1571,76 @@ def vendor_balance_report(
             include_zero_balance=include_zero_balance,
             include_scheduled_payments=include_scheduled_payments,
         )
+    )
+
+
+@app.get("/api/erp/financial-close/dashboard")
+def financial_close_dashboard(
+    fiscal_year: str = "",
+    period_id: str = "",
+) -> dict[str, Any]:
+    return financial_close_service.dashboard(
+        fiscal_year=fiscal_year.strip(),
+        period_id=period_id.strip(),
+    )
+
+
+@app.get("/api/erp/financial-close/runs")
+def financial_close_runs() -> dict[str, Any]:
+    runs = financial_close_service.list_runs()
+    return {"status": "ok", "runs": runs, "row_count": len(runs)}
+
+
+@app.get("/api/erp/financial-close/runs/{close_run_id}")
+def financial_close_run(close_run_id: str) -> dict[str, Any]:
+    return financial_close_service.get_run(close_run_id)
+
+
+@app.post("/api/erp/financial-close/readiness/preview")
+def financial_close_readiness_preview(request: FinancialCloseReadinessRequest) -> dict[str, Any]:
+    return financial_close_service.preview_readiness(request)
+
+
+@app.post("/api/erp/financial-close/readiness/commit")
+def financial_close_readiness_commit(
+    request: FinancialCloseReadinessRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return financial_close_service.commit_readiness(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/financial-close/soft-close/preview")
+def financial_close_soft_close_preview(request: FinancialCloseActionRequest) -> dict[str, Any]:
+    return financial_close_service.preview_soft_close(request)
+
+
+@app.post("/api/erp/financial-close/soft-close/commit")
+def financial_close_soft_close_commit(
+    request: FinancialCloseActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return financial_close_service.commit_soft_close(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/financial-close/final-close/preview")
+def financial_close_final_close_preview(request: FinancialCloseActionRequest) -> dict[str, Any]:
+    return financial_close_service.preview_final_close(request)
+
+
+@app.post("/api/erp/financial-close/final-close/commit")
+def financial_close_final_close_commit(
+    request: FinancialCloseActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return financial_close_service.commit_final_close(
+        request,
+        confirmation_header=x_confirm_generation,
     )
 
 

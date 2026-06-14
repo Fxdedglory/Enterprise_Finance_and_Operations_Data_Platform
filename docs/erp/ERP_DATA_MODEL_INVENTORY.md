@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, and the ERP-08 Fixed Assets operational files, and should be reused by later operational ERP CSVs. ERP-09 reports are read-only and do not add new operational CSV files.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports do not add new operational CSV files.
 
 ## NetSuite-Like Source Tables
 
@@ -1958,7 +1958,7 @@ Lifecycle contract:
 - Supplied disposal GL account codes must reference Active posting Chart of Accounts rows.
 - Draft lifecycle records may be edited; Posted and Voided lifecycle records are immutable.
 - Transfer, disposal, fixed asset, and audit reads do not mutate CSV or JSON files.
-- GL disposal journal creation, transfer reversal, disposal reversal, impairment accounting, and fixed asset close dashboards remain future controlled workflows.
+- GL disposal journal creation, transfer reversal, disposal reversal, and impairment accounting remain future controlled workflows. Financial Close Dashboard evidence was implemented later in ERP-09-03.
 
 ## ERP-08-04 Fixed Assets Reporting Data Model
 
@@ -2061,6 +2061,94 @@ posted_by
 
 Report-level totals are returned in API payloads and are not persisted. Report GET calls are read-only, do not create missing CSV files, do not mutate source CSV data, and do not append workflow operation audit events. CSV export remains a near-term reporting follow-up.
 
+## ERP-09-03 Financial Close Operational Files
+
+`data/erp/financial_close_runs.csv` stores committed readiness, Soft Close, and Final Close run records. It is maintained by `app/backend/erp_financial_close.py` and written only by confirmed commit endpoints.
+
+Financial close run fields:
+
+```text
+close_run_id
+close_run_number
+fiscal_year
+period_id
+period_number
+period_name
+close_type
+status
+readiness_status
+hard_blocker_count
+warning_count
+passed_check_count
+failed_check_count
+generated_at
+generated_by
+soft_closed_at
+soft_closed_by
+final_closed_at
+final_closed_by
+reopened_at
+reopened_by
+notes
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/financial_close_check_results.csv` stores committed module-by-module close evidence.
+
+Financial close check result fields:
+
+```text
+close_check_result_id
+close_run_id
+check_code
+module
+domain
+check_name
+severity
+status
+record_count
+amount
+currency
+details_summary
+evidence_reference
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported close types:
+
+```text
+Readiness Check
+Soft Close
+Final Close
+```
+
+Supported close run statuses:
+
+```text
+Ready
+Blocked
+Soft Closed
+Closed
+```
+
+Supported check severities:
+
+```text
+Pass
+Warning
+Hard Blocker
+```
+
+Financial Close reads the existing operational files for Fiscal Periods, Journal Entries, AP Invoices, Payment Runs, AR Invoices, Cash Receipts, Inventory Transactions, Cycle Counts, Depreciation Schedules, Fixed Asset Transfers, Fixed Asset Disposals, and Fixed Assets. Soft Close and Final Close also update `data/erp/fiscal_periods.csv` through the existing Fiscal Period workflow. Preview calls do not write close, period, source, or audit files.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.
@@ -2071,6 +2159,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/journal_entries.csv` | Present | `data/synthetic/netsuite/journal_entries.csv` |
 | `data/erp/journal_entry_lines.csv` | Present | `data/synthetic/netsuite/journal_entry_lines.csv` |
 | `data/erp/fiscal_periods.csv` | Present | `data/synthetic/netsuite/accounting_periods.csv` |
+| `data/erp/financial_close_runs.csv` | Present | `data/synthetic/netsuite/fiscal_close_status.csv` |
+| `data/erp/financial_close_check_results.csv` | Present | `data/synthetic/netsuite/fiscal_close_status.csv` |
 | `data/erp/vendors.csv` | Present | `data/synthetic/netsuite/vendors.csv` |
 | `data/erp/ap_invoices.csv` | Present | `data/synthetic/netsuite/vendor_bills.csv` |
 | `data/erp/ap_invoice_lines.csv` | Present | `data/synthetic/netsuite/vendor_bill_lines.csv` |

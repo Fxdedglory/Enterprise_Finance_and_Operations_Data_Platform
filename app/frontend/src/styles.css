@@ -1047,6 +1047,84 @@ td {
   padding: 0 16px 16px;
 }
 
+.financial-close-filters {
+  padding-top: 16px;
+}
+
+.financial-close-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.financial-close-summary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.financial-close-checklist {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.financial-close-checklist div {
+  min-height: 84px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.financial-close-checklist span,
+.financial-close-checklist small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.financial-close-checklist span {
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.financial-close-checklist strong {
+  color: #172026;
+  font-size: 14px;
+}
+
+.financial-close-evidence {
+  border-top: 1px solid #e9eef0;
+}
+
+.severity-badge {
+  display: inline-flex;
+  min-width: 92px;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.severity-badge.pass {
+  color: #1f6a35;
+  background: #e8f5ed;
+}
+
+.severity-badge.warning {
+  color: #7a4a07;
+  background: #fff1d7;
+}
+
+.severity-badge.hard-blocker {
+  color: #8a1f18;
+  background: #fdebea;
+}
+
 .report-checkbox {
   align-self: end;
 }
@@ -1432,6 +1510,7 @@ td {
   }
 
   .form-grid,
+  .financial-close-checklist,
   .preview-summary,
   .journal-totals,
   .report-filter-grid,

@@ -1172,6 +1172,25 @@ const emptyFixedAssetDisposalReport = {
   filters_applied: {},
 };
 
+const emptyFinancialCloseDashboard = {
+  status: "ok",
+  periods: [],
+  runs: [],
+  latest_run: null,
+  latest_results: [],
+  summary: {
+    run_count: 0,
+    ready_count: 0,
+    blocked_count: 0,
+    soft_closed_count: 0,
+    closed_count: 0,
+    latest_hard_blockers: 0,
+    latest_warnings: 0,
+    latest_passes: 0,
+  },
+  generated_at: "",
+};
+
 function defaultTrialBalanceFilters() {
   return {
     fiscal_year: "",
@@ -1314,6 +1333,36 @@ function defaultFixedAssetDisposalFilters() {
     status: "",
     approval_status: "",
   };
+}
+
+function defaultFinancialCloseForm(periods = []) {
+  const currentYear = String(new Date().getFullYear());
+  const selectedPeriod = periods.find((period) => ["Open", "Soft Closed"].includes(period.status)) ?? periods[0] ?? {};
+  const fiscalYear = selectedPeriod.fiscal_year ?? currentYear;
+  const periodNumber = selectedPeriod.period_number ?? "";
+  return {
+    close_run_number: `FC-${fiscalYear}${periodNumber ? `-${String(periodNumber).padStart(2, "0")}` : ""}`,
+    fiscal_year: fiscalYear,
+    period_id: selectedPeriod.period_id ?? "",
+    actor: "finance.close@example.com",
+    notes: "Financial close readiness review",
+    reason: "",
+  };
+}
+
+function financialCloseRequestBody(form) {
+  return {
+    close_run_number: form.close_run_number,
+    fiscal_year: form.fiscal_year,
+    period_id: form.period_id,
+    actor: form.actor,
+    notes: form.notes,
+    reason: form.reason,
+  };
+}
+
+function financialCloseWorkflowPath(action, phase) {
+  return `/api/erp/financial-close/${action}/${phase}`;
 }
 
 function validationErrorsFromPayload(payload) {
@@ -2844,6 +2893,13 @@ function App() {
   const [fixedAssetDisposalFilters, setFixedAssetDisposalFilters] = useState(() => defaultFixedAssetDisposalFilters());
   const [fixedAssetDisposalLoading, setFixedAssetDisposalLoading] = useState(false);
   const [fixedAssetDisposalError, setFixedAssetDisposalError] = useState("");
+  const [financialCloseDashboard, setFinancialCloseDashboard] = useState(emptyFinancialCloseDashboard);
+  const [financialCloseForm, setFinancialCloseForm] = useState(() => defaultFinancialCloseForm());
+  const [financialCloseLoading, setFinancialCloseLoading] = useState(false);
+  const [financialCloseBusy, setFinancialCloseBusy] = useState(false);
+  const [financialClosePreview, setFinancialClosePreview] = useState(null);
+  const [financialCloseErrors, setFinancialCloseErrors] = useState([]);
+  const [financialCloseError, setFinancialCloseError] = useState("");
 
   useEffect(() => {
     const syncRoute = () => setActive(sectionFromLocation());
@@ -3425,6 +3481,27 @@ function App() {
     }
   }, []);
 
+  const fetchFinancialCloseDashboard = useCallback(async () => {
+    setFinancialCloseLoading(true);
+    setFinancialCloseError("");
+    try {
+      const payload = await getJson("/api/erp/financial-close/dashboard");
+      setFinancialCloseDashboard(payload);
+      setFinancialCloseForm((current) => {
+        const periodStillAvailable = payload.periods?.some((period) => period.period_id === current.period_id);
+        return current.period_id && periodStillAvailable ? current : defaultFinancialCloseForm(payload.periods ?? []);
+      });
+      setMessage(`Financial Close dashboard refreshed with ${formatNumber(payload.runs?.length ?? 0)} close runs`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Financial Close dashboard unavailable";
+      setFinancialCloseDashboard(emptyFinancialCloseDashboard);
+      setFinancialCloseError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setFinancialCloseLoading(false);
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -3460,6 +3537,66 @@ function App() {
       setLoading(false);
     }
   }, [loadDashboardDetails]);
+
+  async function postFinancialCloseWorkflow(action, phase, { confirm = false } = {}) {
+    const response = await fetch(apiUrl(financialCloseWorkflowPath(action, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(financialCloseRequestBody(financialCloseForm)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewFinancialCloseWorkflow(action) {
+    setFinancialCloseBusy(true);
+    setFinancialClosePreview(null);
+    setFinancialCloseErrors([]);
+    try {
+      const payload = await postFinancialCloseWorkflow(action, "preview");
+      setFinancialClosePreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setFinancialCloseErrors(errors);
+      setMessage(errors.length ? "Financial Close validation needs attention" : "Financial Close preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setFinancialCloseErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFinancialCloseBusy(false);
+    }
+  }
+
+  async function commitFinancialCloseWorkflow(action) {
+    if (!financialClosePreview?.validation?.valid) return;
+    setFinancialCloseBusy(true);
+    setFinancialCloseErrors([]);
+    try {
+      await postFinancialCloseWorkflow(action, "commit", { confirm: true });
+      setMessage("Financial Close workflow committed");
+      setFinancialClosePreview(null);
+      await Promise.all([fetchFinancialCloseDashboard(), loadFiscalPeriods()]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setFinancialCloseErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setFinancialCloseBusy(false);
+    }
+  }
 
   async function postChartAccountWorkflow(phase, { confirm = false } = {}) {
     if (!chartAccountModal) return null;
@@ -4923,11 +5060,13 @@ function App() {
       fetchInventoryValuationReport(inventoryValuationFilters);
       fetchArAgingReport(arAgingFilters);
       fetchCustomerBalanceReport(customerBalanceFilters);
+      fetchFinancialCloseDashboard();
     }
   }, [
     active,
     fetchArAgingReport,
     fetchCustomerBalanceReport,
+    fetchFinancialCloseDashboard,
     fetchGlDetailReport,
     fetchInventoryValuationReport,
     fetchJournalRegisterReport,
@@ -6727,6 +6866,30 @@ function App() {
     fetchFixedAssetDisposalReport(nextFilters);
   }
 
+  function updateFinancialCloseForm(field, value) {
+    setFinancialCloseForm((current) => {
+      if (field === "period_id") {
+        const selectedPeriod = financialCloseDashboard.periods?.find((period) => period.period_id === value);
+        return {
+          ...current,
+          period_id: value,
+          fiscal_year: selectedPeriod?.fiscal_year ?? current.fiscal_year,
+        };
+      }
+      if (field === "fiscal_year") {
+        const selectedPeriod = financialCloseDashboard.periods?.find((period) => period.period_id === current.period_id);
+        return {
+          ...current,
+          fiscal_year: value,
+          period_id: selectedPeriod?.fiscal_year === value ? current.period_id : "",
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setFinancialClosePreview(null);
+    setFinancialCloseErrors([]);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar" aria-label="ERP platform sections">
@@ -6863,6 +7026,7 @@ function App() {
             onJournalEntryLineAdd={addJournalEntryLine}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
             onPreviewJournalEntry={previewJournalEntryWorkflow}
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenTrialBalance={() => navigateToSection("Financial Reporting")}
             onRefreshFiscalPeriods={loadFiscalPeriods}
             onRefreshJournalEntries={loadJournalEntries}
@@ -6895,6 +7059,13 @@ function App() {
             fixedAssetRegisterFilters={fixedAssetRegisterFilters}
             fixedAssetRegisterLoading={fixedAssetRegisterLoading}
             fixedAssetRegisterReport={fixedAssetRegisterReport}
+            financialCloseBusy={financialCloseBusy}
+            financialCloseDashboard={financialCloseDashboard}
+            financialCloseError={financialCloseError}
+            financialCloseErrors={financialCloseErrors}
+            financialCloseForm={financialCloseForm}
+            financialCloseLoading={financialCloseLoading}
+            financialClosePreview={financialClosePreview}
             glDetailError={glDetailError}
             glDetailFilters={glDetailFilters}
             glDetailLoading={glDetailLoading}
@@ -6922,6 +7093,10 @@ function App() {
             onFixedAssetRegisterFilterChange={updateFixedAssetRegisterFilter}
             onFixedAssetRegisterReset={resetFixedAssetRegisterFilters}
             onFixedAssetRegisterRun={() => fetchFixedAssetRegisterReport(fixedAssetRegisterFilters)}
+            onFinancialCloseCommit={commitFinancialCloseWorkflow}
+            onFinancialCloseFormChange={updateFinancialCloseForm}
+            onFinancialClosePreview={previewFinancialCloseWorkflow}
+            onFinancialCloseRefresh={fetchFinancialCloseDashboard}
             onGlDetailFilterChange={updateGlDetailFilter}
             onGlDetailReset={resetGlDetailFilters}
             onGlDetailRun={() => fetchGlDetailReport(glDetailFilters)}
@@ -7000,6 +7175,7 @@ function App() {
             onPreview={previewCustomerWorkflow}
             onPreviewArInvoice={previewArInvoiceWorkflow}
             onPreviewCashReceipt={previewCashReceiptWorkflow}
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenArReports={() => navigateToSection("Financial Reporting")}
             onRefresh={loadCustomers}
             onRefreshArInvoices={loadArInvoices}
@@ -7051,6 +7227,7 @@ function App() {
             onCreatePaymentRun={openPaymentRunCreate}
             onEditApInvoice={openApInvoiceEdit}
             onEditPaymentRun={openPaymentRunEdit}
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenApReports={() => navigateToSection("Financial Reporting")}
             onPaymentRunAction={openPaymentRunAction}
             onPaymentRunFormChange={updatePaymentRunForm}
@@ -7177,6 +7354,7 @@ function App() {
             onInventoryTransactionLineChange={updateInventoryTransactionLine}
             onItemFormChange={updateInventoryItemForm}
             onItemStatusChange={openInventoryItemStatus}
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenInventoryValuation={() => navigateToSection("Financial Reporting")}
             onPreviewCycleCount={previewCycleCountWorkflow}
             onPreviewInventoryTransaction={previewInventoryTransactionWorkflow}
@@ -7256,6 +7434,7 @@ function App() {
             onEditTransfer={openFixedAssetTransferEdit}
             onFormChange={updateFixedAssetForm}
             onGenerateDepreciation={openDepreciationScheduleGenerate}
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenFixedAssetReports={() => navigateToSection("Financial Reporting")}
             onPreview={previewFixedAssetWorkflow}
             onPreviewDisposal={previewFixedAssetDisposalWorkflow}
@@ -7416,6 +7595,7 @@ function GeneralLedgerPage({
   onJournalEntryLineAdd,
   onJournalEntryLineChange,
   onJournalEntryLineRemove,
+  onOpenFinancialClose,
   onOpenTrialBalance,
   onPreview,
   onPreviewFiscalPeriod,
@@ -7592,6 +7772,10 @@ function GeneralLedgerPage({
               <ClipboardList size={16} />
               <span>Open GL Reports</span>
             </button>
+            <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
+              <ClipboardCheck size={16} />
+              <span>Open Close Dashboard</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -7692,6 +7876,7 @@ function AccountsReceivablePage({
   onPreview,
   onPreviewArInvoice,
   onPreviewCashReceipt,
+  onOpenFinancialClose,
   onOpenArReports,
   onRefresh,
   onRefreshArInvoices,
@@ -7851,6 +8036,10 @@ function AccountsReceivablePage({
               <ClipboardList size={16} />
               <span>Open AR Reports</span>
             </button>
+            <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
+              <ClipboardCheck size={16} />
+              <span>Open Close Dashboard</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -7998,6 +8187,7 @@ function AccountsPayablePage({
   onEditApInvoice,
   onEditPaymentRun,
   onFormChange,
+  onOpenFinancialClose,
   onOpenApReports,
   onPaymentRunAction,
   onPaymentRunFormChange,
@@ -8167,6 +8357,10 @@ function AccountsPayablePage({
             <button className="control-button compact" onClick={onOpenApReports} type="button">
               <ClipboardList size={16} />
               <span>Open AP Reports</span>
+            </button>
+            <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
+              <ClipboardCheck size={16} />
+              <span>Open Close Dashboard</span>
             </button>
           </div>
         </Panel>
@@ -8436,6 +8630,7 @@ function InventoryPage({
   onInventoryTransactionLineChange,
   onItemFormChange,
   onItemStatusChange,
+  onOpenFinancialClose,
   onOpenInventoryValuation,
   onPreviewCycleCount,
   onPreviewInventoryTransaction,
@@ -8583,6 +8778,10 @@ function InventoryPage({
               <button className="control-button compact" onClick={onOpenInventoryValuation} type="button">
                 <FileOutput size={16} />
                 <span>Valuation Report</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
+                <ClipboardCheck size={16} />
+                <span>Close Dashboard</span>
               </button>
               <button className="control-button compact" disabled={stockBalancesLoading} onClick={onRefreshStockBalances} type="button">
                 <RefreshCw size={16} />
@@ -10334,6 +10533,7 @@ function FixedAssetsPage({
   onEditTransfer,
   onFormChange,
   onGenerateDepreciation,
+  onOpenFinancialClose,
   onOpenFixedAssetReports,
   onPreview,
   onPreviewDisposal,
@@ -10468,6 +10668,10 @@ function FixedAssetsPage({
           <button className="control-button compact primary" onClick={onOpenFixedAssetReports} type="button">
             <ClipboardList size={16} />
             <span>Open Fixed Asset Reports</span>
+          </button>
+          <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
+            <ClipboardCheck size={16} />
+            <span>Open Close Dashboard</span>
           </button>
         </Panel>
       </section>
@@ -16428,6 +16632,13 @@ function FinancialReportingPage({
   fixedAssetRegisterFilters,
   fixedAssetRegisterLoading,
   fixedAssetRegisterReport,
+  financialCloseBusy,
+  financialCloseDashboard,
+  financialCloseError,
+  financialCloseErrors,
+  financialCloseForm,
+  financialCloseLoading,
+  financialClosePreview,
   glDetailError,
   glDetailFilters,
   glDetailLoading,
@@ -16458,6 +16669,10 @@ function FinancialReportingPage({
   onFixedAssetRegisterFilterChange,
   onFixedAssetRegisterReset,
   onFixedAssetRegisterRun,
+  onFinancialCloseCommit,
+  onFinancialCloseFormChange,
+  onFinancialClosePreview,
+  onFinancialCloseRefresh,
   onGlDetailFilterChange,
   onGlDetailReset,
   onGlDetailRun,
@@ -16493,6 +16708,14 @@ function FinancialReportingPage({
   const fixedAssetRegisterRows = fixedAssetRegisterReport?.rows ?? [];
   const fixedAssetForecastRows = fixedAssetForecastReport?.rows ?? [];
   const fixedAssetDisposalRows = fixedAssetDisposalReport?.rows ?? [];
+  const closeSummary = financialCloseDashboard?.summary ?? emptyFinancialCloseDashboard.summary;
+  const closeLatestRun = financialCloseDashboard?.latest_run;
+  const closeLatestResults = financialClosePreview?.preview?.check_results ?? financialCloseDashboard?.latest_results ?? [];
+  const closePreviewRun = financialClosePreview?.preview?.run ?? closeLatestRun;
+  const closeHardBlockers = Number(closePreviewRun?.hard_blocker_count ?? closeSummary.latest_hard_blockers ?? 0);
+  const closeWarnings = Number(closePreviewRun?.warning_count ?? closeSummary.latest_warnings ?? 0);
+  const closePasses = Number(closePreviewRun?.passed_check_count ?? closeSummary.latest_passes ?? 0);
+  const closeReadiness = closePreviewRun?.readiness_status ?? "Not Run";
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const glDetailTone = glDetailReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
@@ -16533,9 +16756,47 @@ function FinancialReportingPage({
         <Metric label="FA forecast" value={formatMoney(fixedAssetForecastReport?.total_forecast_depreciation_amount)} tone="violet" />
         <Metric label="Disposals" value={formatNumber(fixedAssetDisposalReport?.disposal_count)} tone="amber" />
         <Metric label="Missing costs" value={formatNumber(missingCostCount)} tone={missingCostCount ? "amber" : "green"} />
+        <Metric label="Close readiness" value={closeReadiness} tone={closeHardBlockers ? "red" : closeWarnings ? "amber" : "green"} />
+        <Metric label="Close runs" value={formatNumber(closeSummary.run_count)} tone="teal" />
       </section>
 
       <section className="content-grid">
+        <Panel
+          title="Financial Close Dashboard"
+          meta={financialCloseLoading ? "loading" : financialCloseDashboard?.generated_at || "not run"}
+          wide
+        >
+          <FinancialCloseDashboardPanel
+            busy={financialCloseBusy}
+            dashboard={financialCloseDashboard}
+            error={financialCloseError}
+            errors={financialCloseErrors}
+            form={financialCloseForm}
+            hardBlockers={closeHardBlockers}
+            latestResults={closeLatestResults}
+            loading={financialCloseLoading}
+            onCommit={onFinancialCloseCommit}
+            onFormChange={onFinancialCloseFormChange}
+            onPreview={onFinancialClosePreview}
+            onRefresh={onFinancialCloseRefresh}
+            passes={closePasses}
+            preview={financialClosePreview}
+            run={closePreviewRun}
+            warnings={closeWarnings}
+          />
+        </Panel>
+
+        <Panel title="Close Controls" meta="ERP-09 active">
+          <ReadinessCards
+            cards={[
+              ["GL", "Checked", "Period, Trial Balance, approved unposted journals, pending journals, and void exclusion are evaluated."],
+              ["AP/AR", "Checked", "Invoice matching, approvals, posting status, payment runs, draft cash, and open receivables are surfaced."],
+              ["Inventory/FA", "Checked", "Draft inventory, cycle counts, valuation, depreciation, transfers, disposals, and active disposed assets are reviewed."],
+              ["Audit", "Appending", "Readiness, Soft Close, and Final Close commits append Financial Close operation events."],
+            ]}
+          />
+        </Panel>
+
         <Panel title="Trial Balance" meta={trialBalanceLoading ? "loading" : trialBalanceReport?.generated_at || "not run"} wide>
           <div className="module-intro module-intro-actions">
             <p>
@@ -17080,6 +17341,299 @@ function FinancialReportingPage({
       </section>
     </>
   );
+}
+
+function FinancialCloseDashboardPanel({
+  busy,
+  dashboard,
+  error,
+  errors,
+  form,
+  hardBlockers,
+  latestResults,
+  loading,
+  onCommit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  passes,
+  preview,
+  run,
+  warnings,
+}) {
+  const periods = dashboard?.periods ?? [];
+  const fiscalYears = [...new Set(periods.map((period) => period.fiscal_year).filter(Boolean))].sort();
+  const periodOptions = periods.filter((period) => !form.fiscal_year || period.fiscal_year === form.fiscal_year);
+  const latestRun = dashboard?.latest_run;
+  const currentAction = preview?.action ?? "";
+  const canCommit = (action) => Boolean(preview?.validation?.valid && currentAction === action && !busy);
+  const previewRun = preview?.preview?.run;
+
+  return (
+    <>
+      <div className="module-intro module-intro-actions">
+        <p>
+          Coordinate fiscal period close readiness across General Ledger, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
+        </p>
+        <div className="table-actions">
+          <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
+            <RefreshCw size={16} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="report-filter-grid financial-close-filters">
+        <label className="form-field">
+          <span>Close run</span>
+          <input
+            disabled={busy}
+            onChange={(event) => onFormChange("close_run_number", event.target.value)}
+            placeholder="FC-2026-01"
+            value={form.close_run_number}
+          />
+        </label>
+        <label className="form-field">
+          <span>Fiscal year</span>
+          {fiscalYears.length ? (
+            <select
+              disabled={busy}
+              onChange={(event) => onFormChange("fiscal_year", event.target.value)}
+              value={form.fiscal_year}
+            >
+              <option value="">Select year</option>
+              {fiscalYears.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              disabled={busy}
+              onChange={(event) => onFormChange("fiscal_year", event.target.value)}
+              placeholder="2026"
+              value={form.fiscal_year}
+            />
+          )}
+        </label>
+        <label className="form-field">
+          <span>Fiscal period</span>
+          <select
+            disabled={busy || !periods.length}
+            onChange={(event) => onFormChange("period_id", event.target.value)}
+            value={form.period_id}
+          >
+            <option value="">Select period</option>
+            {periodOptions.map((period) => (
+              <option key={period.period_id} value={period.period_id}>
+                {period.period_name || period.period_id} - {period.status}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Actor</span>
+          <input
+            disabled={busy}
+            onChange={(event) => onFormChange("actor", event.target.value)}
+            placeholder="controller@example.com"
+            value={form.actor}
+          />
+        </label>
+        <label className="form-field span-2">
+          <span>Notes</span>
+          <input
+            disabled={busy}
+            onChange={(event) => onFormChange("notes", event.target.value)}
+            placeholder="Month-end close review"
+            value={form.notes}
+          />
+        </label>
+        <label className="form-field span-2">
+          <span>Reason</span>
+          <input
+            disabled={busy}
+            onChange={(event) => onFormChange("reason", event.target.value)}
+            placeholder="Required for future reopen controls"
+            value={form.reason}
+          />
+        </label>
+      </div>
+
+      {(error || errors.length > 0) && (
+        <ValidationErrors
+          errors={errors.length ? errors : [{ field: "financial_close", code: "load_failed", message: error }]}
+        />
+      )}
+
+      <div className="financial-close-actions">
+        <button className="control-button compact" disabled={busy || loading} onClick={() => onPreview("readiness")} type="button">
+          <Eye size={16} />
+          <span>Preview Readiness</span>
+        </button>
+        <button
+          className="control-button compact primary"
+          disabled={!canCommit("RUN_CLOSE_READINESS")}
+          onClick={() => onCommit("readiness")}
+          type="button"
+        >
+          <Save size={16} />
+          <span>Commit Readiness</span>
+        </button>
+        <button className="control-button compact" disabled={busy || loading} onClick={() => onPreview("soft-close")} type="button">
+          <Eye size={16} />
+          <span>Preview Soft Close</span>
+        </button>
+        <button
+          className="control-button compact primary"
+          disabled={!canCommit("SOFT_CLOSE_PERIOD")}
+          onClick={() => onCommit("soft-close")}
+          type="button"
+        >
+          <Lock size={16} />
+          <span>Commit Soft Close</span>
+        </button>
+        <button className="control-button compact" disabled={busy || loading} onClick={() => onPreview("final-close")} type="button">
+          <Eye size={16} />
+          <span>Preview Final Close</span>
+        </button>
+        <button
+          className="control-button compact primary"
+          disabled={!canCommit("FINAL_CLOSE_PERIOD")}
+          onClick={() => onCommit("final-close")}
+          type="button"
+        >
+          <Lock size={16} />
+          <span>Commit Final Close</span>
+        </button>
+      </div>
+
+      <div className="preview-summary financial-close-summary">
+        <div>
+          <span>Readiness</span>
+          <strong>{run?.readiness_status ?? "Not Run"}</strong>
+        </div>
+        <div>
+          <span>Hard blockers</span>
+          <strong>{formatNumber(hardBlockers)}</strong>
+        </div>
+        <div>
+          <span>Warnings</span>
+          <strong>{formatNumber(warnings)}</strong>
+        </div>
+        <div>
+          <span>Passes</span>
+          <strong>{formatNumber(passes)}</strong>
+        </div>
+        <div>
+          <span>Run status</span>
+          <strong>{run?.status ?? latestRun?.status ?? "No run"}</strong>
+        </div>
+        <div>
+          <span>Period</span>
+          <strong>{run?.period_name || form.period_id || "Not selected"}</strong>
+        </div>
+        <div>
+          <span>Latest committed</span>
+          <strong>{latestRun?.close_run_number ?? "None"}</strong>
+        </div>
+        <div>
+          <span>Preview</span>
+          <strong>{previewRun ? financialCloseActionLabel(currentAction) : "Not active"}</strong>
+        </div>
+      </div>
+
+      <FinancialCloseChecklist rows={latestResults} />
+      <FinancialCloseEvidenceTable rows={latestResults} />
+    </>
+  );
+}
+
+function financialCloseActionLabel(action) {
+  const labels = {
+    RUN_CLOSE_READINESS: "Readiness Check",
+    SOFT_CLOSE_PERIOD: "Soft Close",
+    FINAL_CLOSE_PERIOD: "Final Close",
+  };
+  return labels[action] ?? "No preview";
+}
+
+function FinancialCloseChecklist({ rows }) {
+  const modules = ["General Ledger", "Accounts Payable", "Accounts Receivable", "Inventory", "Fixed Assets"];
+  const summaries = modules.map((module) => {
+    const moduleRows = rows.filter((row) => row.module === module);
+    return {
+      module,
+      hard: moduleRows.filter((row) => row.severity === "Hard Blocker").length,
+      warnings: moduleRows.filter((row) => row.severity === "Warning").length,
+      passes: moduleRows.filter((row) => row.severity === "Pass").length,
+      count: moduleRows.length,
+    };
+  });
+  return (
+    <div className="financial-close-checklist">
+      {summaries.map((summary) => (
+        <div key={summary.module}>
+          <span>{summary.module}</span>
+          <strong>{summary.count ? `${summary.passes}/${summary.count} passed` : "No checks yet"}</strong>
+          <small>
+            {formatNumber(summary.hard)} hard blockers / {formatNumber(summary.warnings)} warnings
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FinancialCloseEvidenceTable({ rows }) {
+  if (!rows.length) {
+    return (
+      <div className="empty-state tall">
+        Run a close readiness preview to see module-by-module evidence before committing close results.
+      </div>
+    );
+  }
+  return (
+    <div className="table-wrap financial-close-evidence">
+      <table>
+        <thead>
+          <tr>
+            <th>Check</th>
+            <th>Module</th>
+            <th>Severity</th>
+            <th>Records</th>
+            <th>Amount</th>
+            <th>Evidence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.close_check_result_id || row.check_code}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.check_name}</span>
+                  <small>{row.details_summary}</small>
+                </div>
+              </td>
+              <td>{row.module}</td>
+              <td>
+                <CloseSeverityBadge severity={row.severity} />
+              </td>
+              <td>{formatNumber(row.record_count)}</td>
+              <td>{formatMoney(row.amount)}</td>
+              <td>{row.evidence_reference}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CloseSeverityBadge({ severity }) {
+  const className = String(severity || "Pass").toLowerCase().replace(/\s+/g, "-");
+  return <span className={`severity-badge ${className}`}>{severity || "Pass"}</span>;
 }
 
 function TrialBalanceFilters({ filters, loading, onFilterChange }) {

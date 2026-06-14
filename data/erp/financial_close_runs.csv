@@ -1,0 +1,1 @@
+close_run_id,close_run_number,fiscal_year,period_id,period_number,period_name,close_type,status,readiness_status,hard_blocker_count,warning_count,passed_check_count,failed_check_count,generated_at,generated_by,soft_closed_at,soft_closed_by,final_closed_at,final_closed_by,reopened_at,reopened_by,notes,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id
