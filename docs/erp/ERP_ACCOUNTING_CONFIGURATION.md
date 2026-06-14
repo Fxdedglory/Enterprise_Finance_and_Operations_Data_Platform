@@ -2,7 +2,7 @@
 
 Date: 2026-06-14
 
-ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledger Posting readiness. The feature validates setup across GL, AP, AR, Cash Management, Inventory, and Fixed Assets without changing source workflow posting behavior.
+ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledger Posting readiness. ERP-14-02 adds guided remediation and a Posting Rule Setup Wizard so diagnostic findings can become controlled preview/commit posting-rule setup actions. The feature validates setup across GL, AP, AR, Cash Management, Inventory, and Fixed Assets without changing source workflow posting behavior.
 
 ## Implemented Scope
 
@@ -14,6 +14,8 @@ ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledge
 - Subledger Posting Workbench shows setup readiness and diagnostic check code references.
 - Financial Close readiness includes Accounting Configuration hard blockers and warning summaries.
 - Analytics readiness includes Administration / Accounting Configuration Diagnostics taxonomy coverage.
+- ERP-14-02 adds `data/erp/accounting_remediation_runs.csv`, `data/erp/accounting_remediation_actions.csv`, and `data/erp/posting_rule_templates.json`.
+- ERP Administration includes a Remediation Plan section and Posting Rule Templates section with generate, apply, skip, and cancel controls.
 
 ## Data Files
 
@@ -70,6 +72,17 @@ Not Applicable
 | GET | `/api/erp/admin/accounting-configuration/posting-rule-resolver` | Resolve the active posting rule and account mappings for a module/workflow/source/event request | No |
 | POST | `/api/erp/admin/accounting-configuration/diagnostics/preview` | Preview a diagnostic evidence run and hash without persisting evidence | No |
 | POST | `/api/erp/admin/accounting-configuration/diagnostics/commit` | Persist diagnostic evidence and append an audit event | Yes, requires `X-Confirm-Generation: true` |
+| GET | `/api/erp/admin/accounting-configuration/remediation-runs` | List remediation runs and readiness deltas | No |
+| GET | `/api/erp/admin/accounting-configuration/remediation-actions` | List remediation actions by run, check code, or action status | No |
+| GET | `/api/erp/admin/accounting-configuration/posting-rule-templates` | Return posting-rule setup templates | No |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/preview` | Preview a generated remediation plan from current or committed diagnostics | No |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/commit` | Persist a remediation run and proposed actions | Yes, requires `X-Confirm-Generation: true` |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/apply/preview` | Validate selected actions and posting-rule updates | No |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/apply/commit` | Apply safe posting-rule creates/updates, update actions, and append audit | Yes, requires `X-Confirm-Generation: true` |
+| POST | `/api/erp/admin/accounting-configuration/remediation-actions/{remediation_action_id}/skip/preview` | Preview skipping a proposed action | No |
+| POST | `/api/erp/admin/accounting-configuration/remediation-actions/{remediation_action_id}/skip/commit` | Mark an action Skipped and append audit | Yes, requires `X-Confirm-Generation: true` |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/cancel/preview` | Preview canceling a Draft or Ready run | No |
+| POST | `/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/cancel/commit` | Mark a run Canceled and append audit | Yes, requires `X-Confirm-Generation: true` |
 
 Posting rule mapping updates remain covered by the existing ERP Administration `posting-rules` preview and commit endpoints. Those commits still require `X-Confirm-Generation: true` and the `admin.configuration` permission.
 
@@ -90,10 +103,13 @@ Every configured posting account is validated against Chart of Accounts. Missing
 ## Integrations
 
 - Subledger Posting exceptions reference `diagnostic_check_code` and include remediation text where a missing or invalid setup can be mapped to Accounting Configuration.
+- Subledger Posting exceptions and eligible-document rows expose remediation template availability where diagnostic check codes are mapped.
 - Eligible document previews expose setup readiness summary codes without mutating source documents.
 - Financial Close readiness surfaces Accounting Configuration hard blockers as close blockers and optional gaps as warnings.
+- Financial Close readiness surfaces open Accounting Configuration remediation actions as warnings; close blockers clear only after diagnostics pass.
 - Analytics readiness treats `accounting_configuration_diagnostic` as an Administration workflow record type.
-- RBAC allows System Admin and ERP Admin full access, allows Controller to run diagnostics, and keeps posting-rule mapping commits restricted to `admin.configuration`.
+- Analytics readiness treats `accounting_remediation_run` and `accounting_remediation_action` as Administration workflow record types.
+- RBAC allows System Admin and ERP Admin full remediation access, allows Controller to generate plans, and keeps remediation apply/skip/cancel plus posting-rule mapping commits restricted to ERP Admin/System Admin.
 
 ## Audit Behavior
 
@@ -107,6 +123,17 @@ record_type: accounting_configuration_diagnostic
 ```
 
 The result summary includes diagnostic run number, pass count, warning count, hard blocker count, modules checked, workflows checked, invalid account count, and missing rule count.
+
+Remediation commits append events with:
+
+```text
+module: ERP
+domain: Administration
+workflow: Accounting Configuration Remediation
+record_type: accounting_remediation_run
+```
+
+The remediation result summary includes remediation run number, diagnostic run number, proposed/applied/skipped/failed action counts, before/after blocker and warning counts, and before/after readiness status.
 
 ## Out of Scope
 

@@ -578,7 +578,7 @@ class FinancialCloseService:
         hard_count = int(readiness.get("hard_blocker_count", 0))
         warning_count = int(readiness.get("warning_count", 0))
         modules = ", ".join(readiness.get("modules_checked", []))
-        return [
+        checks = [
             self._check(
                 "ACCTCFG_HARD_BLOCKERS",
                 "Administration",
@@ -600,6 +600,22 @@ class FinancialCloseService:
                 "GET /api/erp/admin/accounting-configuration/coverage",
             ),
         ]
+        if hasattr(self.accounting_configuration_service, "remediation_close_readiness_helper"):
+            remediation = self.accounting_configuration_service.remediation_close_readiness_helper()
+            unresolved_count = int(remediation.get("unresolved_action_count", 0))
+            checks.append(
+                self._check(
+                    "ACCTCFG_REMEDIATION_OPEN",
+                    "Administration",
+                    "Accounting Configuration Remediation",
+                    "No unresolved Accounting Configuration remediation actions",
+                    "Warning" if unresolved_count else "Pass",
+                    unresolved_count,
+                    f"{unresolved_count} remediation action(s) remain proposed, ready, or failed; diagnostics must pass before close blockers clear.",
+                    "GET /api/erp/admin/accounting-configuration/remediation-runs",
+                )
+            )
+        return checks
 
     def _ap_checks(self, period: dict[str, Any] | None) -> list[dict[str, Any]]:
         invoices = self._period_rows(self._read_ap_invoices(), period, period_id_field="period_id", date_field="posting_date")

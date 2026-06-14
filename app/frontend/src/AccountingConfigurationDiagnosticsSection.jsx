@@ -1,4 +1,4 @@
-import { ClipboardCheck, Eye, Link, Play, RefreshCw, Save } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, Eye, Link, Play, RefreshCw, Save, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 function detectAppBasePath() {
@@ -76,7 +76,11 @@ function todayRunNumber() {
   return `ACD-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`;
 }
 
-export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, onOpenSubledgerPosting }) {
+function todayRemediationNumber() {
+  return `ACR-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`;
+}
+
+export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose, onOpenPostingRules, onOpenSubledgerPosting }) {
   const [filters, setFilters] = useState({ module: "", workflow: "", source_document_type: "", severity: "", status: "" });
   const [resolver, setResolver] = useState({ module: "Accounts Payable", workflow: "AP Invoice", source_document_type: "AP Invoice", accounting_event: "AP Invoice Liability" });
   const [diagnostics, setDiagnostics] = useState([]);
@@ -84,7 +88,13 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, 
   const [persistedCount, setPersistedCount] = useState(0);
   const [coverage, setCoverage] = useState([]);
   const [resolverResult, setResolverResult] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [remediationRuns, setRemediationRuns] = useState([]);
+  const [remediationActions, setRemediationActions] = useState([]);
   const [preview, setPreview] = useState(null);
+  const [remediationPreview, setRemediationPreview] = useState(null);
+  const [applyPreview, setApplyPreview] = useState(null);
+  const [accountInputs, setAccountInputs] = useState({});
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -94,14 +104,20 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, 
     setErrors([]);
     try {
       const query = queryString(filters);
-      const [diagnosticPayload, coveragePayload] = await Promise.all([
+      const [diagnosticPayload, coveragePayload, templatePayload, runPayload, actionPayload] = await Promise.all([
         fetchJson(`/api/erp/admin/accounting-configuration/diagnostics${query ? `?${query}` : ""}`),
         fetchJson("/api/erp/admin/accounting-configuration/coverage"),
+        fetchJson("/api/erp/admin/accounting-configuration/posting-rule-templates"),
+        fetchJson("/api/erp/admin/accounting-configuration/remediation-runs"),
+        fetchJson("/api/erp/admin/accounting-configuration/remediation-actions"),
       ]);
       setDiagnostics(diagnosticPayload.diagnostics ?? []);
       setSummary(diagnosticPayload.summary ?? {});
       setPersistedCount(diagnosticPayload.persisted_count ?? 0);
       setCoverage(coveragePayload.coverage ?? []);
+      setTemplates(templatePayload.templates ?? []);
+      setRemediationRuns(runPayload.remediation_runs ?? []);
+      setRemediationActions(actionPayload.remediation_actions ?? []);
       setMessage("Accounting configuration diagnostics refreshed");
     } catch (error) {
       setErrors(validationErrorsFromPayload(error.payload));
@@ -191,6 +207,143 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, 
     }
   }
 
+  function updateAccountInput(actionId, value) {
+    setAccountInputs((current) => ({ ...current, [actionId]: value }));
+    setApplyPreview(null);
+  }
+
+  async function previewRemediationPlan() {
+    setLoading(true);
+    setErrors([]);
+    try {
+      const payload = await fetchJson("/api/erp/admin/accounting-configuration/remediation-runs/preview", {
+        method: "POST",
+        body: JSON.stringify({
+          remediation_run_number: todayRemediationNumber(),
+          module: filters.module,
+          workflow: filters.workflow,
+          source_document_type: filters.source_document_type,
+          actor: readLocalStorage("erpUser", "erp.admin@example.com"),
+        }),
+      });
+      setRemediationPreview(payload);
+      setErrors(validationErrorsFromPayload(payload));
+      setMessage(payload.validation?.valid ? "Remediation plan preview ready" : "Remediation plan needs attention");
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function commitRemediationPlan() {
+    if (!remediationPreview?.validation?.valid) return;
+    setLoading(true);
+    setErrors([]);
+    try {
+      await fetchJson("/api/erp/admin/accounting-configuration/remediation-runs/commit", {
+        method: "POST",
+        body: JSON.stringify(remediationPreview.request_summary),
+        headers: { "X-Confirm-Generation": "true" },
+      });
+      setRemediationPreview(null);
+      setMessage("Remediation plan committed");
+      await loadDiagnostics();
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function previewApplyRemediation(runId) {
+    if (!runId) return;
+    setLoading(true);
+    setErrors([]);
+    try {
+      const payload = await fetchJson(`/api/erp/admin/accounting-configuration/remediation-runs/${runId}/apply/preview`, {
+        method: "POST",
+        body: JSON.stringify({
+          actor: readLocalStorage("erpUser", "erp.admin@example.com"),
+          account_selections: accountInputs,
+        }),
+      });
+      setApplyPreview(payload);
+      setErrors(validationErrorsFromPayload(payload));
+      setMessage(payload.validation?.valid ? "Apply preview ready" : "Apply preview needs valid account selections");
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function commitApplyRemediation(runId) {
+    if (!runId || !applyPreview?.validation?.valid) return;
+    setLoading(true);
+    setErrors([]);
+    try {
+      await fetchJson(`/api/erp/admin/accounting-configuration/remediation-runs/${runId}/apply/commit`, {
+        method: "POST",
+        body: JSON.stringify({
+          actor: readLocalStorage("erpUser", "erp.admin@example.com"),
+          account_selections: accountInputs,
+        }),
+        headers: { "X-Confirm-Generation": "true" },
+      });
+      setApplyPreview(null);
+      setMessage("Remediation plan applied");
+      await loadDiagnostics();
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function skipRemediationAction(actionId) {
+    setLoading(true);
+    setErrors([]);
+    try {
+      await fetchJson(`/api/erp/admin/accounting-configuration/remediation-actions/${actionId}/skip/commit`, {
+        method: "POST",
+        body: JSON.stringify({ actor: readLocalStorage("erpUser", "erp.admin@example.com") }),
+        headers: { "X-Confirm-Generation": "true" },
+      });
+      setMessage("Remediation action skipped");
+      await loadDiagnostics();
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function cancelRemediationRun(runId) {
+    setLoading(true);
+    setErrors([]);
+    try {
+      await fetchJson(`/api/erp/admin/accounting-configuration/remediation-runs/${runId}/cancel/commit`, {
+        method: "POST",
+        body: JSON.stringify({ actor: readLocalStorage("erpUser", "erp.admin@example.com") }),
+        headers: { "X-Confirm-Generation": "true" },
+      });
+      setApplyPreview(null);
+      setMessage("Remediation run canceled");
+      await loadDiagnostics();
+    } catch (error) {
+      setErrors(validationErrorsFromPayload(error.payload));
+      setMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <section className="panel wide">
       <div className="panel-heading">
@@ -206,6 +359,10 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, 
           <button className="control-button compact" disabled={loading} onClick={onOpenSubledgerPosting} type="button">
             <ClipboardCheck size={15} />
             <span>Subledger Posting</span>
+          </button>
+          <button className="control-button compact" disabled={loading} onClick={onOpenFinancialClose} type="button">
+            <CalendarCheck size={15} />
+            <span>Financial Close</span>
           </button>
           <button className="control-button compact" disabled={loading} onClick={loadDiagnostics} type="button">
             <RefreshCw size={15} />
@@ -288,6 +445,24 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenPostingRules, 
         <CoverageTable rows={coverage} />
         <ResolverPanel resolver={resolver} result={resolverResult} onChange={updateResolver} onResolve={resolvePostingRule} loading={loading} />
       </section>
+
+      <RemediationPanel
+        runs={remediationRuns}
+        actions={remediationActions}
+        preview={remediationPreview}
+        applyPreview={applyPreview}
+        accountInputs={accountInputs}
+        loading={loading}
+        onPreviewPlan={previewRemediationPlan}
+        onCommitPlan={commitRemediationPlan}
+        onPreviewApply={previewApplyRemediation}
+        onCommitApply={commitApplyRemediation}
+        onSkipAction={skipRemediationAction}
+        onCancelRun={cancelRemediationRun}
+        onAccountChange={updateAccountInput}
+      />
+
+      <PostingRuleTemplatesTable templates={templates} />
 
       <DiagnosticsTable diagnostics={visibleFindings} total={diagnostics.length} />
     </section>
@@ -408,6 +583,216 @@ function ResolverPanel({ resolver, result, onChange, onResolve, loading }) {
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+function RemediationPanel({
+  runs,
+  actions,
+  preview,
+  applyPreview,
+  accountInputs,
+  loading,
+  onPreviewPlan,
+  onCommitPlan,
+  onPreviewApply,
+  onCommitApply,
+  onSkipAction,
+  onCancelRun,
+  onAccountChange,
+}) {
+  const activeRun = runs.find((run) => ["Draft", "Ready", "Partially Applied"].includes(run.status)) ?? runs[0];
+  const runActions = activeRun ? actions.filter((action) => action.remediation_run_id === activeRun.remediation_run_id) : [];
+  return (
+    <section className="panel wide">
+      <div className="panel-heading">
+        <div>
+          <span className="eyebrow">Guided Remediation</span>
+          <h3>Remediation Plan</h3>
+        </div>
+        <div className="control-grid compact">
+          <button className="control-button compact" disabled={loading} onClick={onPreviewPlan} type="button">
+            <Eye size={15} />
+            <span>Generate Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={loading || !preview?.validation?.valid} onClick={onCommitPlan} type="button">
+            <Save size={15} />
+            <span>Commit Plan</span>
+          </button>
+        </div>
+      </div>
+      <div className="module-intro">
+        <p>
+          Remediation plans translate diagnostic findings into controlled posting-rule setup actions. Apply only after each required account role has a valid Active posting account.
+        </p>
+      </div>
+      {preview && <RemediationPreview preview={preview} />}
+      {activeRun ? (
+        <>
+          <div className="snapshot-grid">
+            <MetricCard label="Run" value={activeRun.remediation_run_number} detail={activeRun.status} />
+            <MetricCard label="Actions" value={formatNumber(runActions.length)} detail="Proposed setup actions" />
+            <MetricCard label="Before" value={activeRun.readiness_status_before || "Blocked"} detail={`${activeRun.hard_blocker_count_before || 0} blockers`} />
+            <MetricCard label="After" value={activeRun.readiness_status_after || activeRun.readiness_status_before || "Pending"} detail="Updated after apply" />
+          </div>
+          {applyPreview && <ApplyPreview preview={applyPreview} />}
+          <div className="hero-actions">
+            <button className="control-button compact" disabled={loading || !runActions.length} onClick={() => onPreviewApply(activeRun.remediation_run_id)} type="button">
+              <Eye size={15} />
+              <span>Preview Apply</span>
+            </button>
+            <button className="control-button compact primary" disabled={loading || !applyPreview?.validation?.valid} onClick={() => onCommitApply(activeRun.remediation_run_id)} type="button">
+              <Play size={15} />
+              <span>Apply Plan</span>
+            </button>
+            <button className="control-button compact" disabled={loading || !["Draft", "Ready"].includes(activeRun.status)} onClick={() => onCancelRun(activeRun.remediation_run_id)} type="button">
+              <XCircle size={15} />
+              <span>Cancel Draft</span>
+            </button>
+          </div>
+          <RemediationActionsTable
+            actions={runActions}
+            accountInputs={accountInputs}
+            loading={loading}
+            onAccountChange={onAccountChange}
+            onSkipAction={onSkipAction}
+          />
+        </>
+      ) : (
+        <EmptyState title="No remediation plans" message="Generate a plan from current diagnostics to propose posting-rule setup fixes." />
+      )}
+    </section>
+  );
+}
+
+function RemediationPreview({ preview }) {
+  const run = preview.preview?.run ?? {};
+  const actions = preview.preview?.actions ?? [];
+  return (
+    <section className="preview-panel">
+      <div className="preview-grid">
+        <MetricCard label="Preview Plan" value={run.remediation_run_number || preview.record_id} detail="No remediation records persisted" />
+        <MetricCard label="Actions" value={formatNumber(actions.length)} detail="Proposed from diagnostics" />
+        <MetricCard label="Readiness" value={run.readiness_status_before || "Pending"} detail="Before remediation" />
+        <MetricCard label="Needs Accounts" value={formatNumber(actions.filter((action) => action.validation_status === "Requires Account Selection").length)} detail="Selection required before apply" />
+      </div>
+    </section>
+  );
+}
+
+function ApplyPreview({ preview }) {
+  const summary = preview.preview?.summary ?? {};
+  return (
+    <section className="preview-panel">
+      <div className="preview-grid">
+        <MetricCard label="Selected" value={formatNumber(summary.selected_action_count)} detail="Actions in apply preview" />
+        <MetricCard label="Ready" value={formatNumber(summary.ready_action_count)} detail="Valid account mappings" />
+        <MetricCard label="Needs Accounts" value={formatNumber(summary.requires_account_selection_count)} detail="Cannot apply yet" />
+        <MetricCard label="Manual Review" value={formatNumber(summary.manual_review_count)} detail="Outside posting-rule automation" />
+      </div>
+    </section>
+  );
+}
+
+function RemediationActionsTable({ actions, accountInputs, loading, onAccountChange, onSkipAction }) {
+  if (!actions.length) {
+    return <EmptyState title="No remediation actions" message="Committed remediation plans will list proposed setup actions here." />;
+  }
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Diagnostic</th>
+            <th>Target</th>
+            <th>Account Selection</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {actions.map((action) => (
+            <tr key={action.remediation_action_id}>
+              <td>
+                <strong>{action.check_code}</strong>
+                <span>{action.issue_summary}</span>
+              </td>
+              <td>
+                <strong>{action.target_rule_code || action.target_config_type}</strong>
+                <span>{action.action_type} / {action.account_role}</span>
+              </td>
+              <td>
+                <input
+                  aria-label={`Account for ${action.check_code}`}
+                  disabled={loading || ["Applied", "Skipped", "Failed"].includes(action.action_status)}
+                  onChange={(event) => onAccountChange(action.remediation_action_id, event.target.value)}
+                  placeholder={action.proposed_account_code || "Account code"}
+                  value={accountInputs[action.remediation_action_id] ?? action.proposed_account_code ?? ""}
+                />
+                <span>{action.proposed_account_name || action.recommended_remediation}</span>
+              </td>
+              <td>
+                <StatusBadge status={action.validation_status || "Proposed"} />
+                <StatusBadge status={action.action_status || "Proposed"} />
+              </td>
+              <td>
+                <button className="control-button compact" disabled={loading || !["Proposed", "Ready"].includes(action.action_status)} onClick={() => onSkipAction(action.remediation_action_id)} type="button">
+                  <XCircle size={15} />
+                  <span>Skip</span>
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PostingRuleTemplatesTable({ templates }) {
+  if (!templates.length) {
+    return <EmptyState title="No posting rule templates" message="Template scaffolds appear after the Accounting Configuration service loads." />;
+  }
+  return (
+    <section className="panel wide">
+      <div className="panel-heading">
+        <div>
+          <span className="eyebrow">Templates</span>
+          <h3>Posting Rule Setup Templates</h3>
+        </div>
+      </div>
+      <div className="table-scroll">
+        <table className="data-table compact">
+          <thead>
+            <tr>
+              <th>Template</th>
+              <th>Workflow</th>
+              <th>Account Roles</th>
+              <th>Guidance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {templates.slice(0, 18).map((template) => (
+              <tr key={template.template_code}>
+                <td>
+                  <strong>{template.template_name}</strong>
+                  <span>{template.recommended_rule_code}</span>
+                </td>
+                <td>
+                  <strong>{template.module}</strong>
+                  <span>{template.workflow} / {template.accounting_event}</span>
+                </td>
+                <td>
+                  <strong>{(template.required_account_roles ?? []).join(", ") || "None"}</strong>
+                  <span>{(template.optional_account_roles ?? []).join(", ")}</span>
+                </td>
+                <td>{template.remediation_guidance}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

@@ -61,6 +61,7 @@ Already present:
 - ERP-11-01 Cash Management foundation with Bank Accounts, Cash Ledger, Cash Position report, Chart of Accounts validation, Fiscal Period posting eligibility, AP/AR helper references, RBAC permissions, analytics taxonomy coverage, and Cash Management UI.
 - ERP-11-02 Bank Reconciliation workflow with Bank Statements, Bank Reconciliations, exact/manual matching, approval/post/reopen controls, Bank Reconciliation Status report, RBAC permissions, audit append, and Cash Management UI.
 - ERP-14-01 Accounting Configuration Diagnostics with posting rule metadata extension, setup coverage, posting-rule resolver, persisted diagnostic evidence, Subledger Posting diagnostic references, Financial Close blockers/warnings, RBAC, analytics taxonomy, and ERP Administration UI.
+- ERP-14-02 Accounting Configuration Guided Remediation with posting-rule templates, remediation run/action persistence, generate/apply/skip/cancel preview and commit workflows, safe posting-rule updates, RBAC, analytics taxonomy, and ERP Administration wizard UI.
 
 Not present yet:
 
@@ -1465,9 +1466,35 @@ Explicitly not implemented in ERP-14-01:
 - External bank, payment, warehouse, accounting, or analytics warehouse integrations.
 - Source workflow rewrites.
 
+## ERP-14-02 Accounting Configuration Guided Remediation
+
+ERP-14-02 implemented:
+
+- `data/erp/posting_rule_templates.json`.
+- `data/erp/accounting_remediation_runs.csv`.
+- `data/erp/accounting_remediation_actions.csv`.
+- Remediation plan generate preview/commit APIs.
+- Remediation apply, skip, and cancel preview/commit APIs.
+- Safe posting-rule create/update behavior with Active posting Chart of Accounts validation.
+- ERP Administration Remediation Plan and Posting Rule Templates UI.
+- Subledger Posting remediation template availability references.
+- Financial Close warning for open remediation actions.
+- RBAC permissions for remediation generation and application.
+- Analytics taxonomy version `ERP-14-02` with Accounting Configuration Remediation coverage.
+
+ERP-14-02 validation:
+
+- Templates, empty lists, non-mutating previews, confirmation enforcement, run/action persistence, audit append, AP/AR/Inventory/Fixed Asset diagnostic mapping, missing/invalid/non-posting account rejection, posting rule creation, action skip/cancel, immutability, RBAC, analytics, and Subledger remediation flags are covered by tests.
+
+Explicitly not implemented in ERP-14-02:
+
+- Auto-posting or automatic remediation during source workflows or Subledger Posting.
+- External integrations, database persistence, or analytics warehouse integration.
+- Direct mutation of source workflow documents from remediation actions.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

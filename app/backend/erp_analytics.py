@@ -383,6 +383,27 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         "Accounting Configuration Diagnostics",
         valid_statuses=_statuses("Ready", "Needs Configuration", "Invalid Configuration", "Not Applicable"),
     ),
+    ERPRecordDataset(
+        "accounting_remediation_runs.csv",
+        "accounting_remediation_run",
+        "remediation_run_id",
+        ("remediation_run_number", "diagnostic_run_number"),
+        "Administration",
+        "Administration",
+        "Accounting Configuration Remediation",
+        valid_statuses=_statuses("Draft", "Ready", "Applied", "Partially Applied", "Failed", "Canceled"),
+    ),
+    ERPRecordDataset(
+        "accounting_remediation_actions.csv",
+        "accounting_remediation_action",
+        "remediation_action_id",
+        ("remediation_run_id", "check_code", "account_role"),
+        "Administration",
+        "Administration",
+        "Accounting Configuration Remediation",
+        status_field="action_status",
+        valid_statuses=_statuses("Proposed", "Ready", "Applied", "Skipped", "Failed"),
+    ),
 )
 
 CHILD_DATASETS: tuple[ERPRecordDataset, ...] = (
@@ -456,7 +477,7 @@ def default_taxonomy() -> dict[str, Any]:
     )
     return {
         "status": "ok",
-        "version": "ERP-14-01",
+        "version": "ERP-14-02",
         "subject_areas": subject_areas,
         "entries": entries,
     }

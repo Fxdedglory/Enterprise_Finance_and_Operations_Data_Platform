@@ -2695,6 +2695,9 @@ Some roadmap domain files are not present yet.
 | `data/erp/fixed_asset_transfers.csv` | Present | None found |
 | `data/erp/fixed_asset_disposals.csv` | Present | None found |
 | `data/erp/accounting_configuration_diagnostics.csv` | Present | None found |
+| `data/erp/accounting_remediation_runs.csv` | Present | None found |
+| `data/erp/accounting_remediation_actions.csv` | Present | None found |
+| `data/erp/posting_rule_templates.json` | Present | None found |
 | `data/erp/approval_rules.csv` | Present | None found |
 | `data/erp/payment_terms.csv` | Present | Vendor/customer/payment terms fields in simulator records |
 | `data/erp/tax_codes.csv` | Present | Tax amount fields in invoice/order records |
@@ -3176,6 +3179,97 @@ data/erp/fixed_asset_disposals.csv
 ```
 
 Committed diagnostic rows include `source_workflow = Accounting Configuration Diagnostics` and the audit `source_operation_id` created for the commit. The analytics taxonomy reads this file as record type `accounting_configuration_diagnostic` under Administration / Accounting Configuration Diagnostics.
+
+## ERP-14-02 Accounting Configuration Remediation Files
+
+`data/erp/accounting_remediation_runs.csv` stores remediation plan headers.
+
+Fields:
+
+```text
+remediation_run_id
+remediation_run_number
+diagnostic_run_number
+status
+source_diagnostic_count
+proposed_action_count
+applied_action_count
+skipped_action_count
+validation_error_count
+hard_blocker_count_before
+hard_blocker_count_after
+warning_count_before
+warning_count_after
+readiness_status_before
+readiness_status_after
+notes
+applied_at
+applied_by
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported remediation run statuses:
+
+```text
+Draft
+Ready
+Applied
+Partially Applied
+Failed
+Canceled
+```
+
+`data/erp/accounting_remediation_actions.csv` stores proposed setup actions by diagnostic finding.
+
+Fields:
+
+```text
+remediation_action_id
+remediation_run_id
+diagnostic_id
+check_code
+module
+workflow
+source_document_type
+accounting_event
+action_type
+target_config_type
+target_record_id
+target_rule_code
+account_role
+proposed_account_code
+proposed_account_name
+current_account_code
+validation_status
+action_status
+issue_summary
+recommended_remediation
+applied_at
+applied_by
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported remediation action statuses:
+
+```text
+Proposed
+Ready
+Applied
+Skipped
+Failed
+```
+
+`data/erp/posting_rule_templates.json` stores guided setup templates. Each template describes module, workflow, source document type, accounting event, required and optional posting-rule account roles, recommended rule code, remediation guidance, and mapped diagnostic check codes.
+
+Remediation preview calls are non-mutating. Generate commits write run/action records only. Apply commits create or update `data/erp/posting_rules.csv` records where account selections validate against Active posting Chart of Accounts rows. Applied, Failed, and Canceled runs are immutable.
 
 ## Data Model Recommendation
 

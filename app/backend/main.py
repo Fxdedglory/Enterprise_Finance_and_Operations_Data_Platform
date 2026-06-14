@@ -23,6 +23,9 @@ from app.backend.config import Settings, get_settings
 from app.backend.erp_accounting_configuration import (
     AccountingConfigurationService,
     AccountingDiagnosticsRequest,
+    AccountingRemediationActionRequest,
+    AccountingRemediationApplyRequest,
+    AccountingRemediationGenerateRequest,
 )
 from app.backend.erp_admin_config import (
     AdminConfigRecordRequest,
@@ -2152,6 +2155,114 @@ def admin_accounting_configuration_diagnostics_commit(
     x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
 ) -> dict[str, Any]:
     return accounting_configuration_service.commit_run(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/admin/accounting-configuration/remediation-runs")
+def admin_accounting_configuration_remediation_runs(
+    status: str = "",
+    remediation_run_number: str = "",
+) -> dict[str, Any]:
+    return accounting_configuration_service.remediation_runs(
+        status=status,
+        remediation_run_number=remediation_run_number,
+    )
+
+
+@app.get("/api/erp/admin/accounting-configuration/remediation-actions")
+def admin_accounting_configuration_remediation_actions(
+    remediation_run_id: str = "",
+    check_code: str = "",
+    action_status: str = "",
+) -> dict[str, Any]:
+    return accounting_configuration_service.remediation_actions(
+        remediation_run_id=remediation_run_id,
+        check_code=check_code,
+        action_status=action_status,
+    )
+
+
+@app.get("/api/erp/admin/accounting-configuration/posting-rule-templates")
+def admin_accounting_configuration_posting_rule_templates() -> dict[str, Any]:
+    return accounting_configuration_service.posting_rule_templates()
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/preview")
+def admin_accounting_configuration_remediation_generate_preview(request: AccountingRemediationGenerateRequest) -> dict[str, Any]:
+    return accounting_configuration_service.preview_generate_remediation_plan(request)
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/commit")
+def admin_accounting_configuration_remediation_generate_commit(
+    request: AccountingRemediationGenerateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return accounting_configuration_service.commit_generate_remediation_plan(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/apply/preview")
+def admin_accounting_configuration_remediation_apply_preview(
+    remediation_run_id: str,
+    request: AccountingRemediationApplyRequest,
+) -> dict[str, Any]:
+    return accounting_configuration_service.preview_apply_remediation_plan(remediation_run_id, request)
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/apply/commit")
+def admin_accounting_configuration_remediation_apply_commit(
+    remediation_run_id: str,
+    request: AccountingRemediationApplyRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return accounting_configuration_service.commit_apply_remediation_plan(
+        remediation_run_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-actions/{remediation_action_id}/skip/preview")
+def admin_accounting_configuration_remediation_skip_preview(
+    remediation_action_id: str,
+    request: AccountingRemediationActionRequest,
+) -> dict[str, Any]:
+    return accounting_configuration_service.preview_skip_remediation_action(remediation_action_id, request)
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-actions/{remediation_action_id}/skip/commit")
+def admin_accounting_configuration_remediation_skip_commit(
+    remediation_action_id: str,
+    request: AccountingRemediationActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return accounting_configuration_service.commit_skip_remediation_action(
+        remediation_action_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/cancel/preview")
+def admin_accounting_configuration_remediation_cancel_preview(
+    remediation_run_id: str,
+    request: AccountingRemediationActionRequest,
+) -> dict[str, Any]:
+    return accounting_configuration_service.preview_cancel_remediation_run(remediation_run_id, request)
+
+
+@app.post("/api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/cancel/commit")
+def admin_accounting_configuration_remediation_cancel_commit(
+    remediation_run_id: str,
+    request: AccountingRemediationActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return accounting_configuration_service.commit_cancel_remediation_run(
+        remediation_run_id,
         request,
         confirmation_header=x_confirm_generation,
     )

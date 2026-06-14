@@ -16,6 +16,8 @@
     "void.reverse",
     "admin.configuration",
     "accounting.configuration.run",
+    "accounting.remediation.generate",
+    "accounting.remediation.apply",
     "financial_close.commit",
     "budget.workflow.commit",
     "budget.approve",
@@ -41,6 +43,8 @@
       "permissions": [
         "admin.configuration",
         "accounting.configuration.run",
+        "accounting.remediation.apply",
+        "accounting.remediation.generate",
         "audit_log.read",
         "budget.approve",
         "budget.post",
@@ -64,6 +68,7 @@
       "permissions": [
         "audit_log.read",
         "accounting.configuration.run",
+        "accounting.remediation.generate",
         "budget.approve",
         "budget.post",
         "budget.void.reverse",

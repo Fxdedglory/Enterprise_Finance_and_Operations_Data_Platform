@@ -8,7 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.backend import main as backend_main
-from app.backend.erp_accounting_configuration import AccountingConfigurationService
+from app.backend.erp_accounting_configuration import (
+    AccountingConfigurationService,
+    AccountingRemediationGenerateRequest,
+)
 from app.backend.erp_admin_config import CONFIG_DEFINITIONS, AdminConfigService
 from app.backend.erp_analytics import ERPAnalyticsReadinessService
 from app.backend.erp_cash_management import BANK_ACCOUNT_FIELDS
@@ -390,7 +393,7 @@ def test_analytics_taxonomy_includes_accounting_configuration(accounting_service
     analytics_service: ERPAnalyticsReadinessService = accounting_services["analytics_service"]
     taxonomy = analytics_service.event_taxonomy()
     workflows = {entry["workflow"] for entry in taxonomy["entries"]}
-    assert taxonomy["version"] == "ERP-14-01"
+    assert taxonomy["version"] == "ERP-14-02"
     assert "Accounting Configuration Diagnostics" in workflows
 
 
@@ -426,3 +429,311 @@ def test_subledger_exception_helper_adds_diagnostic_check_code() -> None:
     )
     assert exception["diagnostic_check_code"] == "ACCTCFG_AP_INVOICE_LIABILITY"
     assert "ACCTCFG_AP_INVOICE_LIABILITY" in exception["recommended_remediation"]
+
+
+def test_remediation_templates_and_empty_lists_return_200(accounting_services: dict[str, Any]) -> None:
+    client = TestClient(app)
+    templates = client.get("/api/erp/admin/accounting-configuration/posting-rule-templates")
+    runs = client.get("/api/erp/admin/accounting-configuration/remediation-runs")
+    actions = client.get("/api/erp/admin/accounting-configuration/remediation-actions")
+    assert templates.status_code == 200
+    assert templates.json()["count"] >= 18
+    assert any(item["template_name"] == "AP Invoice Liability" for item in templates.json()["templates"])
+    assert runs.status_code == 200
+    assert runs.json()["remediation_runs"] == []
+    assert actions.status_code == 200
+    assert actions.json()["remediation_actions"] == []
+
+
+def test_generate_remediation_preview_does_not_mutate_data(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    response = TestClient(app).post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/preview",
+        json={"remediation_run_number": "ACR-PREVIEW", "module": "Accounts Payable", "workflow": "AP Invoice", "actor": "controller@example.com"},
+        headers=role_headers("Controller"),
+    )
+    assert response.status_code == 200
+    assert response.json()["validation"]["valid"] is True
+    assert not (data_root / "accounting_remediation_runs.csv").exists()
+    assert not (data_root / "accounting_remediation_actions.csv").exists()
+
+
+def test_generate_remediation_commit_requires_confirm_generation_header(accounting_services: dict[str, Any]) -> None:
+    response = TestClient(app).post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/commit",
+        json={"remediation_run_number": "ACR-NOCONFIRM", "module": "Accounts Payable", "workflow": "AP Invoice", "actor": "controller@example.com"},
+        headers=role_headers("Controller"),
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"]["required_header"] == "X-Confirm-Generation"
+
+
+def test_generate_remediation_commit_writes_run_actions_and_audit(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    operations_path: Path = accounting_services["operations_path"]
+    response = TestClient(app).post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/commit",
+        json={"remediation_run_number": "ACR-COMMIT", "module": "Accounts Payable", "workflow": "AP Invoice", "actor": "controller@example.com"},
+        headers={**role_headers("Controller"), "X-Confirm-Generation": "true"},
+    )
+    assert response.status_code == 200
+    runs = read_erp_csv(data_root / "accounting_remediation_runs.csv")
+    actions = read_erp_csv(data_root / "accounting_remediation_actions.csv")
+    operations = read_workflow_operations(operations_path)
+    assert runs[0]["remediation_run_number"] == "ACR-COMMIT"
+    assert actions[0]["check_code"] == "ACCTCFG_AP_INVOICE_LIABILITY"
+    assert operations[-1]["workflow"] == "Accounting Configuration Remediation"
+    assert operations[-1]["permission_checked"] == "accounting.remediation.generate"
+
+
+def test_remediation_plan_contains_ap_ar_inventory_and_fixed_asset_actions(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    service: AccountingConfigurationService = accounting_services["service"]
+    item = base_record(ITEM_FIELDS)
+    item.update({"item_id": "ITEM-1", "item_number": "ITEM-100", "track_inventory": "true", "status": "Active"})
+    disposal = base_record(FIXED_ASSET_DISPOSAL_FIELDS)
+    disposal.update(
+        {
+            "fixed_asset_disposal_id": "FAD-1",
+            "disposal_number": "FAD-100",
+            "status": "Posted",
+            "asset_account_code": "1600",
+            "accumulated_depreciation_account_code": "1700",
+            "cash_or_receivable_account_code": "1000",
+        }
+    )
+    write_erp_csv(data_root / "items.csv", [item], ITEM_FIELDS)
+    write_erp_csv(data_root / "fixed_asset_disposals.csv", [disposal], FIXED_ASSET_DISPOSAL_FIELDS)
+    preview = service.preview_generate_remediation_plan(
+        AccountingRemediationGenerateRequest(remediation_run_number="ACR-MAP", actor="controller@example.com")
+    )
+    codes = {action["check_code"] for action in preview["preview"]["actions"]}
+    assert "ACCTCFG_AP_INVOICE_LIABILITY" in codes
+    assert "ACCTCFG_AR_INVOICE_RECEIVABLE" in codes
+    assert "ACCTCFG_INV_ITEM_INVENTORY_ASSET" in codes
+    assert "ACCTCFG_FA_DISPOSAL_GAIN_LOSS" in codes
+
+
+def test_apply_remediation_preview_does_not_mutate_posting_rules(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-APPLY-PREVIEW", account_code="2000")
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    before = read_erp_csv(data_root / "posting_rules.csv")
+    response = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/preview",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "2000"}},
+        headers=role_headers("ERP Admin"),
+    )
+    assert response.status_code == 200
+    assert read_erp_csv(data_root / "posting_rules.csv") == before
+
+
+def test_apply_remediation_commit_requires_confirm_generation_header(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-APPLY-NOCONFIRM", account_code="2000")
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    response = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "2000"}},
+        headers=role_headers("ERP Admin"),
+    )
+    assert response.status_code == 409
+
+
+def test_apply_remediation_commit_creates_posting_rule_and_marks_applied(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-APPLY", account_code="2000")
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    response = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "2000"}},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert response.status_code == 200
+    rules = read_erp_csv(data_root / "posting_rules.csv")
+    actions = read_erp_csv(data_root / "accounting_remediation_actions.csv")
+    runs = read_erp_csv(data_root / "accounting_remediation_runs.csv")
+    assert rules[0]["rule_code"] == "AP_INVOICE_LIABILITY"
+    assert rules[0]["credit_account_code"] == "2000"
+    assert actions[0]["action_status"] == "Applied"
+    assert runs[0]["status"] == "Applied"
+
+
+def test_apply_remediation_rejects_duplicate_posting_rule_code(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-DUPLICATE", account_code="2000")
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    write_posting_rules(
+        data_root,
+        [
+            posting_rule(
+                "AP_INVOICE_LIABILITY",
+                "Accounts Payable",
+                "AP Invoice",
+                credit="2000",
+                source_document_type="AP Invoice",
+                accounting_event="AP Invoice Liability",
+            )
+        ],
+    )
+    response = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "2000"}},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert response.status_code == 422
+    assert any(error["code"] == "duplicate" for error in response.json()["detail"]["errors"])
+
+
+def test_partially_applied_remediation_run_cannot_be_applied_again(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    created = client.post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/commit",
+        json={"remediation_run_number": "ACR-PARTIAL", "module": "Accounts Payable", "actor": "controller@example.com"},
+        headers={**role_headers("Controller"), "X-Confirm-Generation": "true"},
+    )
+    assert created.status_code == 200
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    actions = read_erp_csv(data_root / "accounting_remediation_actions.csv")
+    assert len(actions) > 1
+    first, second = actions[0], actions[1]
+    applied = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={
+            "actor": "erp.admin@example.com",
+            "selected_action_ids": [first["remediation_action_id"]],
+            "account_selections": {first["remediation_action_id"]: "2000"},
+        },
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert applied.status_code == 200
+    assert read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]["status"] == "Partially Applied"
+    rejected = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={
+            "actor": "erp.admin@example.com",
+            "selected_action_ids": [second["remediation_action_id"]],
+            "account_selections": {second["remediation_action_id"]: "1000"},
+        },
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert rejected.status_code == 422
+    assert any(error["code"] == "invalid_transition" for error in rejected.json()["detail"]["errors"])
+
+
+def test_apply_remediation_rejects_missing_invalid_and_nonposting_accounts(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-MISSING")
+    run = read_erp_csv(data_root / "accounting_remediation_runs.csv")[0]
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    missing = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com"},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    invalid = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "NOPE"}},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    nonposting = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{run['remediation_run_id']}/apply/commit",
+        json={"actor": "erp.admin@example.com", "account_selections": {action["remediation_action_id"]: "9998"}},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert missing.status_code == 422
+    assert invalid.status_code == 422
+    assert nonposting.status_code == 422
+
+
+def test_skip_and_cancel_remediation_states(accounting_services: dict[str, Any]) -> None:
+    data_root: Path = accounting_services["data_root"]
+    client = TestClient(app)
+    create_remediation_run(client, "ACR-SKIP")
+    action = read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]
+    skipped = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-actions/{action['remediation_action_id']}/skip/commit",
+        json={"actor": "erp.admin@example.com"},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert skipped.status_code == 200
+    assert read_erp_csv(data_root / "accounting_remediation_actions.csv")[0]["action_status"] == "Skipped"
+    create_remediation_run(client, "ACR-CANCEL")
+    cancel_run = next(row for row in read_erp_csv(data_root / "accounting_remediation_runs.csv") if row["remediation_run_number"] == "ACR-CANCEL")
+    canceled = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{cancel_run['remediation_run_id']}/cancel/commit",
+        json={"actor": "erp.admin@example.com"},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert canceled.status_code == 200
+    assert next(row for row in read_erp_csv(data_root / "accounting_remediation_runs.csv") if row["remediation_run_number"] == "ACR-CANCEL")["status"] == "Canceled"
+    immutable = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{cancel_run['remediation_run_id']}/cancel/commit",
+        json={"actor": "erp.admin@example.com"},
+        headers={**role_headers("ERP Admin"), "X-Confirm-Generation": "true"},
+    )
+    assert immutable.status_code == 422
+
+
+def test_remediation_rbac_and_analytics(accounting_services: dict[str, Any]) -> None:
+    client = TestClient(app)
+    allowed = client.post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/commit",
+        json={"remediation_run_number": "ACR-RBAC", "module": "Accounts Payable", "workflow": "AP Invoice", "actor": "controller@example.com"},
+        headers={**role_headers("Controller"), "X-Confirm-Generation": "true"},
+    )
+    action = allowed.json()["result_summary"]["actions"][0]
+    denied = client.post(
+        f"/api/erp/admin/accounting-configuration/remediation-runs/{action['remediation_run_id']}/apply/commit",
+        json={"actor": "auditor@example.com", "account_selections": {action["remediation_action_id"]: "2000"}},
+        headers={**role_headers("Auditor"), "X-Confirm-Generation": "true"},
+    )
+    taxonomy = accounting_services["analytics_service"].event_taxonomy()
+    workflows = {entry["workflow"] for entry in taxonomy["entries"]}
+    assert allowed.status_code == 200
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["permission"] == "accounting.remediation.apply"
+    assert taxonomy["version"] == "ERP-14-02"
+    assert "Accounting Configuration Remediation" in workflows
+
+
+def test_subledger_exception_exposes_remediation_template_flag() -> None:
+    exception = SubledgerPostingService._exception(
+        "missing_posting_rule",
+        "Hard Error",
+        "AP liability posting rule is missing.",
+        "Create an Active Accounts Payable/AP Invoice posting rule.",
+    )
+    record = SubledgerPostingService()._exception_record(
+        "RUN-1",
+        {"source_document_type": "AP Invoice", "source_document_id": "AP-1", "source_document_number": "AP-100"},
+        exception,
+        "controller@example.com",
+    )
+    assert record["remediation_template_available"] == "true"
+
+
+def create_remediation_run(client: TestClient, run_number: str, *, account_code: str = "") -> None:
+    account_selections = {"ACCTCFG_AP_INVOICE_LIABILITY": account_code} if account_code else {}
+    response = client.post(
+        "/api/erp/admin/accounting-configuration/remediation-runs/commit",
+        json={
+            "remediation_run_number": run_number,
+            "module": "Accounts Payable",
+            "workflow": "AP Invoice",
+            "actor": "controller@example.com",
+            "account_selections": account_selections,
+        },
+        headers={**role_headers("Controller"), "X-Confirm-Generation": "true"},
+    )
+    assert response.status_code == 200

@@ -127,6 +127,8 @@ SUBLEDGER_POSTING_EXCEPTION_FIELDS = [
     "source_document_number",
     "exception_code",
     "diagnostic_check_code",
+    "remediation_template_available",
+    "remediation_action_status",
     "severity",
     "exception_summary",
     "recommended_remediation",
@@ -867,6 +869,7 @@ class SubledgerPostingService:
             accounting = self._accounting_for_document(document)
             hard_errors = [item for item in accounting["exceptions"] if item["severity"] == HARD_ERROR]
             posting_status = self._posting_status_for_accounting(accounting)
+            diagnostic_codes = [item.get("diagnostic_check_code", "") for item in accounting["exceptions"] if item.get("diagnostic_check_code")]
             documents.append(
                 {
                     **document,
@@ -876,9 +879,9 @@ class SubledgerPostingService:
                     "posting_status": posting_status,
                     "exception_count": len(accounting["exceptions"]),
                     "exception_summary": "; ".join(item["exception_summary"] for item in accounting["exceptions"]),
-                    "diagnostic_check_codes": ", ".join(
-                        item.get("diagnostic_check_code", "") for item in accounting["exceptions"] if item.get("diagnostic_check_code")
-                    ),
+                    "diagnostic_check_codes": ", ".join(diagnostic_codes),
+                    "remediation_template_available": str(any(self._remediation_template_available(code) for code in diagnostic_codes)).lower(),
+                    "remediation_status": "Template Available" if any(self._remediation_template_available(code) for code in diagnostic_codes) else "No Template",
                 }
             )
         return sorted(documents, key=lambda item: (item["source_document_type"], item["source_document_number"]))
@@ -1478,6 +1481,8 @@ class SubledgerPostingService:
             "source_document_number": document["source_document_number"],
             "exception_code": exception["exception_code"],
             "diagnostic_check_code": exception.get("diagnostic_check_code", ""),
+            "remediation_template_available": str(self._remediation_template_available(exception.get("diagnostic_check_code", ""))).lower(),
+            "remediation_action_status": exception.get("remediation_action_status", ""),
             "severity": exception["severity"],
             "exception_summary": exception["exception_summary"],
             "recommended_remediation": exception["recommended_remediation"],
@@ -1689,6 +1694,25 @@ class SubledgerPostingService:
         if "gl account" in normalized or "posting rule" in normalized:
             return "ACCTCFG_POSTING_ACCOUNT_VALIDITY"
         return ""
+
+    @staticmethod
+    def _remediation_template_available(check_code: str) -> bool:
+        return check_code in {
+            "ACCTCFG_AP_INVOICE_LIABILITY",
+            "ACCTCFG_AP_PAYMENT_CASH",
+            "ACCTCFG_AR_INVOICE_RECEIVABLE",
+            "ACCTCFG_AR_CASH_RECEIPT_CONTROL",
+            "ACCTCFG_AR_CASH_RECEIPT_CASH",
+            "ACCTCFG_CASH_LEDGER_RECEIPT",
+            "ACCTCFG_FA_DEPRECIATION_EXPENSE",
+            "ACCTCFG_FA_ACCUM_DEPRECIATION",
+            "ACCTCFG_INV_RECEIPT",
+            "ACCTCFG_INV_ISSUE",
+            "ACCTCFG_INV_ADJUSTMENT_GAIN",
+            "ACCTCFG_INV_ADJUSTMENT_LOSS",
+            "ACCTCFG_FA_DISPOSAL_GAIN_LOSS",
+            "ACCTCFG_FA_DISPOSAL_CASH_RECEIVABLE",
+        }
 
     def _posting_rule(self, module: str, workflow: str) -> dict[str, Any] | None:
         candidates = [

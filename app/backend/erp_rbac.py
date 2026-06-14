@@ -53,6 +53,14 @@ PERMISSIONS = [
         "description": "Run Accounting Configuration diagnostics evidence commits.",
     },
     {
+        "permission": "accounting.remediation.generate",
+        "description": "Generate Accounting Configuration remediation plans.",
+    },
+    {
+        "permission": "accounting.remediation.apply",
+        "description": "Apply, skip, or cancel Accounting Configuration remediation plans.",
+    },
+    {
         "permission": "financial_close.commit",
         "description": "Commit financial close readiness, soft close, and final close actions.",
     },
@@ -122,6 +130,8 @@ ROLES: list[dict[str, Any]] = [
         "permissions": [
             "admin.configuration",
             "accounting.configuration.run",
+            "accounting.remediation.apply",
+            "accounting.remediation.generate",
             "audit_log.read",
             "budget.approve",
             "budget.post",
@@ -146,6 +156,7 @@ ROLES: list[dict[str, Any]] = [
         "permissions": [
             "audit_log.read",
             "accounting.configuration.run",
+            "accounting.remediation.generate",
             "budget.approve",
             "budget.post",
             "budget.void.reverse",
@@ -334,6 +345,13 @@ class ERPAuthorizationService:
                 and normalized_path.endswith("/commit")
             ):
                 return "accounting.configuration.run"
+            if normalized_path == "/api/erp/admin/accounting-configuration/remediation-runs/commit":
+                return "accounting.remediation.generate"
+            if (
+                normalized_path.startswith("/api/erp/admin/accounting-configuration/remediation-runs/")
+                or normalized_path.startswith("/api/erp/admin/accounting-configuration/remediation-actions/")
+            ) and normalized_path.endswith("/commit"):
+                return "accounting.remediation.apply"
             return "admin.configuration"
         if area == "financial-close":
             return "financial_close.commit"

@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-14-01",
+  "version": "ERP-14-02",
   "subject_areas": [
     "GL",
     "AP",
@@ -312,6 +312,32 @@
       "source_workflow_semantics": "Diagnostic evidence records identify the Accounting Configuration Diagnostics workflow source.",
       "source_operation_id_semantics": "source_operation_id links each persisted diagnostic row to the commit audit event.",
       "analytics_category": "configuration_diagnostics",
+      "analytics_subject_area": "Administration"
+    },
+    {
+      "module": "ERP",
+      "domain": "Administration",
+      "workflow": "Accounting Configuration Remediation",
+      "action": "workflow_commit",
+      "record_type": "accounting_remediation_run",
+      "record_id_field_expectations": "remediation_run_id",
+      "lifecycle_status_semantics": ["Draft", "Ready", "Applied", "Partially Applied", "Failed", "Canceled"],
+      "source_workflow_semantics": "Remediation runs and actions identify the Accounting Configuration Remediation workflow source.",
+      "source_operation_id_semantics": "source_operation_id links remediation run/action evidence and posting-rule changes to the remediation audit event.",
+      "analytics_category": "configuration_remediation",
+      "analytics_subject_area": "Administration"
+    },
+    {
+      "module": "ERP",
+      "domain": "Administration",
+      "workflow": "Accounting Configuration Remediation",
+      "action": "workflow_commit",
+      "record_type": "accounting_remediation_action",
+      "record_id_field_expectations": "remediation_action_id",
+      "lifecycle_status_semantics": ["Proposed", "Ready", "Applied", "Skipped", "Failed"],
+      "source_workflow_semantics": "Remediation action records identify the Accounting Configuration Remediation workflow source and diagnostic check code.",
+      "source_operation_id_semantics": "source_operation_id links each remediation action to the generate, apply, skip, or cancel audit event.",
+      "analytics_category": "configuration_remediation",
       "analytics_subject_area": "Administration"
     },
     {

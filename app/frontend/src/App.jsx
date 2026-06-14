@@ -24794,6 +24794,7 @@ function ErpAdministrationPage({
         <AnalyticsReadinessSection analytics={analytics} role={role} />
 
         <AccountingConfigurationDiagnosticsSection
+          onOpenFinancialClose={() => onNavigate?.("Financial Reporting")}
           onOpenPostingRules={() => onCreate("posting-rules")}
           onOpenSubledgerPosting={() => onNavigate?.("Subledger Posting")}
         />

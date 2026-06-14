@@ -50,6 +50,9 @@ The repository supports simulator operations, General Ledger transactional workf
 | Accounting Configuration diagnostics list | ERP Administration Accounting Configuration section | `GET /api/erp/admin/accounting-configuration/diagnostics`, `GET /api/erp/admin/accounting-configuration/coverage`, `GET /api/erp/admin/accounting-configuration/posting-rule-resolver` | No | None | Reads posting rules, Chart of Accounts, bank accounts, item accounts, fixed asset accounts, and committed diagnostic evidence |
 | Accounting Configuration diagnostics preview | ERP Administration Accounting Configuration section | `POST /api/erp/admin/accounting-configuration/diagnostics/preview` | No | None | Standard preview response with diagnostic summary and preview hash |
 | Accounting Configuration diagnostics commit | ERP Administration Accounting Configuration section | `POST /api/erp/admin/accounting-configuration/diagnostics/commit` | Appends diagnostic evidence to `data/erp/accounting_configuration_diagnostics.csv` | `X-Confirm-Generation: true` | Appends Administration / Accounting Configuration Diagnostics audit event to `metadata/workflow_operations.json` |
+| Accounting Configuration remediation list | ERP Administration Accounting Configuration section | `GET /api/erp/admin/accounting-configuration/remediation-runs`, `GET /api/erp/admin/accounting-configuration/remediation-actions`, `GET /api/erp/admin/accounting-configuration/posting-rule-templates` | No | None | Reads remediation evidence and posting-rule templates |
+| Accounting Configuration remediation generate | ERP Administration Accounting Configuration section | `POST /api/erp/admin/accounting-configuration/remediation-runs/preview`, `POST /api/erp/admin/accounting-configuration/remediation-runs/commit` | Commit writes remediation run/action CSV records | `X-Confirm-Generation: true` for commit | Appends Administration / Accounting Configuration Remediation audit event |
+| Accounting Configuration remediation apply/skip/cancel | ERP Administration Accounting Configuration section | `POST /api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/apply/*`, `POST /api/erp/admin/accounting-configuration/remediation-actions/{remediation_action_id}/skip/*`, `POST /api/erp/admin/accounting-configuration/remediation-runs/{remediation_run_id}/cancel/*` | Apply commit writes safe posting-rule changes plus remediation status; skip/cancel update remediation status only | `X-Confirm-Generation: true` for commits | Appends Administration / Accounting Configuration Remediation audit event |
 | ERP RBAC matrix | ERP Administration page | `GET /api/erp/admin/rbac-matrix` | No | None | Reads baseline roles and permissions from `app/backend/erp_rbac.py` and `data/erp/rbac_matrix.json` |
 | ERP Audit Log browse | Audit Log page | `GET /api/erp/admin/audit-log` | No | `X-ERP-Role` must allow `audit_log.read` | Reads `metadata/workflow_operations.json` without appending events |
 | ERP Analytics taxonomy | ERP Administration Analytics Readiness section | `GET /api/erp/analytics/event-taxonomy` | No | `X-ERP-Role` must allow `report.read` | Reads `data/erp/analytics_event_taxonomy.json` |
@@ -1396,6 +1399,29 @@ Explicitly not implemented in ERP-14-01:
 - Auto-posting inside source workflows.
 - External integrations or new analytics warehouse integration.
 - Broad rewrites of AP, AR, Cash, Inventory, Fixed Asset, or reporting workflows.
+
+## ERP-14-02 Accounting Configuration Guided Remediation
+
+ERP-14-02 adds a guided remediation workflow on top of Accounting Configuration Diagnostics.
+
+Implemented behavior:
+
+- Posting rule templates are available from `data/erp/posting_rule_templates.json` and cover AP, AR, Cash, Inventory, and Fixed Asset setup gaps.
+- Remediation plan preview reads current or committed diagnostics and proposes create/update posting-rule actions where a template is available.
+- Remediation plan commit writes `data/erp/accounting_remediation_runs.csv` and `data/erp/accounting_remediation_actions.csv` and appends audit.
+- Apply preview validates proposed accounts against Active posting Chart of Accounts rows without mutating posting rules.
+- Apply commit creates or updates `data/erp/posting_rules.csv` safely, marks actions Applied, recomputes before/after readiness, and appends audit.
+- Skip and cancel workflows support controlled status transitions for actions and Draft/Ready runs.
+- Subledger Posting exposes remediation template availability for mapped diagnostic check codes.
+- Financial Close readiness surfaces unresolved Accounting Configuration remediation actions as warnings and still relies on diagnostics to clear blockers.
+- Analytics readiness includes Accounting Configuration Remediation run/action records under Administration.
+- RBAC allows Controller to generate plans and restricts apply/skip/cancel to ERP Admin/System Admin.
+
+Explicitly not implemented in ERP-14-02:
+
+- Source workflow auto-posting or auto-remediation during Subledger Posting.
+- External integrations, database persistence, or analytics warehouse integration.
+- Direct mutation of item, bank, fixed asset, or source documents from remediation actions.
 
 ## Current Workflow Gaps
 
