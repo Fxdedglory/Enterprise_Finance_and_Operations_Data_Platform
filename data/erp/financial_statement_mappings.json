@@ -1,0 +1,42 @@
+{
+  "cash_account_codes": [],
+  "cash_account_patterns": [
+    "cash",
+    "bank",
+    "checking",
+    "savings"
+  ],
+  "operating_account_types": [
+    "Revenue",
+    "Expense"
+  ],
+  "working_capital_account_codes": [],
+  "working_capital_account_patterns": [
+    "accounts receivable",
+    "accounts payable",
+    "inventory",
+    "prepaid",
+    "accrued"
+  ],
+  "investing_account_codes": [],
+  "investing_account_patterns": [
+    "fixed asset",
+    "property",
+    "equipment",
+    "investment"
+  ],
+  "financing_account_codes": [],
+  "financing_account_patterns": [
+    "debt",
+    "loan",
+    "equity",
+    "capital",
+    "dividend"
+  ],
+  "non_cash_adjustment_account_codes": [],
+  "non_cash_adjustment_account_patterns": [
+    "depreciation",
+    "amortization",
+    "impairment"
+  ]
+}

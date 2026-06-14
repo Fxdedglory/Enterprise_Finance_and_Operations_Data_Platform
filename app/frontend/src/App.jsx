@@ -330,6 +330,7 @@ const erpPageConfig = {
 };
 
 const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"];
+const cashFlowSections = ["Operating Activities", "Investing Activities", "Financing Activities", "Unclassified Cash Activity"];
 const normalBalances = ["Debit", "Credit"];
 const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
 const fiscalPeriodStatuses = ["Future", "Open", "Soft Closed", "Closed"];
@@ -1073,6 +1074,39 @@ const emptyBalanceSheetReport = {
   report_basis_note: "Posted journal entries only are included.",
 };
 
+const emptyCashFlowStatementReport = {
+  report: "Cash Flow Statement",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  beginning_cash_balance: "0.00",
+  operating_cash_flow: "0.00",
+  investing_cash_flow: "0.00",
+  financing_cash_flow: "0.00",
+  unclassified_cash_flow: "0.00",
+  net_change_in_cash: "0.00",
+  ending_cash_balance: "0.00",
+  calculated_ending_cash_balance: "0.00",
+  cash_reconciliation_difference: "0.00",
+  is_reconciled: true,
+  cash_account_count: 0,
+  generated_at: "",
+  fiscal_year: "",
+  period_id: "",
+  start_date: "",
+  end_date: "",
+  period_status: "",
+  close_status: "",
+  close_run_number: "",
+  filters_applied: {},
+  report_basis: "posted_journals",
+  report_basis_note: "Posted journal entries only are included.",
+  mapping_basis: "financial_statement_mappings_json_with_safe_defaults",
+  mapping_status: "cash_accounts_missing",
+  mapping_message: "",
+  cash_account_codes: [],
+};
+
 const emptyInventoryValuationReport = {
   report: "Inventory Valuation",
   status: "ok",
@@ -1310,6 +1344,22 @@ function defaultBalanceSheetFilters() {
     project: "",
     account_code: "",
     account_type: "",
+    include_zero_activity: false,
+    include_unposted: false,
+  };
+}
+
+function defaultCashFlowStatementFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    as_of_date: "",
+    department: "",
+    project: "",
+    cash_account_code: "",
+    section: "",
     include_zero_activity: false,
     include_unposted: false,
   };
@@ -2951,6 +3001,10 @@ function App() {
   const [balanceSheetFilters, setBalanceSheetFilters] = useState(() => defaultBalanceSheetFilters());
   const [balanceSheetLoading, setBalanceSheetLoading] = useState(false);
   const [balanceSheetError, setBalanceSheetError] = useState("");
+  const [cashFlowStatementReport, setCashFlowStatementReport] = useState(emptyCashFlowStatementReport);
+  const [cashFlowStatementFilters, setCashFlowStatementFilters] = useState(() => defaultCashFlowStatementFilters());
+  const [cashFlowStatementLoading, setCashFlowStatementLoading] = useState(false);
+  const [cashFlowStatementError, setCashFlowStatementError] = useState("");
   const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
@@ -3453,6 +3507,27 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setBalanceSheetLoading(false);
+    }
+  }, []);
+
+  const fetchCashFlowStatementReport = useCallback(async (filters) => {
+    setCashFlowStatementLoading(true);
+    setCashFlowStatementError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/cash-flow-statement${trialBalanceQuery(filters)}`);
+      setCashFlowStatementReport(payload);
+      setMessage(
+        payload.is_reconciled
+          ? `Cash Flow Statement refreshed with net change ${formatMoney(payload.net_change_in_cash)}`
+          : "Cash Flow Statement refreshed with reconciliation difference",
+      );
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cash Flow Statement unavailable";
+      setCashFlowStatementReport(emptyCashFlowStatementReport);
+      setCashFlowStatementError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setCashFlowStatementLoading(false);
     }
   }, []);
 
@@ -5183,6 +5258,7 @@ function App() {
       fetchJournalRegisterReport(journalRegisterFilters);
       fetchIncomeStatementReport(incomeStatementFilters);
       fetchBalanceSheetReport(balanceSheetFilters);
+      fetchCashFlowStatementReport(cashFlowStatementFilters);
       fetchInventoryValuationReport(inventoryValuationFilters);
       fetchArAgingReport(arAgingFilters);
       fetchCustomerBalanceReport(customerBalanceFilters);
@@ -5192,6 +5268,7 @@ function App() {
     active,
     fetchArAgingReport,
     fetchBalanceSheetReport,
+    fetchCashFlowStatementReport,
     fetchCustomerBalanceReport,
     fetchFinancialCloseDashboard,
     fetchGlDetailReport,
@@ -6934,6 +7011,16 @@ function App() {
     fetchBalanceSheetReport(nextFilters);
   }
 
+  function updateCashFlowStatementFilter(field, value) {
+    setCashFlowStatementFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetCashFlowStatementFilters() {
+    const nextFilters = defaultCashFlowStatementFilters();
+    setCashFlowStatementFilters(nextFilters);
+    fetchCashFlowStatementReport(nextFilters);
+  }
+
   function updateInventoryValuationFilter(field, value) {
     setInventoryValuationFilters((current) => ({ ...current, [field]: value }));
   }
@@ -7108,7 +7195,7 @@ function App() {
                 : active === "Fixed Assets"
                 ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
                 : active === "Financial Reporting"
-                ? "Financial Reporting: Trial Balance, GL Detail, Journal Register, Inventory, AP, AR, and Fixed Asset reports read ERP records without workflow audit append."
+                ? "Financial Reporting: Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow, Inventory, AP, AR, and Fixed Asset reports read ERP records without workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -7234,6 +7321,10 @@ function App() {
             balanceSheetFilters={balanceSheetFilters}
             balanceSheetLoading={balanceSheetLoading}
             balanceSheetReport={balanceSheetReport}
+            cashFlowStatementError={cashFlowStatementError}
+            cashFlowStatementFilters={cashFlowStatementFilters}
+            cashFlowStatementLoading={cashFlowStatementLoading}
+            cashFlowStatementReport={cashFlowStatementReport}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -7268,6 +7359,9 @@ function App() {
             onBalanceSheetFilterChange={updateBalanceSheetFilter}
             onBalanceSheetReset={resetBalanceSheetFilters}
             onBalanceSheetRun={() => fetchBalanceSheetReport(balanceSheetFilters)}
+            onCashFlowStatementFilterChange={updateCashFlowStatementFilter}
+            onCashFlowStatementReset={resetCashFlowStatementFilters}
+            onCashFlowStatementRun={() => fetchCashFlowStatementReport(cashFlowStatementFilters)}
             onApAgingFilterChange={updateApAgingFilter}
             onApAgingReset={resetApAgingFilters}
             onApAgingRun={() => fetchApAgingReport(apAgingFilters)}
@@ -7836,6 +7930,7 @@ function GeneralLedgerPage({
               ["Preview", "Active", "Create, edit, and status changes preview validation and impact before writing."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true and persist CSV updates."],
               ["Audit", "Appending", "Each account, period, and journal commit appends a General Ledger audit event."],
+              ["Cash Flow", "Read Only", "Financial Reporting includes a Cash Flow Statement derived from posted GL cash-account activity."],
             ]}
           />
         </Panel>
@@ -16825,6 +16920,10 @@ function FinancialReportingPage({
   balanceSheetFilters,
   balanceSheetLoading,
   balanceSheetReport,
+  cashFlowStatementError,
+  cashFlowStatementFilters,
+  cashFlowStatementLoading,
+  cashFlowStatementReport,
   onApAgingFilterChange,
   onApAgingReset,
   onApAgingRun,
@@ -16862,6 +16961,9 @@ function FinancialReportingPage({
   onBalanceSheetFilterChange,
   onBalanceSheetReset,
   onBalanceSheetRun,
+  onCashFlowStatementFilterChange,
+  onCashFlowStatementReset,
+  onCashFlowStatementRun,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -16882,6 +16984,7 @@ function FinancialReportingPage({
   const journalRegisterRows = journalRegisterReport?.rows ?? [];
   const incomeStatementRows = incomeStatementReport?.rows ?? [];
   const balanceSheetRows = balanceSheetReport?.rows ?? [];
+  const cashFlowRows = cashFlowStatementReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
   const apAgingRows = apAgingReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
@@ -16901,6 +17004,7 @@ function FinancialReportingPage({
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const glDetailTone = glDetailReport?.is_balanced ? "green" : "red";
   const balanceSheetTone = balanceSheetReport?.is_balanced ? "green" : "red";
+  const cashFlowTone = cashFlowStatementReport?.is_reconciled ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
   const apAgingMultiCurrency = (apAgingReport?.totals_by_currency?.length ?? 0) > 1;
   const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
@@ -16919,6 +17023,8 @@ function FinancialReportingPage({
         <Metric label="Net income" value={formatMoney(incomeStatementReport?.net_income)} tone="green" />
         <Metric label="Assets" value={formatMoney(balanceSheetReport?.total_assets)} tone="teal" />
         <Metric label="BS status" value={balanceSheetReport?.is_balanced ? "Balanced" : "Out"} tone={balanceSheetTone} />
+        <Metric label="Cash flow" value={formatMoney(cashFlowStatementReport?.net_change_in_cash)} tone="green" />
+        <Metric label="Cash recon" value={cashFlowStatementReport?.is_reconciled ? "Reconciled" : "Out"} tone={cashFlowTone} />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
         <Metric label="AP aging rows" value={formatNumber(apAgingReport?.row_count ?? apAgingRows.length)} tone="teal" />
@@ -16979,7 +17085,7 @@ function FinancialReportingPage({
               ["AP/AR", "Checked", "Invoice matching, approvals, posting status, payment runs, draft cash, and open receivables are surfaced."],
               ["Inventory/FA", "Checked", "Draft inventory, cycle counts, valuation, depreciation, transfers, disposals, and active disposed assets are reviewed."],
               ["Audit", "Appending", "Readiness, Soft Close, and Final Close commits append Financial Close operation events."],
-              ["Statements", "Available", "Income Statement and Balance Sheet reports below use posted GL activity and close-period basis notes."],
+              ["Statements", "Available", "Income Statement, Balance Sheet, and Cash Flow reports below use posted GL activity and close-period basis notes."],
             ]}
           />
         </Panel>
@@ -17062,6 +17168,46 @@ function FinancialReportingPage({
           ) : (
             <div className="empty-state tall">
               No posted balance sheet activity matches the current filters. Asset, liability, and equity journal lines will appear here after posting.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Cash Flow Statement" meta={cashFlowStatementLoading ? "loading" : cashFlowStatementReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Reconciles beginning cash, period cash activity, and ending cash using posted General Ledger cash-account lines and configurable statement mappings.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cashFlowStatementLoading} onClick={onCashFlowStatementReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={cashFlowStatementLoading} onClick={onCashFlowStatementRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <CashFlowStatementFilters
+            filters={cashFlowStatementFilters}
+            loading={cashFlowStatementLoading}
+            onFilterChange={onCashFlowStatementFilterChange}
+          />
+
+          {cashFlowStatementError && (
+            <ValidationErrors errors={[{ field: "cash_flow_statement", code: "load_failed", message: cashFlowStatementError }]} />
+          )}
+
+          <StatementBasisNote report={cashFlowStatementReport} />
+          <CashFlowMappingNote report={cashFlowStatementReport} />
+          <CashFlowStatementTotals report={cashFlowStatementReport} />
+
+          {cashFlowRows.length ? (
+            <CashFlowStatementTable rows={cashFlowRows} />
+          ) : (
+            <div className="empty-state tall">
+              No posted cash-account activity matches the current filters. Configure cash accounts or post General Ledger activity to populate this statement.
             </div>
           )}
         </Panel>
@@ -17600,7 +17746,7 @@ function FinancialReportingPage({
               ["Posted Only", "Enforced", "Trial Balance, Inventory Valuation, and AR reports exclude draft and voided source activity."],
               ["GL Detail", "Read Only", "Posted journals are the default ledger basis; unposted rows are opt-in and visibly marked."],
               ["Journal Register", "All Statuses", "Journal document reporting includes Draft through Voided with lifecycle actor filters."],
-              ["Statements", "Read Only", "Income Statement and Balance Sheet reports use posted GL activity and close-period basis notes."],
+              ["Statements", "Read Only", "Income Statement, Balance Sheet, and Cash Flow reports use posted GL activity and close-period basis notes."],
               ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
               ["Fixed Assets", "Read Only", "Asset Register, Depreciation Forecast, and Disposal Register reports read committed FA records."],
               ["Currency", "Grouped", "AR Aging and Customer Balance totals are grouped by currency when more than one currency is present."],
@@ -18258,6 +18404,118 @@ function FinancialStatementFilters({ filters, loading, onFilterChange, showAsOfD
           {chartAccountTypes.map((type) => (
             <option key={type} value={type}>
               {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Department</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("department", event.target.value)}
+          placeholder="Ops"
+          value={filters.department}
+        />
+      </label>
+      <label className="form-field">
+        <span>Project</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("project", event.target.value)}
+          placeholder="ERP"
+          value={filters.project}
+        />
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_activity)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_activity", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero activity</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_unposted)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_unposted", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include unposted</span>
+      </label>
+    </div>
+  );
+}
+
+function CashFlowStatementFilters({ filters, loading, onFilterChange }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Fiscal year</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("fiscal_year", event.target.value)}
+          placeholder="2026"
+          value={filters.fiscal_year}
+        />
+      </label>
+      <label className="form-field">
+        <span>Period ID</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("period_id", event.target.value)}
+          placeholder="FP-2026-1"
+          value={filters.period_id}
+        />
+      </label>
+      <label className="form-field">
+        <span>As of date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+          type="date"
+          value={filters.as_of_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Cash account</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("cash_account_code", event.target.value)}
+          placeholder="1000"
+          value={filters.cash_account_code}
+        />
+      </label>
+      <label className="form-field">
+        <span>Section</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("section", event.target.value)}
+          value={filters.section}
+        >
+          <option value="">All sections</option>
+          {cashFlowSections.map((section) => (
+            <option key={section} value={section}>
+              {section}
             </option>
           ))}
         </select>
@@ -19184,6 +19442,61 @@ function BalanceSheetTotals({ report }) {
   );
 }
 
+function CashFlowMappingNote({ report }) {
+  if (!report?.mapping_message) return null;
+  return (
+    <div className={report.mapping_status === "ok" ? "status-detail" : "warning-note"}>
+      <strong>{report.mapping_status === "ok" ? "Mapping basis" : "Mapping needed"}</strong>
+      <span>{report.mapping_message}</span>
+      {report.mapping_basis && <small>{report.mapping_basis}</small>}
+    </div>
+  );
+}
+
+function CashFlowStatementTotals({ report }) {
+  const statusClass = report?.is_reconciled ? "balanced" : "out-of-balance";
+  return (
+    <div className={`trial-balance-totals ar-report-totals ${statusClass}`}>
+      <div>
+        <span>Beginning cash</span>
+        <strong>{formatMoney(report?.beginning_cash_balance)}</strong>
+      </div>
+      <div>
+        <span>Operating</span>
+        <strong>{formatMoney(report?.operating_cash_flow)}</strong>
+      </div>
+      <div>
+        <span>Investing</span>
+        <strong>{formatMoney(report?.investing_cash_flow)}</strong>
+      </div>
+      <div>
+        <span>Financing</span>
+        <strong>{formatMoney(report?.financing_cash_flow)}</strong>
+      </div>
+      <div>
+        <span>Unclassified</span>
+        <strong>{formatMoney(report?.unclassified_cash_flow)}</strong>
+      </div>
+      <div>
+        <span>Net change</span>
+        <strong>{formatMoney(report?.net_change_in_cash)}</strong>
+      </div>
+      <div>
+        <span>Ending cash</span>
+        <strong>{formatMoney(report?.ending_cash_balance)}</strong>
+      </div>
+      <div>
+        <span>Difference</span>
+        <strong>{formatMoney(report?.cash_reconciliation_difference)}</strong>
+      </div>
+      <div>
+        <span>Status</span>
+        <strong>{report?.is_reconciled ? "Reconciled" : "Out of balance"}</strong>
+      </div>
+    </div>
+  );
+}
+
 function InventoryValuationTotals({ report }) {
   const hasMissingCosts = Number(report?.missing_cost_count || 0) > 0;
   return (
@@ -19773,6 +20086,75 @@ function BalanceSheetTable({ rows }) {
                 <div className="stacked-cell">
                   <span>{row.first_posting_date || "None"}</span>
                   <small>{row.last_posting_date || "None"}</small>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CashFlowStatementTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Section</th>
+            <th>Activity</th>
+            <th>Counterpart</th>
+            <th>Cash account</th>
+            <th>Journal</th>
+            <th>Posting</th>
+            <th>Cash inflow</th>
+            <th>Cash outflow</th>
+            <th>Net cash flow</th>
+            <th>Classification</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={`${row.journal_id}-${row.cash_account_code}-${index}`}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.section}</span>
+                  <small>{row.activity_type || "Cash activity"}</small>
+                </div>
+              </td>
+              <td>{row.description || "No description"}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.account_code || "Unmapped"}</span>
+                  <small>{row.account_name || row.account_type || "Unknown"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.cash_account_code}</span>
+                  <small>{row.cash_account_name || "Cash account"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.journal_number}</span>
+                  <small>{row.journal_id}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.posting_date || "No date"}</span>
+                  <small>{row.period_id || "No period"}</small>
+                </div>
+              </td>
+              <td>{formatMoney(row.cash_inflow)}</td>
+              <td>{formatMoney(row.cash_outflow)}</td>
+              <td>{formatMoney(row.net_cash_flow)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.classification_basis || "default"}</span>
+                  <small>{row.classification_note || "Mapped by account defaults"}</small>
                 </div>
               </td>
             </tr>

@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 Financial Statements, do not add new operational CSV files.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file.
 
 ## NetSuite-Like Source Tables
 
@@ -567,6 +567,101 @@ Calculation contract:
 - Asset balances normally present debit balances as positive; Liability and Equity balances normally present credit balances as positive.
 - Balance Sheet includes current-period net income as an equity reconciliation component because retained earnings close is not implemented.
 - Financial close period status and latest close run status are metadata only and do not gate report execution.
+- Report reads do not mutate CSV or JSON files and do not append workflow audit events.
+
+## ERP-09-05 Cash Flow Statement Report Model
+
+Cash Flow Statement is a read-only derived report. It does not add a new operational CSV file.
+
+Inputs:
+
+```text
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+data/erp/financial_close_runs.csv
+data/erp/financial_statement_mappings.json
+```
+
+`data/erp/financial_statement_mappings.json` purpose:
+
+- Identifies cash accounts through `cash_account_codes` and `cash_account_patterns`.
+- Configures `operating_account_types`.
+- Supports `investing_account_codes` and `investing_account_patterns`.
+- Supports `financing_account_codes` and `financing_account_patterns`.
+- Supports `non_cash_adjustment_account_codes` and `non_cash_adjustment_account_patterns`.
+- Provides optional working-capital code/pattern defaults for statement classification.
+
+The mapping file is a lightweight financial statement classification scaffold. It is not Cash Management, bank account master data, bank ledger posting, or bank reconciliation. Detailed GAAP cash flow classification requires explicit account mapping beyond the safe defaults.
+
+Cash Flow row fields:
+
+```text
+section
+activity_type
+account_code
+account_name
+account_type
+cash_account_code
+cash_account_name
+journal_id
+journal_number
+posting_date
+period_id
+description
+cash_inflow
+cash_outflow
+net_cash_flow
+classification_basis
+classification_note
+```
+
+Cash Flow report fields:
+
+```text
+beginning_cash_balance
+operating_cash_flow
+investing_cash_flow
+financing_cash_flow
+unclassified_cash_flow
+net_change_in_cash
+ending_cash_balance
+calculated_ending_cash_balance
+cash_reconciliation_difference
+is_reconciled
+row_count
+cash_account_count
+generated_at
+fiscal_year
+period_id
+start_date
+end_date
+period_status
+close_status
+close_run_number
+filters_applied
+report_basis
+report_basis_note
+mapping_basis
+mapping_status
+mapping_message
+cash_account_codes
+```
+
+Calculation contract:
+
+- Report defaults to Journal Entries with `status = Posted`.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded by default; Voided journals never contribute.
+- Beginning cash is posted cash-account activity before report start date.
+- Ending cash is posted cash-account activity through the report end/as-of date.
+- Cash account debit activity increases cash and credit activity decreases cash.
+- Counterpart accounts in the same journal classify cash movement into Operating Activities, Investing Activities, Financing Activities, or Unclassified Cash Activity.
+- Revenue and Expense counterpart activity defaults to Operating Activities.
+- Asset counterpart activity defaults to Investing Activities unless identified as cash or working-capital-related.
+- Liability and Equity counterpart activity defaults to Financing Activities unless mapped otherwise.
+- Internal cash-to-cash transfers are surfaced with zero report net cash flow so they do not inflate operating, investing, or financing totals.
+- Missing or incomplete cash mapping returns a clean `mapping_status` and `mapping_message` instead of an error.
 - Report reads do not mutate CSV or JSON files and do not append workflow audit events.
 
 ## ERP-04-01 Vendors Operational File

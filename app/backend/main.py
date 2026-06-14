@@ -72,6 +72,7 @@ from app.backend.erp_financial_close import (
     FinancialCloseService,
 )
 from app.backend.erp_financial_statements import (
+    CashFlowStatementFilters,
     FinancialStatementFilters,
     FinancialStatementsService,
 )
@@ -1504,6 +1505,37 @@ def balance_sheet_report(
             project=project.strip(),
             account_code=account_code.strip(),
             account_type=account_type.strip(),
+            include_zero_activity=include_zero_activity,
+            include_unposted=include_unposted,
+        )
+    )
+
+
+@app.get("/api/erp/reports/cash-flow-statement")
+def cash_flow_statement_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    as_of_date: str = "",
+    department: str = "",
+    project: str = "",
+    cash_account_code: str = "",
+    section: str = "",
+    include_zero_activity: bool = False,
+    include_unposted: bool = False,
+) -> dict[str, Any]:
+    return financial_statements_service.build_cash_flow_statement_report(
+        CashFlowStatementFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            as_of_date=as_of_date.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            cash_account_code=cash_account_code.strip(),
+            section=section.strip(),
             include_zero_activity=include_zero_activity,
             include_unposted=include_unposted,
         )
