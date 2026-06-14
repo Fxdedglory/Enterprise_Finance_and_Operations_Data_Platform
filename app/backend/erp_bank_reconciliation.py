@@ -168,6 +168,8 @@ ZERO_MONEY = Decimal("0.00")
 DEFAULT_ACTOR = "cash.reconciliation@example.com"
 BANK_STATEMENTS_WORKFLOW = "Bank Statements"
 BANK_RECONCILIATION_WORKFLOW = "Bank Reconciliation"
+BANK_STATEMENT_SEQUENCE_CODE = "BANK_STATEMENT"
+BANK_RECONCILIATION_SEQUENCE_CODE = "BANK_RECONCILIATION"
 
 
 class BankStatementLineRequest(BaseModel):
@@ -492,8 +494,17 @@ class BankReconciliationService:
         ]
         self._write_statements([*self._read_statements_without_mutation(), record])
         self._write_statement_lines([*self._read_statement_lines_without_mutation(), *line_records])
+        numbering = self._consume_numbering_sequence(
+            preview,
+            actor=request.actor or DEFAULT_ACTOR,
+            operation_id=audit_event["operation_id"],
+            default_sequence_code=BANK_STATEMENT_SEQUENCE_CODE,
+            source_workflow=BANK_STATEMENTS_WORKFLOW,
+        )
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
-        return build_commit_response(context=context, audit_event=audit_event, result_summary={"bank_statement": record, "bank_statement_lines": line_records})
+        return build_commit_response(context=context, audit_event=audit_event, result_summary={"bank_statement": record, "bank_statement_lines": line_records, "numbering_sequence": numbering})
 
     def preview_update_bank_statement(
         self,
@@ -668,8 +679,17 @@ class BankReconciliationService:
         )
         record = self._with_commit_metadata(reconciliation, timestamp, request.actor or DEFAULT_ACTOR, audit_event["operation_id"])
         self._write_reconciliations([*self._read_reconciliations_without_mutation(), record])
+        numbering = self._consume_numbering_sequence(
+            preview,
+            actor=request.actor or DEFAULT_ACTOR,
+            operation_id=audit_event["operation_id"],
+            default_sequence_code=BANK_RECONCILIATION_SEQUENCE_CODE,
+            source_workflow=BANK_RECONCILIATION_WORKFLOW,
+        )
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
-        return build_commit_response(context=context, audit_event=audit_event, result_summary={"bank_reconciliation": record})
+        return build_commit_response(context=context, audit_event=audit_event, result_summary={"bank_reconciliation": record, "numbering_sequence": numbering})
 
     def preview_update_reconciliation(
         self,
@@ -1006,7 +1026,13 @@ class BankReconciliationService:
         bank_account = self._resolve_bank_account(accounts, request.bank_account_id, request.bank_account_code)
         bank_account_code = bank_account.get("bank_account_code", request.bank_account_code.strip()) if bank_account else request.bank_account_code.strip()
         bank_account_id = bank_account.get("bank_account_id", request.bank_account_id.strip()) if bank_account else request.bank_account_id.strip()
-        statement_number = request.statement_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.statement_number,
+            sequence_code=BANK_STATEMENT_SEQUENCE_CODE,
+            module="Cash Management",
+            document_type="Bank Statement",
+        )
+        statement_number = numbering["document_number"]
         statement_id = self._bank_statement_id(bank_account_code, statement_number)
         lines = self._new_statement_lines(statement_id, request.lines, request.currency)
         totals = self._statement_line_totals(lines)
@@ -1038,6 +1064,7 @@ class BankReconciliationService:
             "source_workflow": BANK_STATEMENTS_WORKFLOW,
             "source_operation_id": "",
         }
+        statement["_numbering_sequence"] = numbering["numbering_sequence"]
         return statement, lines
 
     def _updated_statement(
@@ -1110,7 +1137,13 @@ class BankReconciliationService:
         statement = self._find_statement(statements, request.bank_statement_id)
         bank_account_id = bank_account.get("bank_account_id", request.bank_account_id.strip()) if bank_account else request.bank_account_id.strip()
         bank_account_code = bank_account.get("bank_account_code", request.bank_account_code.strip()) if bank_account else request.bank_account_code.strip()
-        reconciliation_number = request.reconciliation_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.reconciliation_number,
+            sequence_code=BANK_RECONCILIATION_SEQUENCE_CODE,
+            module="Cash Management",
+            document_type="Bank Reconciliation",
+        )
+        reconciliation_number = numbering["document_number"]
         reconciliation = {
             "bank_reconciliation_id": self._bank_reconciliation_id(reconciliation_number),
             "reconciliation_number": reconciliation_number,
@@ -1151,6 +1184,7 @@ class BankReconciliationService:
             "source_workflow": BANK_RECONCILIATION_WORKFLOW,
             "source_operation_id": "",
         }
+        reconciliation["_numbering_sequence"] = numbering["numbering_sequence"]
         return self._with_reconciliation_metrics(reconciliation)
 
     def _validate_statement_create(
@@ -1860,6 +1894,7 @@ class BankReconciliationService:
                 "bank_statement_lines": lines,
                 "status_before": status_before,
                 "status_after": statement["status"],
+                "numbering_sequence": statement.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "statement_records_to_write": 1 if not validation_errors else 0,
@@ -1885,6 +1920,12 @@ class BankReconciliationService:
                 "bank_reconciliation": reconciliation,
                 "status_before": status_before,
                 "status_after": reconciliation["status"],
+                "numbering_sequence": reconciliation.get("_numbering_sequence", {}),
+                "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                    "Cash Management",
+                    "require_bank_statement_approval",
+                    default=False,
+                ),
             },
             impact_summary={
                 "reconciliation_records_to_write": 1 if not validation_errors else 0,
@@ -1989,6 +2030,8 @@ class BankReconciliationService:
             "reconciliation_difference": "",
             "is_reconciled": False,
             "status": statement["status"],
+            "numbering_sequence_code": statement.get("_numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": statement.get("_numbering_sequence", {}).get("document_number", ""),
         }
 
     def _reconciliation_result_summary(
@@ -2008,7 +2051,29 @@ class BankReconciliationService:
             "reconciliation_difference": reconciliation["reconciliation_difference"],
             "is_reconciled": reconciliation["is_reconciled"] == "true",
             "status": reconciliation["status"],
+            "numbering_sequence_code": reconciliation.get("_numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": reconciliation.get("_numbering_sequence", {}).get("document_number", ""),
         }
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        *,
+        actor: str,
+        operation_id: str,
+        default_sequence_code: str,
+        source_workflow: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", default_sequence_code),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=source_workflow,
+        )
 
     def _statement_action(self, action_key: str) -> str:
         action = action_key.strip().lower()

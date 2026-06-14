@@ -393,7 +393,7 @@ def test_analytics_taxonomy_includes_accounting_configuration(accounting_service
     analytics_service: ERPAnalyticsReadinessService = accounting_services["analytics_service"]
     taxonomy = analytics_service.event_taxonomy()
     workflows = {entry["workflow"] for entry in taxonomy["entries"]}
-    assert taxonomy["version"] == "ERP-14-02"
+    assert taxonomy["version"] == "ERP-15-02"
     assert "Accounting Configuration Diagnostics" in workflows
 
 
@@ -703,7 +703,7 @@ def test_remediation_rbac_and_analytics(accounting_services: dict[str, Any]) -> 
     assert allowed.status_code == 200
     assert denied.status_code == 403
     assert denied.json()["detail"]["permission"] == "accounting.remediation.apply"
-    assert taxonomy["version"] == "ERP-14-02"
+    assert taxonomy["version"] == "ERP-15-02"
     assert "Accounting Configuration Remediation" in workflows
 
 

@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, the ERP-13 Subledger Posting operational files, and the ERP-14 Accounting Configuration diagnostic evidence file, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file. ERP-15 resolver endpoints do not add new operational files; they read existing Administration configuration files and selected commits update `data/erp/numbering_sequences.csv` after parent record persistence succeeds.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, the ERP-13 Subledger Posting operational files, and the ERP-14 Accounting Configuration diagnostic evidence file, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file. ERP-15 resolver endpoints do not add new operational files; they read existing Administration configuration files, return lookup metadata, and selected commits update `data/erp/numbering_sequences.csv` after parent record persistence succeeds.
 
 ## NetSuite-Like Source Tables
 
@@ -2633,6 +2633,34 @@ data/erp/module_settings.json
 Selected workflow commits may update `data/erp/numbering_sequences.csv` by incrementing `next_number` only after the parent document has been persisted successfully. Preview calls compute the same candidate number without mutation. Parent workflow audit events record practical numbering consumption details in `result_summary`; resolver GET calls remain non-auditing.
 
 Active currency, payment terms, reason-code, approval-rule, posting-rule, and module-setting lookups are derived from existing configuration rows. Inactive and Retired records are excluded from Active resolver results.
+
+## ERP-15-02 Configuration Resolver Data Behavior
+
+ERP-15-02 keeps the resolver data model on the existing ERP Administration configuration files. It does not introduce a database, warehouse, or new operational resolver table.
+
+Additional resolver-derived metadata now appears in selected workflow preview payloads and audit `result_summary` objects where practical:
+
+```text
+numbering_sequence_code
+generated_document_number
+currency_validation_source
+payment_terms_source
+tax_code_applied
+reason_code_source
+approval_rule_applied
+module_settings_applied
+```
+
+The metadata is derived from:
+
+- `data/erp/numbering_sequences.csv` for proposed and consumed document numbers.
+- `data/erp/payment_terms.csv` for terms source, due days, and due-date suggestions.
+- `data/erp/tax_codes.csv` for tax-code source and configured-rate tax previews.
+- `data/erp/reason_codes.csv` for configured, inactive, or manual reason-code source evidence.
+- `data/erp/approval_rules.csv` for rule code, threshold amount, and approver role metadata.
+- `data/erp/module_settings.json` for configured/default module setting source evidence.
+
+Preview reads do not mutate the source files. Commit paths that consume a numbering sequence increment `next_number` only after the parent document record has been persisted successfully. Failed commits and manual document numbers leave `numbering_sequences.csv` unchanged.
 
 ## ERP-10-02 RBAC and Audit Log Files
 

@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-14-02",
+  "version": "ERP-15-02",
   "subject_areas": [
     "GL",
     "AP",
@@ -352,6 +352,27 @@
       "source_operation_id_semantics": "Read-only report calls should not append workflow operation events.",
       "analytics_category": "reporting",
       "analytics_subject_area": "Reporting"
+    },
+    {
+      "module": "ERP",
+      "domain": "Administration",
+      "workflow": "Configuration Resolvers",
+      "action": "resolver_read",
+      "record_type": "configuration_resolver_result",
+      "record_id_field_expectations": "not_persisted",
+      "lifecycle_status_semantics": ["read_only", "configured", "not_configured"],
+      "source_workflow_semantics": "Resolver reads expose active admin configuration without mutating source records.",
+      "source_operation_id_semantics": "Resolver reads do not append workflow operation events.",
+      "analytics_category": "configuration_visibility",
+      "analytics_subject_area": "Administration",
+      "metadata_semantics": [
+        "document numbering consumption appears in parent workflow audit result_summary when a configured sequence is consumed.",
+        "payment_terms_source and due-date suggestion metadata identify configured payment terms without overriding supplied dates.",
+        "tax_code_applied metadata identifies configured tax-code lookup and safe calculated tax preview values without overriding supplied tax amounts.",
+        "reason_code_source metadata identifies configured, inactive, or manual fallback reason-code usage.",
+        "approval_rule_applied preview metadata identifies matched threshold rules without bypassing approval workflows.",
+        "module_settings_applied metadata identifies configured or defaulted module setting evidence."
+      ]
     }
   ]
 }

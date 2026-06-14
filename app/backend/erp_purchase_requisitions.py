@@ -107,6 +107,7 @@ STATUS_ACTIONS = {
 APPROVAL_THRESHOLD_AMOUNT = Decimal("5000.00")
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Purchase Requisitions"
+NUMBERING_SEQUENCE_CODE = "PURCHASE_REQUISITION"
 ZERO_MONEY = Decimal("0.00")
 ZERO_QUANTITY = Decimal("0")
 CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
@@ -309,6 +310,9 @@ class PurchaseRequisitionsService:
                 "line_count": len(preview["preview"]["lines"]),
                 "total_amount": preview["preview"]["requisition"]["total_amount"],
                 "approval_required": preview["preview"]["approval_required"],
+                "approval_rule_applied": preview["preview"]["approval_rule_applied"].get("rule_code", ""),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
             },
             timestamp=timestamp,
         )
@@ -331,11 +335,14 @@ class PurchaseRequisitionsService:
         ]
         self._write_requisitions([*self._read_requisitions_without_mutation(), record])
         self._write_lines([*self._read_lines_without_mutation(), *lines])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"requisition": record, "lines": lines},
+            result_summary={"requisition": record, "lines": lines, "numbering_sequence": numbering},
         )
 
     def preview_update(
@@ -540,7 +547,13 @@ class PurchaseRequisitionsService:
         self,
         request: PurchaseRequisitionCreateRequest,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        requisition_number = request.requisition_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.requisition_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Procurement",
+            document_type="Purchase Requisition",
+        )
+        requisition_number = numbering["document_number"]
         requisition_id = self._requisition_id(requisition_number)
         lines = self._build_lines(requisition_id, request.lines)
         record = self._blank_requisition(
@@ -558,6 +571,8 @@ class PurchaseRequisitionsService:
             total_amount=self._format_money(self._line_total(lines)),
             currency=request.currency.strip().upper(),
         )
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        record["_currency_validation"] = self.config_resolver_service.currency_validation_metadata(record["currency"])
         return record, lines
 
     def _updated_requisition(
@@ -1024,6 +1039,8 @@ class PurchaseRequisitionsService:
                     amount=record.get("total_amount", "0.00"),
                     currency=record.get("currency", ""),
                 ),
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "currency_validation": record.get("_currency_validation", {}),
                 "po_conversion_eligible_after_commit": self._is_po_conversion_eligible_record(record),
             },
             impact_summary={
@@ -1032,6 +1049,23 @@ class PurchaseRequisitionsService:
                 "approval_rule": "resolver_metadata_available",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

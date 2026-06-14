@@ -1,4 +1,4 @@
-import { CalendarCheck, ClipboardCheck, Eye, Link, Play, RefreshCw, Save, XCircle } from "lucide-react";
+import { CalendarCheck, ClipboardCheck, Eye, Link, Play, RefreshCw, Save, Search, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 function detectAppBasePath() {
@@ -625,13 +625,56 @@ function ResolverPanel({ resolver, result, onChange, onResolve, loading }) {
 }
 
 function EnterpriseConfigurationResolverPanel({ data }) {
+  const [lookupInputs, setLookupInputs] = useState({
+    nextNumber: { sequence_code: "", module: "Accounts Payable", document_type: "AP Invoice" },
+    paymentTerms: { payment_terms: "Net 30", document_date: new Date().toISOString().slice(0, 10), due_date: "" },
+    tax: { tax_code: "", taxable_amount: "100.00", supplied_tax_amount: "" },
+    approval: { module: "Accounts Payable", workflow: "AP Invoices", amount: "1000", currency: "USD" },
+    reason: { reason_code: "", module: "Inventory", workflow: "Inventory Transactions", reason_type: "Adjustment" },
+    moduleSetting: { module: "Accounts Payable", setting_key: "require_payment_reference_for_paid_runs", default: "true" },
+    posting: { module: "Accounts Payable", workflow: "AP Invoice", source_document_type: "AP Invoice", accounting_event: "AP Invoice Liability" },
+  });
+  const [lookupResults, setLookupResults] = useState({});
+  const [lookupError, setLookupError] = useState("");
+
   if (!data) {
     return <EmptyState title="Configuration resolvers loading" message="Active enterprise configuration lookups will appear after refresh." />;
   }
+
+  function updateLookup(section, field, value) {
+    setLookupInputs((current) => ({ ...current, [section]: { ...current[section], [field]: value } }));
+  }
+
+  async function runLookup(section) {
+    setLookupError("");
+    const endpoints = {
+      nextNumber: `/api/erp/admin/config-resolvers/next-number?${queryString(lookupInputs.nextNumber)}`,
+      paymentTerms: `/api/erp/admin/config-resolvers/payment-terms/due-date?${queryString(lookupInputs.paymentTerms)}`,
+      tax: `/api/erp/admin/config-resolvers/tax-calculation?${queryString(lookupInputs.tax)}`,
+      approval: `/api/erp/admin/config-resolvers/approval-rule?${queryString(lookupInputs.approval)}`,
+      reason: `/api/erp/admin/config-resolvers/reason-code-source?${queryString(lookupInputs.reason)}`,
+      moduleSetting: `/api/erp/admin/config-resolvers/module-setting?${queryString(lookupInputs.moduleSetting)}`,
+      posting: `/api/erp/admin/config-resolvers/posting-rule?${queryString(lookupInputs.posting)}`,
+    };
+    try {
+      const payload = await fetchJson(endpoints[section]);
+      setLookupResults((current) => ({ ...current, [section]: payload }));
+    } catch (error) {
+      setLookupError(error.message);
+    }
+  }
+
   const nextNumber = data.nextNumber?.next_number ?? {};
   const approval = data.approvalRule?.approval_rule_applied ?? {};
   const posting = data.postingRule?.posting_rule_resolver ?? {};
   const setting = data.moduleSetting?.module_setting ?? {};
+  const activeNextNumber = lookupResults.nextNumber?.next_number ?? nextNumber;
+  const paymentTerms = lookupResults.paymentTerms?.payment_terms_metadata ?? {};
+  const tax = lookupResults.tax?.tax_calculation ?? {};
+  const activeApproval = lookupResults.approval?.approval_rule_applied ?? approval;
+  const reason = lookupResults.reason?.reason_code_source ?? {};
+  const activeSetting = lookupResults.moduleSetting?.module_setting ?? setting;
+  const activePosting = lookupResults.posting?.posting_rule_resolver ?? posting;
   return (
     <section className="panel wide">
       <div className="panel-heading">
@@ -640,6 +683,7 @@ function EnterpriseConfigurationResolverPanel({ data }) {
           <h3>Resolver Lookups</h3>
         </div>
       </div>
+      {lookupError && <StatusNotice title="Resolver lookup failed" message={lookupError} />}
       <div className="snapshot-grid">
         <MetricCard label="Currencies" value={formatNumber(data.currencies?.count)} detail="Active currency records" />
         <MetricCard label="Payment Terms" value={formatNumber(data.paymentTerms?.count)} detail="Active terms records" />
@@ -647,32 +691,152 @@ function EnterpriseConfigurationResolverPanel({ data }) {
         <MetricCard label="Reason Codes" value={formatNumber(data.reasonCodes?.count)} detail="Active reason records" />
       </div>
       <div className="content-grid">
+        <ResolverLookupForm
+          title="Next Number"
+          fields={[
+            ["sequence_code", "Sequence"],
+            ["module", "Module"],
+            ["document_type", "Document Type"],
+          ]}
+          values={lookupInputs.nextNumber}
+          onChange={(field, value) => updateLookup("nextNumber", field, value)}
+          onResolve={() => runLookup("nextNumber")}
+        />
+        <ResolverLookupForm
+          title="Payment Terms"
+          fields={[
+            ["payment_terms", "Terms"],
+            ["document_date", "Document Date"],
+            ["due_date", "Due Date"],
+          ]}
+          values={lookupInputs.paymentTerms}
+          onChange={(field, value) => updateLookup("paymentTerms", field, value)}
+          onResolve={() => runLookup("paymentTerms")}
+        />
+        <ResolverLookupForm
+          title="Tax Calculation"
+          fields={[
+            ["tax_code", "Tax Code"],
+            ["taxable_amount", "Taxable Amount"],
+            ["supplied_tax_amount", "Supplied Tax"],
+          ]}
+          values={lookupInputs.tax}
+          onChange={(field, value) => updateLookup("tax", field, value)}
+          onResolve={() => runLookup("tax")}
+        />
+        <ResolverLookupForm
+          title="Approval Rule"
+          fields={[
+            ["module", "Module"],
+            ["workflow", "Workflow"],
+            ["amount", "Amount"],
+            ["currency", "Currency"],
+          ]}
+          values={lookupInputs.approval}
+          onChange={(field, value) => updateLookup("approval", field, value)}
+          onResolve={() => runLookup("approval")}
+        />
+        <ResolverLookupForm
+          title="Reason Code"
+          fields={[
+            ["reason_code", "Reason"],
+            ["module", "Module"],
+            ["workflow", "Workflow"],
+            ["reason_type", "Type"],
+          ]}
+          values={lookupInputs.reason}
+          onChange={(field, value) => updateLookup("reason", field, value)}
+          onResolve={() => runLookup("reason")}
+        />
+        <ResolverLookupForm
+          title="Module Setting"
+          fields={[
+            ["module", "Module"],
+            ["setting_key", "Setting"],
+            ["default", "Default"],
+          ]}
+          values={lookupInputs.moduleSetting}
+          onChange={(field, value) => updateLookup("moduleSetting", field, value)}
+          onResolve={() => runLookup("moduleSetting")}
+        />
+        <ResolverLookupForm
+          title="Posting Rule"
+          fields={[
+            ["module", "Module"],
+            ["workflow", "Workflow"],
+            ["source_document_type", "Source Type"],
+            ["accounting_event", "Event"],
+          ]}
+          values={lookupInputs.posting}
+          onChange={(field, value) => updateLookup("posting", field, value)}
+          onResolve={() => runLookup("posting")}
+        />
+      </div>
+      <div className="content-grid">
         <ResolverLookupCard
           title="Next Number"
-          status={nextNumber.configured ? "Resolved" : "Needs Configuration"}
-          primary={nextNumber.document_number || "No active sequence"}
-          detail={nextNumber.message}
+          status={activeNextNumber.configured ? "Resolved" : "Needs Configuration"}
+          primary={activeNextNumber.document_number || "No active sequence"}
+          detail={activeNextNumber.message}
+        />
+        <ResolverLookupCard
+          title="Payment Terms"
+          status={paymentTerms.configured ? "Resolved" : "Manual Fallback"}
+          primary={paymentTerms.due_date_suggestion || paymentTerms.terms_code || "No due date suggestion"}
+          detail={paymentTerms.message || "Run a terms lookup to preview due-date metadata."}
+        />
+        <ResolverLookupCard
+          title="Tax Calculation"
+          status={tax.valid === false ? "Invalid Configuration" : tax.configured ? "Resolved" : "Manual Fallback"}
+          primary={tax.calculated_tax_amount || "Manual tax amount"}
+          detail={tax.message || "Run a tax lookup to preview configured tax rate."}
         />
         <ResolverLookupCard
           title="Approval Rule"
-          status={approval.configured ? "Resolved" : "Needs Configuration"}
-          primary={approval.approval_rule?.rule_code || "No matching rule"}
-          detail={approval.message}
+          status={activeApproval.configured ? "Resolved" : "Needs Configuration"}
+          primary={activeApproval.rule_code || "No matching rule"}
+          detail={activeApproval.message}
         />
         <ResolverLookupCard
-          title="Posting Rule"
-          status={posting.configured ? "Resolved" : "Needs Configuration"}
-          primary={posting.posting_rule?.rule_code || "No active posting rule"}
-          detail={posting.message}
+          title="Reason Code"
+          status={reason.configured ? "Resolved" : reason.source === "inactive" ? "Invalid Configuration" : "Manual Fallback"}
+          primary={reason.reason_code || "No reason selected"}
+          detail={reason.message || "Run a reason lookup to validate a workflow reason."}
         />
         <ResolverLookupCard
           title="Module Setting"
-          status={setting.configured ? "Resolved" : "Needs Configuration"}
-          primary={setting.setting_value || "No active setting"}
-          detail={setting.message}
+          status={activeSetting.configured ? "Resolved" : "Default"}
+          primary={String(activeSetting.effective_value ?? activeSetting.setting_value ?? "No active setting")}
+          detail={activeSetting.message}
+        />
+        <ResolverLookupCard
+          title="Posting Rule"
+          status={activePosting.configured ? "Resolved" : "Needs Configuration"}
+          primary={activePosting.posting_rule?.rule_code || "No active posting rule"}
+          detail={activePosting.message}
         />
       </div>
     </section>
+  );
+}
+
+function ResolverLookupForm({ title, fields, values, onChange, onResolve }) {
+  return (
+    <article className="snapshot-card">
+      <span>{title}</span>
+      <div className="control-grid compact">
+        {fields.map(([field, label]) => (
+          <label key={field}>
+            {label}
+            <input value={values[field] ?? ""} onChange={(event) => onChange(field, event.target.value)} />
+          </label>
+        ))}
+      </div>
+      <button className="control-button compact" onClick={onResolve} type="button">
+        <Search size={15} />
+        <span>Lookup</span>
+      </button>
+    </article>
   );
 }
 

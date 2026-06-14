@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.backend.erp_ap_invoices import AP_INVOICE_FIELDS
 from app.backend.erp_ar_invoices import AR_INVOICE_FIELDS
 from app.backend.erp_cash_receipts import CASH_RECEIPT_FIELDS
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_cycle_counts import CYCLE_COUNT_FIELDS
 from app.backend.erp_depreciation import DEPRECIATION_SCHEDULE_FIELDS
 from app.backend.erp_fiscal_periods import FiscalPeriodsService, FiscalPeriodStatusRequest
@@ -149,6 +150,7 @@ class FinancialCloseService:
         fixed_asset_reports_service: FixedAssetReportsService | None = None,
         subledger_posting_service: Any | None = None,
         accounting_configuration_service: Any | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.runs_path = runs_path
@@ -170,6 +172,10 @@ class FinancialCloseService:
         self.fixed_asset_reports_service = fixed_asset_reports_service
         self.subledger_posting_service = subledger_posting_service
         self.accounting_configuration_service = accounting_configuration_service
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=runs_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.workflow_operations_path = workflow_operations_path
         self.ensure_close_files()
 
@@ -368,6 +374,7 @@ class FinancialCloseService:
                 "check_results": check_records,
                 "period": period or {},
                 "subledger_summary": self.subledger_close_summary_from_checks(checks),
+                "module_settings_applied": self._module_settings_applied(),
             },
             impact_summary=self._impact_summary(run, period, target_period_status),
             validation_errors=validation_errors,
@@ -1155,7 +1162,25 @@ class FinancialCloseService:
             "failed_check_count": run["failed_check_count"],
             "fiscal_period_status_before": self._status_before_for_run(run),
             "fiscal_period_status_after": self._status_after_for_run(run),
+            "module_settings_applied": {
+                item["setting_key"]: item["effective_value"]
+                for item in self._module_settings_applied()
+            },
         }
+
+    def _module_settings_applied(self) -> list[dict[str, Any]]:
+        return [
+            self.config_resolver_service.module_setting_applied(
+                "Financial Close",
+                "allow_direct_final_close",
+                default=False,
+            ),
+            self.config_resolver_service.module_setting_applied(
+                "General Ledger",
+                "require_subledger_posting_before_close",
+                default=True,
+            ),
+        ]
 
     def _status_before_for_run(self, run: dict[str, Any]) -> str:
         if run["close_type"] == "Soft Close":

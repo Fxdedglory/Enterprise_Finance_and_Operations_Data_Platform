@@ -18,8 +18,18 @@ from app.backend.erp_journal_entries import (
     JournalEntryCreateRequest,
     JournalEntryLineRequest,
 )
+from app.backend.erp_purchase_requisitions import (
+    PurchaseRequisitionCreateRequest,
+    PurchaseRequisitionLineRequest,
+    PurchaseRequisitionsService,
+)
 from app.backend.erp_vendors import VendorCreateRequest, VendorManagementService
-from app.backend.erp_workflow import read_erp_csv, read_workflow_operations, write_erp_csv
+from app.backend.erp_workflow import (
+    read_erp_csv,
+    read_workflow_operations,
+    write_erp_csv,
+    write_erp_json,
+)
 from app.backend.main import app
 
 
@@ -57,10 +67,19 @@ def resolver_services(
         config_resolver_service=resolver,
         workflow_operations_path=operations_path,
     )
+    requisition_service = PurchaseRequisitionsService(
+        requisitions_path=data_root / "requisitions.csv",
+        lines_path=data_root / "requisition_lines.csv",
+        accounts_service=accounts_service,
+        vendor_management_service=vendor_service,
+        config_resolver_service=resolver,
+        workflow_operations_path=operations_path,
+    )
     monkeypatch.setattr(backend_main, "admin_config_service", admin_service)
     monkeypatch.setattr(backend_main, "config_resolver_service", resolver)
     monkeypatch.setattr(backend_main, "journal_entries_service", journal_service)
     monkeypatch.setattr(backend_main, "vendor_management_service", vendor_service)
+    monkeypatch.setattr(backend_main, "purchase_requisitions_service", requisition_service)
     yield {
         "admin": admin_service,
         "resolver": resolver,
@@ -68,6 +87,7 @@ def resolver_services(
         "periods": periods_service,
         "journals": journal_service,
         "vendors": vendor_service,
+        "requisitions": requisition_service,
         "data_root": data_root,
         "operations_path": operations_path,
     }
@@ -75,6 +95,9 @@ def resolver_services(
 
 def write_config_rows(admin: AdminConfigService, slug: str, rows: list[dict[str, Any]]) -> None:
     definition = CONFIG_DEFINITIONS[slug]
+    if definition.storage == "json":
+        write_erp_json(admin.data_root / definition.path_name, rows)
+        return
     write_erp_csv(admin.data_root / definition.path_name, rows, definition.fields)
 
 
@@ -184,6 +207,25 @@ def seed_numbering(admin: AdminConfigService, *, next_number: str = "100") -> No
     )
 
 
+def seed_vendor_numbering(admin: AdminConfigService, *, next_number: str = "7", status: str = "Active") -> None:
+    write_config_rows(
+        admin,
+        "numbering-sequences",
+        [
+            config_row(
+                numbering_sequence_id="SEQ-VENDOR",
+                sequence_code="VENDOR",
+                module="Accounts Payable",
+                document_type="Vendor",
+                prefix="V-",
+                next_number=next_number,
+                padding="3",
+                status=status,
+            )
+        ],
+    )
+
+
 def journal_request(journal_number: str = "") -> JournalEntryCreateRequest:
     return JournalEntryCreateRequest(
         journal_number=journal_number,
@@ -200,13 +242,41 @@ def journal_request(journal_number: str = "") -> JournalEntryCreateRequest:
     )
 
 
+def requisition_request(requisition_number: str = "PR-APP-001") -> PurchaseRequisitionCreateRequest:
+    return PurchaseRequisitionCreateRequest(
+        requisition_number=requisition_number,
+        requester="Jordan Buyer",
+        department="Operations",
+        cost_center="OPS",
+        requested_date="2026-01-15",
+        needed_by_date="2026-01-31",
+        preferred_vendor_id="",
+        business_justification="Resolver approval metadata test.",
+        currency="USD",
+        actor="buyer@example.com",
+        lines=[
+            PurchaseRequisitionLineRequest(
+                item_description="Managed services",
+                category="Services",
+                quantity="1",
+                unit_price="1500.00",
+                line_amount="1500.00",
+                department="Operations",
+            )
+        ],
+    )
+
+
 def test_resolver_empty_endpoints_are_read_only(resolver_services: dict[str, Any]) -> None:
     client = TestClient(app)
     endpoints = [
         "/api/erp/admin/config-resolvers/currencies",
         "/api/erp/admin/config-resolvers/payment-terms",
+        "/api/erp/admin/config-resolvers/payment-terms/due-date?payment_terms=Manual&document_date=2026-01-01",
         "/api/erp/admin/config-resolvers/tax-codes",
+        "/api/erp/admin/config-resolvers/tax-calculation?tax_code=Manual&taxable_amount=100.00",
         "/api/erp/admin/config-resolvers/reason-codes",
+        "/api/erp/admin/config-resolvers/reason-code-source?module=Inventory&workflow=Inventory%20Transactions&reason_code=MANUAL",
         "/api/erp/admin/config-resolvers/numbering-sequences",
         "/api/erp/admin/config-resolvers/next-number",
         "/api/erp/admin/config-resolvers/approval-rule?module=AP&workflow=Invoice",
@@ -396,5 +466,261 @@ def test_configured_currency_and_payment_terms_validate_in_workflow(
 
     assert valid_preview["validation"]["valid"] is True
     error_codes = {error["code"] for error in invalid_preview["validation"]["errors"]}
-    assert "inactive_or_unconfigured_currency" in error_codes
+    assert "inactive_currency" in error_codes
     assert "inactive_or_unconfigured_payment_terms" in error_codes
+
+
+def test_empty_configuration_preserves_manual_fallbacks(
+    resolver_services: dict[str, Any],
+) -> None:
+    resolver: ERPConfigurationResolverService = resolver_services["resolver"]
+
+    assert resolver.validate_active_currency("USD") == []
+    assert resolver.validate_active_payment_terms("Manual") == []
+    assert resolver.validate_active_tax_code("MANUAL") == []
+    assert (
+        resolver.validate_active_reason_code(
+            "MANUAL",
+            module="Inventory",
+            workflow="Inventory Transactions",
+            reason_type="Adjustment",
+        )
+        == []
+    )
+
+    module_setting = resolver.module_setting_lookup("Inventory", "allow_negative_stock", default="warehouse")
+    tax_preview = resolver.tax_calculation_preview("MANUAL", "100.00", supplied_tax_amount="8.25")
+
+    assert module_setting["source"] == "default"
+    assert module_setting["effective_value"] == "warehouse"
+    assert tax_preview["valid"] is True
+    assert tax_preview["calculation_basis"] == "manual_tax_amount"
+    assert tax_preview["calculated_tax_amount"] == ""
+    assert read_workflow_operations(resolver_services["operations_path"]) == []
+
+
+def test_payment_tax_reason_and_module_setting_resolvers(
+    resolver_services: dict[str, Any],
+) -> None:
+    admin: AdminConfigService = resolver_services["admin"]
+    resolver: ERPConfigurationResolverService = resolver_services["resolver"]
+    write_config_rows(
+        admin,
+        "payment-terms",
+        [
+            config_row(payment_terms_id="PT-NET30", terms_code="NET30", terms_name="Net 30", due_days="30", discount_days="", discount_percent="", status="Active"),
+            config_row(payment_terms_id="PT-OLD", terms_code="OLD", terms_name="Old", due_days="10", discount_days="", discount_percent="", status="Retired"),
+        ],
+    )
+    write_config_rows(
+        admin,
+        "tax-codes",
+        [
+            config_row(tax_code_id="TAX-STD", tax_code="TX10", tax_name="Standard Tax", tax_rate="10", tax_type="Sales", status="Active"),
+            config_row(tax_code_id="TAX-OLD", tax_code="OLD", tax_name="Old Tax", tax_rate="5", tax_type="Sales", status="Inactive"),
+        ],
+    )
+    write_config_rows(
+        admin,
+        "reason-codes",
+        [
+            config_row(reason_code_id="RC-ADJ", reason_code="ADJ", reason_name="Adjustment", module="Inventory", workflow="Inventory Transactions", reason_type="Adjustment", status="Active"),
+            config_row(reason_code_id="RC-OLD", reason_code="OLD", reason_name="Old", module="Inventory", workflow="Inventory Transactions", reason_type="Adjustment", status="Retired"),
+        ],
+    )
+    write_config_rows(
+        admin,
+        "module-settings",
+        [
+            config_row(
+                setting_id="SET-NEG-STOCK",
+                module="Inventory",
+                setting_key="allow_negative_stock",
+                setting_value="false",
+                setting_type="boolean",
+                status="Active",
+            )
+        ],
+    )
+
+    terms = resolver.payment_terms_metadata("NET30", document_date="2026-01-15", due_date="2026-03-01")
+    tax = resolver.tax_calculation_preview("TX10", "125.00", supplied_tax_amount="12.00")
+    reason = resolver.reason_code_source(
+        "ADJ",
+        module="Inventory",
+        workflow="Inventory Transactions",
+        reason_type="Adjustment",
+    )
+    setting = resolver.module_setting_lookup("Inventory", "allow_negative_stock", default="warehouse")
+
+    assert terms["source"] == "configured"
+    assert terms["due_days"] == "30"
+    assert terms["due_date_suggestion"] == "2026-02-14"
+    assert terms["would_override_supplied_due_date"] is False
+    assert tax["source"] == "configured"
+    assert tax["normalized_tax_rate"] == "0.10"
+    assert tax["calculated_tax_amount"] == "12.50"
+    assert tax["tax_amount_difference"] == "-0.50"
+    assert tax["would_override_supplied_tax_amount"] is False
+    assert reason["source"] == "configured"
+    assert setting["source"] == "configured"
+    assert setting["effective_value"] == "false"
+    assert resolver.validate_active_payment_terms("OLD")[0]["code"] == "inactive_payment_terms"
+    assert resolver.validate_active_payment_terms("UNKNOWN")[0]["code"] == "inactive_or_unconfigured_payment_terms"
+    assert resolver.validate_active_tax_code("OLD")[0]["code"] == "inactive_tax_code"
+    assert resolver.validate_active_tax_code("UNKNOWN")[0]["code"] == "unconfigured_tax_code"
+    assert (
+        resolver.validate_active_reason_code(
+            "OLD",
+            module="Inventory",
+            workflow="Inventory Transactions",
+            reason_type="Adjustment",
+        )[0]["code"]
+        == "inactive_reason_code"
+    )
+    assert (
+        resolver.validate_active_reason_code(
+            "UNKNOWN",
+            module="Inventory",
+            workflow="Inventory Transactions",
+            reason_type="Adjustment",
+        )[0]["code"]
+        == "unconfigured_reason_code"
+    )
+
+    client = TestClient(app)
+    due_date = client.get(
+        "/api/erp/admin/config-resolvers/payment-terms/due-date?payment_terms=NET30&document_date=2026-01-15"
+    )
+    tax_response = client.get(
+        "/api/erp/admin/config-resolvers/tax-calculation?tax_code=TX10&taxable_amount=125.00&supplied_tax_amount=12.00"
+    )
+    reason_response = client.get(
+        "/api/erp/admin/config-resolvers/reason-code-source?module=Inventory&workflow=Inventory%20Transactions&reason_type=Adjustment&reason_code=ADJ"
+    )
+    setting_response = client.get(
+        "/api/erp/admin/config-resolvers/module-setting?module=Inventory&setting_key=allow_negative_stock&default=warehouse"
+    )
+
+    assert due_date.status_code == 200
+    assert due_date.json()["payment_terms_metadata"]["due_date_suggestion"] == "2026-02-14"
+    assert tax_response.status_code == 200
+    assert tax_response.json()["tax_calculation"]["calculated_tax_amount"] == "12.50"
+    assert reason_response.status_code == 200
+    assert reason_response.json()["reason_code_source"]["source"] == "configured"
+    assert setting_response.status_code == 200
+    assert setting_response.json()["module_setting"]["effective_value"] == "false"
+    assert read_workflow_operations(resolver_services["operations_path"]) == []
+
+
+def test_vendor_numbering_sequence_preview_commit_manual_and_failed_create(
+    resolver_services: dict[str, Any],
+) -> None:
+    admin: AdminConfigService = resolver_services["admin"]
+    vendors: VendorManagementService = resolver_services["vendors"]
+    write_config_rows(
+        admin,
+        "currencies",
+        [
+            config_row(currency_id="CUR-USD", currency_code="USD", currency_name="US Dollar", decimal_places="2", status="Active")
+        ],
+    )
+    write_config_rows(
+        admin,
+        "payment-terms",
+        [
+            config_row(payment_terms_id="PT-NET30", terms_code="NET30", terms_name="Net 30", due_days="30", discount_days="", discount_percent="", status="Active")
+        ],
+    )
+    seed_vendor_numbering(admin, next_number="7")
+
+    create_request = VendorCreateRequest(
+        vendor_number="",
+        vendor_name="Sequenced Vendor",
+        vendor_type="Supplier",
+        payment_terms="NET30",
+        default_currency="USD",
+        status="Active",
+    )
+    preview = vendors.preview_create(create_request)
+    assert preview["preview"]["vendor"]["vendor_number"] == "V-007"
+    assert preview["preview"]["numbering_sequence"]["source"] == "sequence"
+    assert preview["preview"]["payment_terms_metadata"]["source"] == "configured"
+    assert preview["preview"]["currency_validation"]["source"] == "configured"
+    assert read_erp_csv(admin.data_root / "numbering_sequences.csv")[0]["next_number"] == "7"
+
+    commit = vendors.commit_create(create_request, confirmation_header="true")
+    sequence_rows = read_erp_csv(admin.data_root / "numbering_sequences.csv")
+    assert commit["result_summary"]["vendor"]["vendor_number"] == "V-007"
+    assert commit["result_summary"]["numbering_sequence"]["consumed"] is True
+    assert sequence_rows[0]["next_number"] == "8"
+    operations = read_workflow_operations(resolver_services["operations_path"])
+    assert operations[-1]["result_summary"]["numbering_sequence_code"] == "VENDOR"
+    assert operations[-1]["result_summary"]["generated_document_number"] == "V-007"
+    assert operations[-1]["result_summary"]["currency_validation_source"] == "configured"
+    assert operations[-1]["result_summary"]["payment_terms_source"] == "configured"
+
+    with pytest.raises(HTTPException):
+        vendors.commit_create(
+            VendorCreateRequest(
+                vendor_number="",
+                vendor_name="",
+                vendor_type="Supplier",
+                payment_terms="NET30",
+                default_currency="USD",
+            ),
+            confirmation_header="true",
+        )
+    assert read_erp_csv(admin.data_root / "numbering_sequences.csv")[0]["next_number"] == "8"
+
+    manual_commit = vendors.commit_create(
+        VendorCreateRequest(
+            vendor_number="V-MANUAL",
+            vendor_name="Manual Vendor",
+            vendor_type="Supplier",
+            payment_terms="NET30",
+            default_currency="USD",
+        ),
+        confirmation_header="true",
+    )
+    assert manual_commit["result_summary"]["numbering_sequence"]["consumed"] is False
+    assert read_erp_csv(admin.data_root / "numbering_sequences.csv")[0]["next_number"] == "8"
+
+    with pytest.raises(HTTPException):
+        vendors.commit_create(
+            VendorCreateRequest(
+                vendor_number="V-007",
+                vendor_name="Duplicate Vendor",
+                vendor_type="Supplier",
+                payment_terms="NET30",
+                default_currency="USD",
+            ),
+            confirmation_header="true",
+        )
+    assert read_erp_csv(admin.data_root / "numbering_sequences.csv")[0]["next_number"] == "8"
+
+
+def test_purchase_requisition_preview_and_audit_include_approval_rule_metadata(
+    resolver_services: dict[str, Any],
+) -> None:
+    admin: AdminConfigService = resolver_services["admin"]
+    requisitions: PurchaseRequisitionsService = resolver_services["requisitions"]
+    write_config_rows(
+        admin,
+        "approval-rules",
+        [
+            config_row(approval_rule_id="APR-PR-LOW", rule_code="PR_LOW", rule_name="Low", module="Procurement", workflow="Purchase Requisitions", threshold_amount="0.00", currency="USD", approver_role="Buyer Manager", status="Active", effective_date="", retired_date=""),
+            config_row(approval_rule_id="APR-PR-HIGH", rule_code="PR_HIGH", rule_name="High", module="Procurement", workflow="Purchase Requisitions", threshold_amount="1000.00", currency="USD", approver_role="Procurement Director", status="Active", effective_date="", retired_date=""),
+        ],
+    )
+
+    preview = requisitions.preview_create(requisition_request())
+
+    assert preview["validation"]["valid"] is True
+    assert preview["preview"]["approval_rule_applied"]["rule_code"] == "PR_HIGH"
+    assert preview["preview"]["approval_rule_applied"]["threshold_amount"] == "1000.00"
+    assert preview["preview"]["approval_rule_applied"]["approver_role"] == "Procurement Director"
+
+    requisitions.commit_create(requisition_request(), confirmation_header="true")
+    operations = read_workflow_operations(resolver_services["operations_path"])
+    assert operations[-1]["result_summary"]["approval_rule_applied"] == "PR_HIGH"

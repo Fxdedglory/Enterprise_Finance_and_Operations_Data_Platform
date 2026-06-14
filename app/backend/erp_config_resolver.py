@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -251,6 +253,9 @@ class ERPConfigurationResolverService:
             "workflow": workflow,
             "amount": str(amount or ""),
             "currency": str(currency or "").upper(),
+            "rule_code": rule.get("rule_code", "") if rule else "",
+            "threshold_amount": rule.get("threshold_amount", "") if rule else "",
+            "approver_role": rule.get("approver_role", "") if rule else "",
             "approval_rule": rule or {},
             "message": "Approval rule resolved." if rule else "No Active approval rule matched this amount.",
         }
@@ -286,7 +291,7 @@ class ERPConfigurationResolverService:
     def get_module_setting(self, module: str, setting_key: str, default: Any | None = None) -> Any:
         return self.admin_config_service.get_module_setting(module, setting_key, default)
 
-    def module_setting_lookup(self, module: str, setting_key: str) -> dict[str, Any]:
+    def module_setting_lookup(self, module: str, setting_key: str, default: Any | None = None) -> dict[str, Any]:
         records = self._active_records("module-settings", "setting_key")
         record = next(
             (
@@ -302,16 +307,33 @@ class ERPConfigurationResolverService:
             "module": module,
             "setting_key": setting_key,
             "setting_value": record.get("setting_value", "") if record else "",
+            "default_value": default,
+            "effective_value": record.get("setting_value", "") if record else default,
+            "source": "configured" if record else "default",
             "setting": record or {},
             "message": "Module setting resolved." if record else "No Active module setting matched this lookup.",
         }
 
+    def module_setting_applied(self, module: str, setting_key: str, default: Any | None = None) -> dict[str, Any]:
+        return self.module_setting_lookup(module, setting_key, default)
+
     def validate_active_currency(self, currency: str, *, field: str = "currency") -> list[dict[str, Any]]:
-        active = self.get_active_currencies()
-        if not active:
-            return []
         code = str(currency or "").strip().upper()
-        if code in {record.get("currency_code", "").upper() for record in active}:
+        lookup = self.currency_validation_metadata(code)
+        if lookup["source"] == "configured":
+            return []
+        if lookup["source"] == "manual_allowed" and not lookup["active_configuration_exists"]:
+            return []
+        if lookup["source"] == "inactive":
+            return [
+                validation_error(
+                    field=field,
+                    code="inactive_currency",
+                    message="Currency is configured but not Active.",
+                    value=currency,
+                )
+            ]
+        if not lookup["active_configuration_exists"]:
             return []
         return [
             validation_error(
@@ -328,14 +350,21 @@ class ERPConfigurationResolverService:
         *,
         field: str = "payment_terms",
     ) -> list[dict[str, Any]]:
-        active = self.get_active_payment_terms()
-        if not active:
+        lookup = self.payment_terms_lookup(payment_terms)
+        if lookup["source"] == "configured":
             return []
-        value = str(payment_terms or "").strip().lower()
-        configured = {record.get("terms_code", "").lower() for record in active} | {
-            record.get("terms_name", "").lower() for record in active
-        }
-        if value in configured:
+        if lookup["source"] == "manual_allowed" and not lookup["active_configuration_exists"]:
+            return []
+        if lookup["source"] == "inactive":
+            return [
+                validation_error(
+                    field=field,
+                    code="inactive_payment_terms",
+                    message="Payment terms are configured but not Active.",
+                    value=payment_terms,
+                )
+            ]
+        if not lookup["active_configuration_exists"]:
             return []
         return [
             validation_error(
@@ -345,6 +374,239 @@ class ERPConfigurationResolverService:
                 value=payment_terms,
             )
         ]
+
+    def currency_validation_metadata(self, currency: str) -> dict[str, Any]:
+        code = str(currency or "").strip().upper()
+        records = self._records("currencies")
+        active = [record for record in records if record.get("status") == "Active"]
+        active_match = next((record for record in active if record.get("currency_code", "").upper() == code), None)
+        inactive_match = next(
+            (
+                record
+                for record in records
+                if record.get("currency_code", "").upper() == code
+                and record.get("status") != "Active"
+            ),
+            None,
+        )
+        if active_match:
+            source = "configured"
+        elif inactive_match:
+            source = "inactive"
+        else:
+            source = "manual_allowed"
+        return {
+            "currency": code,
+            "configured": active_match is not None,
+            "active_configuration_exists": bool(active),
+            "source": source,
+            "currency_record": active_match or inactive_match or {},
+            "message": "Active currency resolved." if active_match else "No Active currency matched; existing fallback applies.",
+        }
+
+    def payment_terms_lookup(self, payment_terms: str) -> dict[str, Any]:
+        value = str(payment_terms or "").strip()
+        normalized = value.lower()
+        records = self._records("payment-terms")
+        active = [record for record in records if record.get("status") == "Active"]
+        active_match = next(
+            (
+                record
+                for record in active
+                if record.get("terms_code", "").lower() == normalized
+                or record.get("terms_name", "").lower() == normalized
+            ),
+            None,
+        )
+        inactive_match = next(
+            (
+                record
+                for record in records
+                if (
+                    record.get("terms_code", "").lower() == normalized
+                    or record.get("terms_name", "").lower() == normalized
+                )
+                and record.get("status") != "Active"
+            ),
+            None,
+        )
+        record = active_match or inactive_match
+        source = "configured" if active_match else "inactive" if inactive_match else "manual_allowed"
+        return {
+            "payment_terms": value,
+            "configured": active_match is not None,
+            "active_configuration_exists": bool(active),
+            "source": source,
+            "terms_code": record.get("terms_code", "") if record else "",
+            "terms_name": record.get("terms_name", "") if record else "",
+            "due_days": str(self._parse_int(record.get("due_days"))) if record else "",
+            "discount_days": record.get("discount_days", "") if record else "",
+            "discount_percent": record.get("discount_percent", "") if record else "",
+            "payment_terms_record": record or {},
+            "message": "Active payment terms resolved." if active_match else "Payment terms use existing manual fallback.",
+        }
+
+    def payment_terms_metadata(
+        self,
+        payment_terms: str,
+        *,
+        document_date: str = "",
+        due_date: str = "",
+    ) -> dict[str, Any]:
+        lookup = self.payment_terms_lookup(payment_terms)
+        due_date_suggestion = self.suggest_due_date(document_date, payment_terms)
+        return {
+            **lookup,
+            "document_date": str(document_date or ""),
+            "due_date_supplied": str(due_date or ""),
+            "due_date_suggestion": due_date_suggestion,
+            "would_override_supplied_due_date": False,
+        }
+
+    def suggest_due_date(self, document_date: str, payment_terms: str) -> str:
+        lookup = self.payment_terms_lookup(payment_terms)
+        if lookup["source"] != "configured":
+            return ""
+        parsed_date = self._parse_date(document_date)
+        if not parsed_date:
+            return ""
+        return (parsed_date + timedelta(days=self._parse_int(lookup.get("due_days")))).isoformat()
+
+    def validate_active_tax_code(self, tax_code: str, *, field: str = "tax_code") -> list[dict[str, Any]]:
+        value = str(tax_code or "").strip()
+        if not value:
+            return []
+        lookup = self.tax_code_lookup(value)
+        if lookup["source"] == "configured":
+            return []
+        if lookup["source"] == "inactive":
+            return [
+                validation_error(
+                    field=field,
+                    code="inactive_tax_code",
+                    message="Tax code is configured but not Active.",
+                    value=tax_code,
+                )
+            ]
+        if not lookup["active_configuration_exists"]:
+            return []
+        return [
+            validation_error(
+                field=field,
+                code="unconfigured_tax_code",
+                message="Tax code must reference an Active ERP tax code when tax configuration is active.",
+                value=tax_code,
+            )
+        ]
+
+    def tax_code_lookup(self, tax_code: str) -> dict[str, Any]:
+        value = str(tax_code or "").strip()
+        normalized = value.lower()
+        records = self._records("tax-codes")
+        active = [record for record in records if record.get("status") == "Active"]
+        active_match = next((record for record in active if record.get("tax_code", "").lower() == normalized), None)
+        inactive_match = next(
+            (
+                record
+                for record in records
+                if record.get("tax_code", "").lower() == normalized
+                and record.get("status") != "Active"
+            ),
+            None,
+        )
+        record = active_match or inactive_match
+        source = "configured" if active_match else "inactive" if inactive_match else "manual_allowed"
+        normalized_rate = self._normalized_tax_rate(record.get("tax_rate", "")) if record else None
+        return {
+            "tax_code": value,
+            "configured": active_match is not None,
+            "active_configuration_exists": bool(active),
+            "source": source,
+            "tax_rate": record.get("tax_rate", "") if record else "",
+            "normalized_tax_rate": str(normalized_rate) if normalized_rate is not None else "",
+            "tax_type": record.get("tax_type", "") if record else "",
+            "tax_code_record": record or {},
+            "message": "Active tax code resolved." if active_match else "Tax code uses existing manual fallback.",
+        }
+
+    def tax_calculation_preview(
+        self,
+        tax_code: str,
+        taxable_amount: Any,
+        *,
+        supplied_tax_amount: Any = "",
+        field: str = "tax_code",
+    ) -> dict[str, Any]:
+        lookup = self.tax_code_lookup(tax_code)
+        errors = self.validate_active_tax_code(tax_code, field=field)
+        taxable = self._parse_decimal(taxable_amount)
+        supplied = self._parse_decimal(supplied_tax_amount) if str(supplied_tax_amount or "").strip() else None
+        calculated = None
+        if taxable is None:
+            errors.append(
+                validation_error(
+                    field="taxable_amount",
+                    code="invalid_amount",
+                    message="Taxable amount must be numeric.",
+                    value=taxable_amount,
+                )
+            )
+        if lookup["source"] == "configured":
+            rate = self._parse_decimal(lookup.get("normalized_tax_rate"))
+            if rate is not None and taxable is not None:
+                calculated = self._money(taxable * rate)
+        return {
+            **lookup,
+            "taxable_amount": str(taxable_amount or ""),
+            "supplied_tax_amount": str(supplied_tax_amount or ""),
+            "calculated_tax_amount": calculated or "",
+            "tax_amount_difference": self._money((supplied or Decimal("0")) - (self._parse_decimal(calculated) or Decimal("0")))
+            if calculated and supplied is not None
+            else "",
+            "would_override_supplied_tax_amount": False,
+            "valid": not errors,
+            "errors": errors,
+            "calculation_basis": "configured_tax_rate" if calculated else "manual_tax_amount",
+        }
+
+    def reason_code_source(
+        self,
+        reason_code: str,
+        *,
+        module: str = "",
+        workflow: str = "",
+        reason_type: str = "",
+    ) -> dict[str, Any]:
+        value = str(reason_code or "").strip()
+        matching_records = self._filter_reason_codes(
+            self._records("reason-codes"),
+            module=module,
+            workflow=workflow,
+            reason_type=reason_type,
+        )
+        active = [record for record in matching_records if record.get("status") == "Active"]
+        active_match = next((record for record in active if record.get("reason_code", "").lower() == value.lower()), None)
+        inactive_match = next(
+            (
+                record
+                for record in matching_records
+                if record.get("reason_code", "").lower() == value.lower()
+                and record.get("status") != "Active"
+            ),
+            None,
+        )
+        source = "configured" if active_match else "inactive" if inactive_match else "manual_allowed"
+        return {
+            "reason_code": value,
+            "configured": active_match is not None,
+            "active_configuration_exists": bool(active),
+            "source": source,
+            "module": module,
+            "workflow": workflow,
+            "reason_type": reason_type,
+            "reason_code_record": active_match or inactive_match or {},
+            "message": "Active reason code resolved." if active_match else "Reason code uses existing manual fallback.",
+        }
 
     def validate_active_reason_code(
         self,
@@ -428,3 +690,27 @@ class ERPConfigurationResolverService:
             return int(str(value or "0"))
         except ValueError:
             return 0
+
+    @staticmethod
+    def _parse_decimal(value: Any) -> Decimal | None:
+        try:
+            return Decimal(str(value or "0"))
+        except (InvalidOperation, ValueError):
+            return None
+
+    @staticmethod
+    def _parse_date(value: Any) -> date | None:
+        try:
+            return date.fromisoformat(str(value or ""))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _money(value: Decimal) -> str:
+        return str(value.quantize(Decimal("0.01")))
+
+    def _normalized_tax_rate(self, value: Any) -> Decimal | None:
+        rate = self._parse_decimal(value)
+        if rate is None:
+            return None
+        return rate / Decimal("100") if abs(rate) > Decimal("1") else rate

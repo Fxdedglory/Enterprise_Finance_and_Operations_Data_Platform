@@ -17,6 +17,7 @@ from app.backend.erp_admin_config import (
 )
 from app.backend.erp_cash_management import BANK_ACCOUNT_FIELDS
 from app.backend.erp_chart_of_accounts import CHART_OF_ACCOUNTS_FIELDS, ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fixed_asset_lifecycle import FIXED_ASSET_DISPOSAL_FIELDS
 from app.backend.erp_fixed_assets import FIXED_ASSET_FIELDS
 from app.backend.erp_inventory import ITEM_FIELDS
@@ -65,6 +66,8 @@ DIAGNOSTIC_SEVERITIES = {"Pass", "Warning", "Hard Blocker"}
 DIAGNOSTIC_STATUSES = {"Ready", "Needs Configuration", "Invalid Configuration", "Not Applicable"}
 SOURCE_WORKFLOW = "Accounting Configuration Diagnostics"
 REMEDIATION_WORKFLOW = "Accounting Configuration Remediation"
+DIAGNOSTICS_SEQUENCE_CODE = "ACCOUNTING_DIAGNOSTICS_RUN"
+REMEDIATION_SEQUENCE_CODE = "REMEDIATION_RUN"
 DEFAULT_ACTOR = "erp.admin@example.com"
 
 ACCOUNTING_REMEDIATION_RUN_FIELDS = [
@@ -465,6 +468,7 @@ class AccountingConfigurationService:
         posting_rule_templates_path: Path = ERP_DATA_ROOT / "posting_rule_templates.json",
         admin_config_service: AdminConfigService | None = None,
         accounts_service: ChartOfAccountsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.diagnostics_path = diagnostics_path
@@ -475,6 +479,11 @@ class AccountingConfigurationService:
         self.fixed_asset_disposals_path = fixed_asset_disposals_path
         self.admin_config_service = admin_config_service or AdminConfigService(accounts_path=accounts_path, workflow_operations_path=workflow_operations_path)
         self.accounts_service = accounts_service or ChartOfAccountsService(accounts_path=accounts_path, workflow_operations_path=workflow_operations_path)
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            admin_config_service=self.admin_config_service,
+            accounts_path=accounts_path,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.remediation_runs_path = (
             self.admin_config_service.data_root / "accounting_remediation_runs.csv"
             if remediation_runs_path == ERP_DATA_ROOT / "accounting_remediation_runs.csv"
@@ -665,7 +674,11 @@ class AccountingConfigurationService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._remediation_result_summary(run, actions),
+            result_summary={
+                **self._remediation_result_summary(run, actions),
+                "numbering_sequence_code": plan.get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": plan.get("numbering_sequence", {}).get("document_number", ""),
+            },
             timestamp=timestamp,
         )
         run["source_operation_id"] = audit_event["operation_id"]
@@ -673,11 +686,19 @@ class AccountingConfigurationService:
             action["source_operation_id"] = audit_event["operation_id"]
         self._write_remediation_runs([*self._read_remediation_runs(), run])
         self._write_remediation_actions([*self._read_remediation_actions(), *actions])
+        numbering = self._consume_numbering_sequence(preview, plan["actor"], audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"run": run, "actions": actions, "summary": self._remediation_result_summary(run, actions)},
+            result_summary={
+                "run": run,
+                "actions": actions,
+                "summary": self._remediation_result_summary(run, actions),
+                "numbering_sequence": numbering,
+            },
         )
 
     def preview_apply_remediation_plan(self, remediation_run_id: str, request: AccountingRemediationApplyRequest) -> dict[str, Any]:
@@ -894,7 +915,13 @@ class AccountingConfigurationService:
         return build_commit_response(context=context, audit_event=audit_event, result_summary={"run": run, "actions": actions})
 
     def preview_run(self, request: AccountingDiagnosticsRequest) -> dict[str, Any]:
-        run_number = self._run_number(request.diagnostic_run_number)
+        numbering = self._resolve_document_number(
+            request.diagnostic_run_number,
+            sequence_code=DIAGNOSTICS_SEQUENCE_CODE,
+            document_type="Accounting Diagnostics Run",
+            fallback_default=self._run_number(request.diagnostic_run_number),
+        )
+        run_number = numbering["document_number"]
         diagnostics = self._filtered(
             self._build_diagnostics(diagnostic_run_number=run_number, actor=request.actor or DEFAULT_ACTOR),
             {
@@ -916,6 +943,7 @@ class AccountingConfigurationService:
                 "diagnostic_run_number": run_number,
                 "diagnostics": diagnostics,
                 "summary": self._summary(diagnostics, run_number),
+                "numbering_sequence": numbering["numbering_sequence"],
             },
             impact_summary={
                 "persistence": str(self.diagnostics_path),
@@ -955,18 +983,25 @@ class AccountingConfigurationService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=summary,
+            result_summary={
+                **summary,
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+            },
             timestamp=timestamp,
         )
         operation_id = audit_event["operation_id"]
         for row in diagnostics:
             row["source_operation_id"] = operation_id
         self._write_persisted([*self._read_persisted(), *diagnostics])
+        numbering = self._consume_numbering_sequence(preview, actor, operation_id)
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"summary": summary, "diagnostics": diagnostics},
+            result_summary={"summary": summary, "diagnostics": diagnostics, "numbering_sequence": numbering},
         )
 
     def accounting_configuration_close_readiness_helper(self) -> dict[str, Any]:
@@ -1390,7 +1425,12 @@ class AccountingConfigurationService:
 
     def _build_remediation_plan(self, request: AccountingRemediationGenerateRequest) -> dict[str, Any]:
         actor = request.actor or DEFAULT_ACTOR
-        run_number = str(request.remediation_run_number or "").strip()
+        numbering = self._resolve_document_number(
+            request.remediation_run_number,
+            sequence_code=REMEDIATION_SEQUENCE_CODE,
+            document_type="Remediation Run",
+        )
+        run_number = numbering["document_number"]
         diagnostics, diagnostic_errors = self._diagnostics_for_remediation(request)
         filters = {
             "module": request.module.strip(),
@@ -1399,7 +1439,7 @@ class AccountingConfigurationService:
         }
         diagnostics = self._filtered(diagnostics, {**filters, "severity": "", "status": ""})
         actionable = [row for row in diagnostics if row.get("severity") in {"Hard Blocker", "Warning"} and row.get("status") != "Ready"]
-        actions = [self._remediation_action_from_diagnostic(row, request) for row in actionable]
+        actions = [self._remediation_action_from_diagnostic(row, request, run_number) for row in actionable]
         actions = [action for action in actions if action]
         summary_before = self._summary(diagnostics, request.diagnostic_run_number or "ACD-LIVE")
         validation_errors = [*diagnostic_errors]
@@ -1437,6 +1477,7 @@ class AccountingConfigurationService:
             "diagnostics": actionable,
             "templates": self._posting_rule_templates(),
             "summary": self._remediation_result_summary(run, actions),
+            "numbering_sequence": numbering["numbering_sequence"],
             "validation_errors": validation_errors,
         }
 
@@ -1459,12 +1500,13 @@ class AccountingConfigurationService:
         self,
         diagnostic: dict[str, Any],
         request: AccountingRemediationGenerateRequest,
+        run_number: str,
     ) -> dict[str, Any] | None:
         template = self._template_for_diagnostic(diagnostic)
         target_config_type = "posting_rule" if template else "manual_review"
         required_roles = template.get("required_account_roles", []) if template else []
         account_role = self._target_account_role(diagnostic, required_roles)
-        action_id = f"ACRA-{self._safe_token(request.remediation_run_number)}-{self._safe_token(diagnostic.get('accounting_diagnostic_id', diagnostic.get('check_code', '')))}"[:120]
+        action_id = f"ACRA-{self._safe_token(run_number)}-{self._safe_token(diagnostic.get('accounting_diagnostic_id', diagnostic.get('check_code', '')))}"[:120]
         proposed_account_code = self._selected_account_code(request, action_id, diagnostic.get("check_code", ""), account_role)
         proposed_account = self._accounts_by_code().get(proposed_account_code.lower()) if proposed_account_code else None
         validation_status = self._action_validation_status(target_config_type, account_role, proposed_account_code, proposed_account)
@@ -1474,7 +1516,7 @@ class AccountingConfigurationService:
             action_type = "manual_review"
         return {
             "remediation_action_id": action_id,
-            "remediation_run_id": f"ACR-{self._safe_token(request.remediation_run_number)}",
+            "remediation_run_id": f"ACR-{self._safe_token(run_number)}",
             "diagnostic_id": diagnostic.get("accounting_diagnostic_id", ""),
             "check_code": diagnostic.get("check_code", ""),
             "module": (template or diagnostic).get("module", ""),
@@ -1860,6 +1902,52 @@ class AccountingConfigurationService:
             action=action,
             record_type="accounting_remediation_run",
             record_id=record_id,
+        )
+
+    def _resolve_document_number(
+        self,
+        requested_number: str,
+        *,
+        sequence_code: str,
+        document_type: str,
+        fallback_default: str = "",
+    ) -> dict[str, Any]:
+        numbering = self.config_resolver_service.resolve_document_number(
+            requested_number,
+            sequence_code=sequence_code,
+            module="Administration",
+            document_type=document_type,
+        )
+        if numbering["document_number"] or not fallback_default:
+            return numbering
+        return {
+            "document_number": fallback_default,
+            "numbering_sequence": {
+                "source": "default",
+                "configured": False,
+                "sequence_code": "",
+                "document_number": fallback_default,
+                "consumes_on_commit": False,
+            },
+        }
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        sequence_code = numbering.get("sequence_code", "")
+        source_workflow = REMEDIATION_WORKFLOW if sequence_code == REMEDIATION_SEQUENCE_CODE else SOURCE_WORKFLOW
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=sequence_code,
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=source_workflow,
         )
 
     @staticmethod

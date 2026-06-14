@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_fixed_assets import FixedAssetsService
 from app.backend.erp_workflow import (
@@ -119,6 +120,7 @@ STATUS_ACTIONS = {
     "void": ("VOID_DEPRECIATION_SCHEDULE", "Voided"),
 }
 SOURCE_WORKFLOW = "Depreciation"
+NUMBERING_SEQUENCE_CODE = "DEPRECIATION_SCHEDULE"
 DEFAULT_ACTOR = "fixed.assets@example.com"
 ZERO_MONEY = Decimal("0.00")
 ONE_CENT = Decimal("0.01")
@@ -155,11 +157,17 @@ class FixedAssetsDepreciationService:
         fixed_assets_service: FixedAssetsService | None = None,
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.schedules_path = schedules_path
         self.lines_path = lines_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=schedules_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.fixed_assets_service = fixed_assets_service or FixedAssetsService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.accounts_service = accounts_service or ChartOfAccountsService(
@@ -333,7 +341,11 @@ class FixedAssetsDepreciationService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(schedule),
+            result_summary={
+                **self._result_summary(schedule),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+            },
             timestamp=timestamp,
         )
         header_record = self._stamp_schedule(
@@ -355,6 +367,9 @@ class FixedAssetsDepreciationService:
         ]
         self._write_schedules([*self._read_schedules_without_mutation(), header_record])
         self._write_lines([*self._read_lines_without_mutation(), *line_records])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
@@ -362,6 +377,7 @@ class FixedAssetsDepreciationService:
             result_summary={
                 "schedule": self._public_schedule(header_record),
                 "lines": [self._public_line(line) for line in line_records],
+                "numbering_sequence": numbering,
                 **self._result_summary(header_record),
             },
         )
@@ -618,11 +634,18 @@ class FixedAssetsDepreciationService:
         request: DepreciationScheduleGenerateRequest,
         asset: dict[str, Any] | None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        schedule_number = request.schedule_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.schedule_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Fixed Assets",
+            document_type="Depreciation Schedule",
+        )
+        schedule_number = numbering["document_number"]
         schedule_id = self._schedule_id(schedule_number)
         if not asset:
             start_date = request.depreciation_start_date.strip()
             schedule = self._blank_schedule(schedule_id, schedule_number, start_date, request.notes.strip())
+            schedule["_numbering_sequence"] = numbering["numbering_sequence"]
             return schedule, []
         depreciation_start_date = (
             request.depreciation_start_date.strip()
@@ -643,6 +666,7 @@ class FixedAssetsDepreciationService:
                 schedule_id=schedule_id,
             )
         schedule = self._schedule_with_line_totals(schedule, lines)
+        schedule["_numbering_sequence"] = numbering["numbering_sequence"]
         return schedule, lines
 
     def _updated_schedule(
@@ -1334,6 +1358,7 @@ class FixedAssetsDepreciationService:
                 "status_after": schedule["status"],
                 "depreciation_summary": self._depreciation_summary(schedule, lines),
                 "accounting_impact": self._accounting_impact(schedule),
+                "numbering_sequence": schedule.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "schedule_records_to_write": 1 if not validation_errors else 0,
@@ -1344,6 +1369,23 @@ class FixedAssetsDepreciationService:
                 "posted_reversal": "future_work",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _depreciation_summary(

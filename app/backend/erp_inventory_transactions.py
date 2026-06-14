@@ -1241,6 +1241,19 @@ class InventoryTransactionsService:
                 "status_before": status_before,
                 "status_after": header["status"],
                 "stock_balance_effect": projected_effect,
+                "reason_code_source": self.config_resolver_service.reason_code_source(
+                    header.get("reason_code", ""),
+                    module="Inventory",
+                    workflow=WORKFLOW_NAME,
+                    reason_type="Adjustment",
+                )
+                if header.get("transaction_type") == "Adjustment"
+                else {},
+                "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                    "Inventory",
+                    "allow_negative_stock",
+                    default="warehouse",
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) if not validation_errors else 0,
@@ -1292,6 +1305,21 @@ class InventoryTransactionsService:
                 }
             ),
             "stock_balance_effect": self._stock_balance_effect(transaction, lines),
+            "reason_code_source": self.config_resolver_service.reason_code_source(
+                transaction.get("reason_code", ""),
+                module="Inventory",
+                workflow=WORKFLOW_NAME,
+                reason_type="Adjustment",
+            ).get("source")
+            if transaction.get("transaction_type") == "Adjustment"
+            else "",
+            "module_settings_applied": {
+                "allow_negative_stock": self.config_resolver_service.module_setting_applied(
+                    "Inventory",
+                    "allow_negative_stock",
+                    default="warehouse",
+                ).get("effective_value"),
+            },
         }
 
     def _stock_balance_effect(

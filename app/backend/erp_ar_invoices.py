@@ -145,6 +145,7 @@ class ARInvoiceCreateRequest(BaseModel):
     period_id: str = ""
     payment_terms: str = "Net 30"
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str = "0.00"
     shipping_amount: str = "0.00"
     discount_amount: str = "0.00"
@@ -163,6 +164,7 @@ class ARInvoiceUpdateRequest(BaseModel):
     period_id: str = ""
     payment_terms: str = "Net 30"
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str = "0.00"
     shipping_amount: str = "0.00"
     discount_amount: str = "0.00"
@@ -385,7 +387,10 @@ class ARInvoicesService:
         preview_lines = preview["preview"]["lines"]
         preview_distributions = preview["preview"]["distributions"]
         context = self._context("CREATE_AR_INVOICE", preview["record_id"])
-        result_summary = self._result_summary(invoice)
+        result_summary = {
+            **self._result_summary(invoice),
+            **self._configuration_result_summary(preview),
+        }
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -710,6 +715,17 @@ class ARInvoicesService:
             "source_operation_id": "",
         }
         record = self._record_with_totals(record, lines)
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["invoice_date"],
+            due_date=record["due_date"],
+        )
         record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
@@ -737,7 +753,19 @@ class ARInvoicesService:
             "credit_hold_override_reason": request.credit_hold_override_reason.strip(),
             "notes": request.notes.strip(),
         }
-        return self._record_with_totals(record, lines), lines
+        record = self._record_with_totals(record, lines)
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["invoice_date"],
+            due_date=record["due_date"],
+        )
+        return record, lines
 
     def _build_lines(
         self,
@@ -971,6 +999,7 @@ class ARInvoicesService:
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record.get("currency", "")))
         errors.extend(self.config_resolver_service.validate_active_payment_terms(record.get("payment_terms", "")))
+        errors.extend(self.config_resolver_service.validate_active_tax_code(record.get("_tax_code", "")))
         errors.extend(self._validate_customer(record.get("customer_id", "")))
         errors.extend(self._validate_amounts(record, lines))
         errors.extend(self._validate_lines(lines))
@@ -1387,6 +1416,14 @@ class ARInvoicesService:
                 "accounting_impact": self._accounting_impact(record, distributions),
                 "open_balance_after_commit": record["open_amount"] if record["status"] == "Posted" else "0.00",
                 "numbering_sequence": record.get("_numbering_sequence", {}),
+                "payment_terms_metadata": record.get("_payment_terms_metadata", {}),
+                "tax_code_applied": record.get("_tax_calculation", {}),
+                "tax_calculation_basis": record.get("_tax_calculation", {}).get("calculation_basis", "manual_tax_amount"),
+                "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                    "Accounts Receivable",
+                    "require_credit_hold_override",
+                    default=False,
+                ),
                 "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
                     module="Accounts Receivable",
                     workflow=SOURCE_WORKFLOW,
@@ -1561,6 +1598,20 @@ class ARInvoicesService:
             "posting_date": invoice["posting_date"],
             "period_id": invoice["period_id"],
             "credit_hold_override": invoice["credit_hold_override"],
+        }
+
+    @staticmethod
+    def _configuration_result_summary(preview: dict[str, Any]) -> dict[str, Any]:
+        metadata = preview["preview"]
+        return {
+            "numbering_sequence_code": metadata.get("numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": metadata.get("numbering_sequence", {}).get("document_number", ""),
+            "payment_terms_source": metadata.get("payment_terms_metadata", {}).get("source", ""),
+            "tax_code_applied": metadata.get("tax_code_applied", {}).get("tax_code", ""),
+            "approval_rule_applied": metadata.get("approval_rule_applied", {}).get("rule_code", ""),
+            "module_settings_applied": {
+                "require_credit_hold_override": metadata.get("module_setting_applied", {}).get("effective_value", ""),
+            },
         }
 
     def _find_customer(self, customer_id_or_number: str) -> dict[str, Any] | None:

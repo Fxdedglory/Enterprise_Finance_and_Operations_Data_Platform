@@ -132,6 +132,8 @@ LIFECYCLE_ACTIONS = {
 DISPOSAL_METHODS = {"Sale", "Scrap", "Donation", "Retirement", "Trade-In", "Loss/Theft", "Other"}
 TRANSFER_WORKFLOW = "Asset Transfers"
 DISPOSAL_WORKFLOW = "Asset Disposals"
+TRANSFER_SEQUENCE_CODE = "FIXED_ASSET_TRANSFER"
+DISPOSAL_SEQUENCE_CODE = "FIXED_ASSET_DISPOSAL"
 DEFAULT_ACTOR = "fixed.assets@example.com"
 ZERO_MONEY = Decimal("0.00")
 
@@ -222,6 +224,7 @@ class FixedAssetTransfersService:
             workflow_operations_path=workflow_operations_path,
         )
         self.fixed_assets_service = fixed_assets_service or FixedAssetsService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.workflow_operations_path = workflow_operations_path
@@ -298,7 +301,12 @@ class FixedAssetTransfersService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(transfer),
+            result_summary={
+                **self._result_summary(transfer),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+                "reason_code_source": preview["preview"].get("reason_code_source", {}).get("source", ""),
+            },
             timestamp=timestamp,
         )
         record = self._stamp_transfer(
@@ -309,11 +317,20 @@ class FixedAssetTransfersService:
             created=True,
         )
         self._write_transfers([*self._read_transfers_without_mutation(), record])
+        numbering = self._consume_numbering_sequence(
+            preview,
+            actor=actor,
+            operation_id=audit_event["operation_id"],
+            default_sequence_code=TRANSFER_SEQUENCE_CODE,
+            source_workflow=TRANSFER_WORKFLOW,
+        )
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"fixed_asset_transfer": self._public_transfer(record)},
+            result_summary={"fixed_asset_transfer": self._public_transfer(record), "numbering_sequence": numbering},
         )
 
     def preview_update(
@@ -513,13 +530,19 @@ class FixedAssetTransfersService:
         request: FixedAssetTransferCreateRequest,
         asset: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        transfer_number = request.transfer_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.transfer_number,
+            sequence_code=TRANSFER_SEQUENCE_CODE,
+            module="Fixed Assets",
+            document_type="Fixed Asset Transfer",
+        )
+        transfer_number = numbering["document_number"]
         asset_id = asset["asset_id"] if asset else request.asset_id.strip()
         asset_number = asset["asset_number"] if asset else request.asset_number.strip()
         from_location = asset.get("location", "") if asset else ""
         from_department = asset.get("department", "") if asset else ""
         from_custodian = asset.get("custodian", "") if asset else ""
-        return {
+        record = {
             "fixed_asset_transfer_id": self._transfer_id(transfer_number),
             "transfer_number": transfer_number,
             "asset_id": asset_id,
@@ -555,6 +578,8 @@ class FixedAssetTransfersService:
             "source_workflow": TRANSFER_WORKFLOW,
             "source_operation_id": "",
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record
 
     def _updated_transfer(
         self,
@@ -865,6 +890,13 @@ class FixedAssetTransfersService:
                     "from_custodian": public_transfer["from_custodian"],
                     "to_custodian": public_transfer["to_custodian"],
                 },
+                "numbering_sequence": transfer.get("_numbering_sequence", {}),
+                "reason_code_source": self.config_resolver_service.reason_code_source(
+                    public_transfer.get("reason_code", ""),
+                    module="Fixed Assets",
+                    workflow=TRANSFER_WORKFLOW,
+                    reason_type="Transfer",
+                ),
             },
             impact_summary={
                 "transfer_records_to_write": 1 if not validation_errors else 0,
@@ -878,6 +910,26 @@ class FixedAssetTransfersService:
         if preview["validation"]["valid"]:
             return
         raise HTTPException(status_code=422, detail=preview["validation"])
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        *,
+        actor: str,
+        operation_id: str,
+        default_sequence_code: str,
+        source_workflow: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", default_sequence_code),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=source_workflow,
+        )
 
     def _context(self, action: str, record_id: str) -> WorkflowContext:
         return WorkflowContext(
@@ -1009,6 +1061,7 @@ class FixedAssetDisposalsService:
             workflow_operations_path=workflow_operations_path,
         )
         self.fixed_assets_service = fixed_assets_service or FixedAssetsService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.depreciation_service = depreciation_service
@@ -1194,7 +1247,12 @@ class FixedAssetDisposalsService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(disposal),
+            result_summary={
+                **self._result_summary(disposal),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+                "approval_rule_applied": preview["preview"].get("approval_rule_applied", {}).get("rule_code", ""),
+            },
             timestamp=timestamp,
         )
         record = self._stamp_disposal(
@@ -1205,11 +1263,20 @@ class FixedAssetDisposalsService:
             created=True,
         )
         self._write_disposals([*self._read_disposals_without_mutation(), record])
+        numbering = self._consume_numbering_sequence(
+            preview,
+            actor=actor,
+            operation_id=audit_event["operation_id"],
+            default_sequence_code=DISPOSAL_SEQUENCE_CODE,
+            source_workflow=DISPOSAL_WORKFLOW,
+        )
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"fixed_asset_disposal": self._public_disposal(record)},
+            result_summary={"fixed_asset_disposal": self._public_disposal(record), "numbering_sequence": numbering},
         )
 
     def preview_update(
@@ -1409,13 +1476,19 @@ class FixedAssetDisposalsService:
         request: FixedAssetDisposalCreateRequest,
         asset: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        disposal_number = request.disposal_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.disposal_number,
+            sequence_code=DISPOSAL_SEQUENCE_CODE,
+            module="Fixed Assets",
+            document_type="Fixed Asset Disposal",
+        )
+        disposal_number = numbering["document_number"]
         proceeds = self._parse_money(request.disposal_proceeds)
         costs = self._parse_money(request.disposal_costs)
         book_value = self._book_value_for_asset(asset)
         net_book_value = self._parse_money(book_value.get("net_book_value", "0.00")) or ZERO_MONEY
         gain_loss = (proceeds or ZERO_MONEY) - (costs or ZERO_MONEY) - net_book_value
-        return {
+        record = {
             "fixed_asset_disposal_id": self._disposal_id(disposal_number),
             "disposal_number": disposal_number,
             "asset_id": asset["asset_id"] if asset else request.asset_id.strip(),
@@ -1462,6 +1535,8 @@ class FixedAssetDisposalsService:
             "_disposal_proceeds_valid": proceeds is not None,
             "_disposal_costs_valid": costs is not None,
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record
 
     def _updated_disposal(
         self,
@@ -1972,6 +2047,13 @@ class FixedAssetDisposalsService:
                     else public_disposal["net_book_value_before_disposal"],
                 },
                 "accounting_impact": self._accounting_impact(public_disposal),
+                "numbering_sequence": disposal.get("_numbering_sequence", {}),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Fixed Assets",
+                    workflow=DISPOSAL_WORKFLOW,
+                    amount=public_disposal.get("disposal_proceeds", "0.00"),
+                    currency="",
+                ),
             },
             impact_summary={
                 "disposal_records_to_write": 1 if not validation_errors else 0,
@@ -2000,6 +2082,26 @@ class FixedAssetDisposalsService:
         if preview["validation"]["valid"]:
             return
         raise HTTPException(status_code=422, detail=preview["validation"])
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        *,
+        actor: str,
+        operation_id: str,
+        default_sequence_code: str,
+        source_workflow: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", default_sequence_code),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=source_workflow,
+        )
 
     def _context(self, action: str, record_id: str) -> WorkflowContext:
         return WorkflowContext(

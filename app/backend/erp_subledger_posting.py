@@ -448,6 +448,8 @@ class SubledgerPostingService:
                 "exceptions": preview["exceptions"],
                 "journal_previews": preview["journal_previews"],
                 "numbering_sequence": preview["numbering_sequence"],
+                "approval_rule_applied": preview["approval_rule_applied"],
+                "module_setting_applied": preview["module_setting_applied"],
             },
             impact_summary=self._impact_summary(preview["run"], preview["exceptions"], preview["journal_previews"]),
             validation_errors=preview["validation_errors"],
@@ -784,6 +786,17 @@ class SubledgerPostingService:
             "exceptions": exceptions,
             "journal_previews": journal_previews,
             "numbering_sequence": numbering["numbering_sequence"],
+            "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                module="General Ledger",
+                workflow=SOURCE_WORKFLOW,
+                amount=self._format_money(total_debit),
+                currency="",
+            ),
+            "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                "General Ledger",
+                "require_subledger_posting_before_close",
+                default=True,
+            ),
             "validation_errors": validation_errors,
         }
 
@@ -1908,6 +1921,19 @@ class SubledgerPostingService:
                 }
                 for link in links
             ],
+            "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                module="General Ledger",
+                workflow=SOURCE_WORKFLOW,
+                amount=run.get("total_debit", "0.00"),
+                currency="",
+            ).get("rule_code", ""),
+            "module_settings_applied": {
+                "require_subledger_posting_before_close": self.config_resolver_service.module_setting_applied(
+                    "General Ledger",
+                    "require_subledger_posting_before_close",
+                    default=True,
+                ).get("effective_value"),
+            },
         }
 
     def _consume_numbering_sequence(

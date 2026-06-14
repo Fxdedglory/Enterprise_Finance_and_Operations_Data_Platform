@@ -70,6 +70,7 @@ ALLOWED_STATUS_TRANSITIONS = {
 }
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Customer Management"
+NUMBERING_SEQUENCE_CODE = "CUSTOMER"
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
 ZERO_MONEY = Decimal("0.00")
@@ -199,7 +200,13 @@ class CustomerManagementService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._audit_result_summary(customer),
+            result_summary={
+                **self._audit_result_summary(customer),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+                "currency_validation_source": preview["preview"].get("currency_validation", {}).get("source", ""),
+                "payment_terms_source": preview["preview"].get("payment_terms_metadata", {}).get("source", ""),
+            },
             timestamp=timestamp,
         )
         record = {
@@ -212,11 +219,14 @@ class CustomerManagementService:
             "source_operation_id": audit_event["operation_id"],
         }
         self._write_customers([*customers, record])
+        numbering = self._consume_numbering_sequence(preview, request.actor or DEFAULT_ACTOR, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"customer": self._from_csv(self._to_csv(record))},
+            result_summary={"customer": self._from_csv(self._to_csv(record)), "numbering_sequence": numbering},
         )
 
     def preview_update(self, customer_id: str, request: CustomerUpdateRequest) -> dict[str, Any]:
@@ -409,12 +419,18 @@ class CustomerManagementService:
         )
 
     def _new_record(self, request: CustomerCreateRequest) -> dict[str, Any]:
-        customer_number = request.customer_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.customer_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Accounts Receivable",
+            document_type="Customer",
+        )
+        customer_number = numbering["document_number"]
         status = request.status.strip() or "Draft"
         credit_limit = self._normalize_money(request.credit_limit)
         billing_country = request.billing_country.strip()
         shipping_country = request.shipping_country.strip() or billing_country
-        return {
+        record = {
             "customer_id": self._customer_id(customer_number),
             "customer_number": customer_number,
             "customer_name": request.customer_name.strip(),
@@ -447,6 +463,10 @@ class CustomerManagementService:
             "source_operation_id": "",
             "_credit_limit_valid": self._parse_money(request.credit_limit) is not None,
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(record["payment_terms"])
+        record["_currency_validation"] = self.config_resolver_service.currency_validation_metadata(record["default_currency"])
+        return record
 
     def _validate_create(
         self,
@@ -609,12 +629,37 @@ class CustomerManagementService:
                 "invoice_eligible_after_commit": status_after in INVOICE_ELIGIBLE_STATUSES,
                 "credit_hold_after_commit": status_after == "Credit Hold",
                 "balance_summary": self._balance_summary(customer),
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "currency_validation": record.get("_currency_validation", {}),
+                "payment_terms_metadata": record.get("_payment_terms_metadata", {}),
+                "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                    "Accounts Receivable",
+                    "require_credit_hold_override",
+                    default=False,
+                ),
             },
             impact_summary={
                 "records_to_write": 1 if not validation_errors else 0,
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

@@ -1103,6 +1103,11 @@ class PaymentRunsService:
                     amount=run.get("total_payment_amount", "0.00"),
                     currency=run.get("currency", ""),
                 ),
+                "module_setting_applied": self.config_resolver_service.module_setting_applied(
+                    "Accounts Payable",
+                    "require_payment_reference_for_paid_runs",
+                    default=True,
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) if not validation_errors else 0,
@@ -1230,6 +1235,13 @@ class PaymentRunsService:
             "total_payment_amount": run["total_payment_amount"],
             "affected_invoice_ids": [line["ap_invoice_id"] for line in lines],
             "payment_status_updates": payment_status_updates,
+            "module_settings_applied": {
+                "require_payment_reference_for_paid_runs": self.config_resolver_service.module_setting_applied(
+                    "Accounts Payable",
+                    "require_payment_reference_for_paid_runs",
+                    default=True,
+                ).get("effective_value"),
+            },
         }
 
     def _invoice_status_update_map(self, action: str, lines: list[dict[str, Any]]) -> dict[str, str]:

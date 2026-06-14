@@ -174,6 +174,7 @@ class APInvoiceCreateRequest(BaseModel):
     period_id: str = ""
     payment_terms: str = "Net 30"
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str = "0.00"
     shipping_amount: str = "0.00"
     hold_reason: str = ""
@@ -193,6 +194,7 @@ class APInvoiceUpdateRequest(BaseModel):
     period_id: str = ""
     payment_terms: str = "Net 30"
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str = "0.00"
     shipping_amount: str = "0.00"
     hold_reason: str = ""
@@ -411,7 +413,10 @@ class APInvoicesService:
         preview_lines = preview["preview"]["lines"]
         preview_matches = preview["preview"]["matches"]
         context = self._context("CREATE_AP_INVOICE", preview["record_id"])
-        result_summary = self._result_summary(invoice)
+        result_summary = {
+            **self._result_summary(invoice),
+            **self._configuration_result_summary(preview),
+        }
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -756,6 +761,17 @@ class APInvoicesService:
             "source_operation_id": "",
         }
         record = self._record_with_totals(record, lines)
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["invoice_date"],
+            due_date=record["due_date"],
+        )
         record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
@@ -785,7 +801,19 @@ class APInvoicesService:
             "match_status": match_status,
             "hold_reason": request.hold_reason.strip(),
         }
-        return self._record_with_totals(record, lines), lines
+        record = self._record_with_totals(record, lines)
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["invoice_date"],
+            due_date=record["due_date"],
+        )
+        return record, lines
 
     def _build_lines(
         self,
@@ -1092,6 +1120,7 @@ class APInvoicesService:
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record.get("currency", "")))
         errors.extend(self.config_resolver_service.validate_active_payment_terms(record.get("payment_terms", "")))
+        errors.extend(self.config_resolver_service.validate_active_tax_code(record.get("_tax_code", "")))
         errors.extend(self._validate_vendor(record.get("vendor_id", "")))
         errors.extend(self._validate_amounts(record, lines))
         errors.extend(self._validate_lines(record, lines))
@@ -1596,6 +1625,9 @@ class APInvoicesService:
                 "status_after": record["status"],
                 "accounting_impact": self._accounting_impact(record, lines),
                 "numbering_sequence": record.get("_numbering_sequence", {}),
+                "payment_terms_metadata": record.get("_payment_terms_metadata", {}),
+                "tax_code_applied": record.get("_tax_calculation", {}),
+                "tax_calculation_basis": record.get("_tax_calculation", {}).get("calculation_basis", "manual_tax_amount"),
                 "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
                     module="Accounts Payable",
                     workflow=SOURCE_WORKFLOW,
@@ -1765,6 +1797,17 @@ class APInvoicesService:
             "payment_status": invoice["payment_status"],
             "po_id": invoice["po_id"],
             "receipt_id": invoice["receipt_id"],
+        }
+
+    @staticmethod
+    def _configuration_result_summary(preview: dict[str, Any]) -> dict[str, Any]:
+        metadata = preview["preview"]
+        return {
+            "numbering_sequence_code": metadata.get("numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": metadata.get("numbering_sequence", {}).get("document_number", ""),
+            "payment_terms_source": metadata.get("payment_terms_metadata", {}).get("source", ""),
+            "tax_code_applied": metadata.get("tax_code_applied", {}).get("tax_code", ""),
+            "approval_rule_applied": metadata.get("approval_rule_applied", {}).get("rule_code", ""),
         }
 
     def _is_payment_eligible_record(self, invoice: dict[str, Any]) -> bool:

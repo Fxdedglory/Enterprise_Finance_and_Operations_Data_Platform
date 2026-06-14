@@ -490,13 +490,17 @@ def default_taxonomy() -> dict[str, Any]:
             "analytics_subject_area": "Administration",
             "metadata_semantics": [
                 "document numbering consumption appears in parent workflow audit result_summary when a configured sequence is consumed.",
+                "payment_terms_source and due-date suggestion metadata identify configured payment terms without overriding supplied dates.",
+                "tax_code_applied metadata identifies configured tax-code lookup and safe calculated tax preview values without overriding supplied tax amounts.",
+                "reason_code_source metadata identifies configured, inactive, or manual fallback reason-code usage.",
                 "approval_rule_applied preview metadata identifies matched threshold rules without bypassing approval workflows.",
+                "module_settings_applied metadata identifies configured or defaulted module setting evidence.",
             ],
         }
     )
     return {
         "status": "ok",
-        "version": "ERP-15-01",
+        "version": "ERP-15-02",
         "subject_areas": subject_areas,
         "entries": entries,
     }

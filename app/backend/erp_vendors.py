@@ -63,6 +63,7 @@ ALLOWED_STATUS_TRANSITIONS = {
 }
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Vendor Management"
+NUMBERING_SEQUENCE_CODE = "VENDOR"
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
 
@@ -177,6 +178,10 @@ class VendorManagementService:
             "operation": "created",
             "transaction_eligible": preview["preview"]["transaction_eligible_after_commit"],
             "banking_reference_supplied": bool(preview["preview"]["vendor"]["banking_reference"]),
+            "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+            "currency_validation_source": preview["preview"].get("currency_validation", {}).get("source", ""),
+            "payment_terms_source": preview["preview"].get("payment_terms_metadata", {}).get("source", ""),
         }
         audit_event = create_audit_event(
             context=context,
@@ -199,11 +204,14 @@ class VendorManagementService:
             "source_operation_id": audit_event["operation_id"],
         }
         self._write_vendors([*vendors, record])
+        numbering = self._consume_numbering_sequence(preview, request.actor or DEFAULT_ACTOR, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"vendor": self._from_csv(self._to_csv(record))},
+            result_summary={"vendor": self._from_csv(self._to_csv(record)), "numbering_sequence": numbering},
         )
 
     def preview_update(self, vendor_id: str, request: VendorUpdateRequest) -> dict[str, Any]:
@@ -383,9 +391,15 @@ class VendorManagementService:
         )
 
     def _new_record(self, request: VendorCreateRequest) -> dict[str, Any]:
-        vendor_number = request.vendor_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.vendor_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Accounts Payable",
+            document_type="Vendor",
+        )
+        vendor_number = numbering["document_number"]
         status = request.status.strip() or "Draft"
-        return {
+        record = {
             "vendor_id": self._vendor_id(vendor_number),
             "vendor_number": vendor_number,
             "vendor_name": request.vendor_name.strip(),
@@ -411,6 +425,10 @@ class VendorManagementService:
             "source_workflow": SOURCE_WORKFLOW,
             "source_operation_id": "",
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(record["payment_terms"])
+        record["_currency_validation"] = self.config_resolver_service.currency_validation_metadata(record["default_currency"])
+        return record
 
     def _validate_create(
         self,
@@ -539,12 +557,32 @@ class VendorManagementService:
                 "status_before": status_before,
                 "status_after": status_after,
                 "transaction_eligible_after_commit": status_after in TRANSACTION_ELIGIBLE_STATUSES,
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "currency_validation": record.get("_currency_validation", {}),
+                "payment_terms_metadata": record.get("_payment_terms_metadata", {}),
             },
             impact_summary={
                 "records_to_write": 1 if not validation_errors else 0,
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

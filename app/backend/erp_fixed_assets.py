@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -96,6 +97,7 @@ ALLOWED_STATUS_TRANSITIONS = {
     "Disposed": set(),
 }
 SOURCE_WORKFLOW = "Asset Register and Acquisition"
+NUMBERING_SEQUENCE_CODE = "FIXED_ASSET"
 DEFAULT_ACTOR = "fixed.assets@example.com"
 ZERO_MONEY = Decimal("0.00")
 
@@ -183,6 +185,7 @@ class FixedAssetsService:
         assets_path: Path = ERP_DATA_ROOT / "fixed_assets.csv",
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.assets_path = assets_path
@@ -191,6 +194,11 @@ class FixedAssetsService:
         )
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService(
             workflow_operations_path=workflow_operations_path
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=assets_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
 
@@ -300,7 +308,11 @@ class FixedAssetsService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(asset),
+            result_summary={
+                **self._result_summary(asset),
+                "numbering_sequence_code": preview["preview"].get("numbering_sequence", {}).get("sequence_code", ""),
+                "generated_document_number": preview["preview"].get("numbering_sequence", {}).get("document_number", ""),
+            },
             timestamp=timestamp,
         )
         record = self._stamp_asset(
@@ -311,11 +323,14 @@ class FixedAssetsService:
             created=True,
         )
         self._write_assets([*self._read_assets_without_mutation(), record])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"fixed_asset": self._public_asset(record)},
+            result_summary={"fixed_asset": self._public_asset(record), "numbering_sequence": numbering},
         )
 
     def preview_update(self, asset_id: str, request: FixedAssetUpdateRequest) -> dict[str, Any]:
@@ -523,7 +538,13 @@ class FixedAssetsService:
         self._write_assets([record if asset["asset_id"] == asset_id else asset for asset in assets])
 
     def _new_asset(self, request: FixedAssetCreateRequest) -> dict[str, Any]:
-        asset_number = request.asset_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.asset_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Fixed Assets",
+            document_type="Fixed Asset",
+        )
+        asset_number = numbering["document_number"]
         acquisition_cost = self._parse_money(request.acquisition_cost)
         salvage_value = self._parse_money(request.salvage_value)
         depreciation_method = request.depreciation_method.strip() or "Straight Line"
@@ -531,7 +552,7 @@ class FixedAssetsService:
         depreciation_start = request.depreciation_start_date.strip() or (
             placed_date if depreciation_method != "None" and placed_date else ""
         )
-        return self._asset_with_amounts(
+        asset = self._asset_with_amounts(
             {
                 "asset_id": self._asset_id(asset_number),
                 "asset_number": asset_number,
@@ -586,6 +607,8 @@ class FixedAssetsService:
                 else depreciation_method == "None",
             }
         )
+        asset["_numbering_sequence"] = numbering["numbering_sequence"]
+        return asset
 
     def _updated_asset(self, current: dict[str, Any], request: FixedAssetUpdateRequest) -> dict[str, Any]:
         asset = self._new_asset(
@@ -1057,6 +1080,7 @@ class FixedAssetsService:
                 "book_value": self.asset_book_value(public_asset["asset_id"]) or self._book_value_from_asset(public_asset),
                 "depreciation_readiness": self._depreciation_readiness(public_asset),
                 "accounting_impact": self._accounting_impact(public_asset),
+                "numbering_sequence": asset.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "records_to_write": 1 if not validation_errors else 0,
@@ -1065,6 +1089,23 @@ class FixedAssetsService:
                 "gl_journal": "future_work",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _accounting_impact(self, asset: dict[str, Any]) -> dict[str, Any]:

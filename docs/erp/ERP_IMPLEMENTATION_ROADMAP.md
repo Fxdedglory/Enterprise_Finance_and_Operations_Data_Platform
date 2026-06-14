@@ -63,6 +63,7 @@ Already present:
 - ERP-14-01 Accounting Configuration Diagnostics with posting rule metadata extension, setup coverage, posting-rule resolver, persisted diagnostic evidence, Subledger Posting diagnostic references, Financial Close blockers/warnings, RBAC, analytics taxonomy, and ERP Administration UI.
 - ERP-14-02 Accounting Configuration Guided Remediation with posting-rule templates, remediation run/action persistence, generate/apply/skip/cancel preview and commit workflows, safe posting-rule updates, RBAC, analytics taxonomy, and ERP Administration wizard UI.
 - ERP-15-01 Enterprise Configuration Integration Phase 1 with shared configuration resolver helpers, read-only resolver endpoints, safe document-number previews, confirmed-commit sequence consumption, Active configuration validation, approval-rule metadata, posting-rule resolver visibility, ERP Administration diagnostics panel, and analytics taxonomy coverage.
+- ERP-15-02 Enterprise Configuration Integration Phase 2 with broader safe numbering coverage, payment terms due-date metadata, tax code lookup/calculation preview, reason-code source metadata, module setting default/configured evidence, expanded approval-rule metadata, and richer audit summary configuration evidence.
 
 Not present yet:
 
@@ -1519,9 +1520,35 @@ Explicitly not implemented in ERP-15-01:
 - Analytics warehouse or BI integration.
 - New RBAC permissions beyond the existing local-header role model.
 
+## ERP-15-02 Enterprise Configuration Integration Phase 2
+
+ERP-15-02 implemented:
+
+- Resolver helper hardening for empty-configuration fallback behavior, inactive/retired rejection where configuration exists, payment terms due-date suggestions, active tax code validation, tax amount preview calculations, reason-code source lookup, approval-rule summary fields, and module-setting configured/default source metadata.
+- Read-only resolver endpoints for payment-term due-date preview, tax calculation preview, and reason-code source lookup in addition to the Phase 1 catalog, next-number, approval, posting-rule, and module-setting endpoints.
+- Expanded safe numbering sequence support for Vendors, Customers, Purchase Requisitions, Receipts, Bank Statements, Bank Reconciliations, Fixed Assets, Depreciation Schedules, Fixed Asset Transfers, Fixed Asset Disposals, Accounting Diagnostics Runs, and Remediation Runs.
+- Optional `tax_code` validation and tax calculation preview metadata for AP Invoices, AR Invoices, and Purchase Orders while preserving user-supplied `tax_amount`.
+- Payment terms metadata and due-date suggestions for Vendor, Customer, Purchase Order, AP Invoice, and AR Invoice previews without overwriting supplied due dates.
+- Reason-code source metadata for selected Inventory, Cash/Bank, and Fixed Asset lifecycle paths that already carry reason fields.
+- Low-risk module setting metadata for negative stock, credit hold override, direct final close, paid-run payment reference, bank statement approval, and subledger-before-close behavior.
+- ERP Administration resolver panel lookup forms for next number, payment terms due date, tax calculation, approval rule, reason-code source, module setting, and posting rule without exposing raw JSON.
+- Audit `result_summary` evidence where practical for numbering sequence code/number, currency validation source, payment terms source, tax code applied, reason-code source, approval rule applied, and module settings applied.
+
+ERP-15-02 validation:
+
+- Focused resolver tests cover read-only resolver endpoints, empty configuration fallbacks, configured/inactive payment terms, tax code, reason code, module-setting behavior, vendor numbering preview/commit/failure/manual/duplicate behavior, and purchase requisition approval-rule audit evidence.
+- Existing workflow and simulator validation remains required through preflight, pytest, frontend build, and whitespace checks.
+- RBAC permissions remain unchanged; resolver endpoints are read-only and mutating Administration changes remain protected by the existing ERP Admin permissions.
+
+Explicitly not implemented in ERP-15-02:
+
+- Full workflow rewrites, external integrations, database persistence, analytics warehouse integration, or removal of valid manual override behavior.
+- Automatic approval routing or auto-posting changes beyond metadata visibility.
+- Broad workflow UI replacement; workflow form selector upgrades remain future targeted UX work.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 1, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

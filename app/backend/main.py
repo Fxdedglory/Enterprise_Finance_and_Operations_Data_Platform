@@ -644,6 +644,7 @@ financial_statements_service = FinancialStatementsService()
 accounting_configuration_service = AccountingConfigurationService(
     admin_config_service=admin_config_service,
     accounts_service=chart_accounts_service,
+    config_resolver_service=config_resolver_service,
 )
 vendor_management_service = VendorManagementService(config_resolver_service=config_resolver_service)
 purchase_requisitions_service = PurchaseRequisitionsService(
@@ -657,7 +658,10 @@ purchase_orders_service = PurchaseOrdersService(
     purchase_requisitions_service=purchase_requisitions_service,
     config_resolver_service=config_resolver_service,
 )
-receiving_service = ReceivingService(purchase_orders_service=purchase_orders_service)
+receiving_service = ReceivingService(
+    purchase_orders_service=purchase_orders_service,
+    config_resolver_service=config_resolver_service,
+)
 ap_invoices_service = APInvoicesService(
     vendor_management_service=vendor_management_service,
     purchase_orders_service=purchase_orders_service,
@@ -733,11 +737,13 @@ cycle_counts_service = CycleCountsService(
 fixed_assets_service = FixedAssetsService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 fixed_assets_depreciation_service = FixedAssetsDepreciationService(
     fixed_assets_service=fixed_assets_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 fixed_asset_transfers_service = FixedAssetTransfersService(
     fixed_assets_service=fixed_assets_service,
@@ -769,6 +775,7 @@ financial_close_service = FinancialCloseService(
     fixed_asset_reports_service=fixed_asset_reports_service,
     subledger_posting_service=subledger_posting_service,
     accounting_configuration_service=accounting_configuration_service,
+    config_resolver_service=config_resolver_service,
 )
 rbac_service = ERPAuthorizationService()
 rbac_service.ensure_matrix_file()
@@ -2174,10 +2181,42 @@ def admin_config_resolver_payment_terms() -> dict[str, Any]:
     return {"status": "ok", "payment_terms": payment_terms, "count": len(payment_terms)}
 
 
+@app.get("/api/erp/admin/config-resolvers/payment-terms/due-date")
+def admin_config_resolver_payment_terms_due_date(
+    payment_terms: str = "",
+    document_date: str = "",
+    due_date: str = "",
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "payment_terms_metadata": config_resolver_service.payment_terms_metadata(
+            payment_terms,
+            document_date=document_date,
+            due_date=due_date,
+        ),
+    }
+
+
 @app.get("/api/erp/admin/config-resolvers/tax-codes")
 def admin_config_resolver_tax_codes() -> dict[str, Any]:
     tax_codes = config_resolver_service.get_active_tax_codes()
     return {"status": "ok", "tax_codes": tax_codes, "count": len(tax_codes)}
+
+
+@app.get("/api/erp/admin/config-resolvers/tax-calculation")
+def admin_config_resolver_tax_calculation(
+    tax_code: str = "",
+    taxable_amount: str = "0.00",
+    supplied_tax_amount: str = "",
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "tax_calculation": config_resolver_service.tax_calculation_preview(
+            tax_code,
+            taxable_amount,
+            supplied_tax_amount=supplied_tax_amount,
+        ),
+    }
 
 
 @app.get("/api/erp/admin/config-resolvers/reason-codes")
@@ -2192,6 +2231,24 @@ def admin_config_resolver_reason_codes(
         reason_type=reason_type,
     )
     return {"status": "ok", "reason_codes": reason_codes, "count": len(reason_codes)}
+
+
+@app.get("/api/erp/admin/config-resolvers/reason-code-source")
+def admin_config_resolver_reason_code_source(
+    reason_code: str = "",
+    module: str = "",
+    workflow: str = "",
+    reason_type: str = "",
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "reason_code_source": config_resolver_service.reason_code_source(
+            reason_code,
+            module=module,
+            workflow=workflow,
+            reason_type=reason_type,
+        ),
+    }
 
 
 @app.get("/api/erp/admin/config-resolvers/numbering-sequences")
@@ -2256,8 +2313,8 @@ def admin_config_resolver_posting_rule(
 
 
 @app.get("/api/erp/admin/config-resolvers/module-setting")
-def admin_config_resolver_module_setting(module: str, setting_key: str) -> dict[str, Any]:
-    return {"status": "ok", "module_setting": config_resolver_service.module_setting_lookup(module, setting_key)}
+def admin_config_resolver_module_setting(module: str, setting_key: str, default: str = "") -> dict[str, Any]:
+    return {"status": "ok", "module_setting": config_resolver_service.module_setting_lookup(module, setting_key, default)}
 
 
 @app.post("/api/erp/admin/accounting-configuration/diagnostics/preview")

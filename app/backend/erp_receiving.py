@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_purchase_orders import PurchaseOrdersService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -78,6 +79,7 @@ RECEIPT_LINE_FIELDS = [
 RECEIPT_STATUSES = {"Posted", "Voided"}
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Receiving"
+NUMBERING_SEQUENCE_CODE = "RECEIPT"
 ZERO_QUANTITY = Decimal("0")
 
 
@@ -115,11 +117,17 @@ class ReceivingService:
         receipts_path: Path = ERP_DATA_ROOT / "receipts.csv",
         lines_path: Path = ERP_DATA_ROOT / "receipt_lines.csv",
         purchase_orders_service: PurchaseOrdersService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.receipts_path = receipts_path
         self.lines_path = lines_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=receipts_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.purchase_orders_service = purchase_orders_service or PurchaseOrdersService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.workflow_operations_path = workflow_operations_path
@@ -233,6 +241,8 @@ class ReceivingService:
             prior_po_status=preview["preview"]["prior_po_status"],
             new_po_status=preview["preview"]["new_po_status"],
         )
+        result_summary["numbering_sequence_code"] = preview["preview"].get("numbering_sequence", {}).get("sequence_code", "")
+        result_summary["generated_document_number"] = preview["preview"].get("numbering_sequence", {}).get("document_number", "")
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -275,11 +285,14 @@ class ReceivingService:
             operation_id=audit_event["operation_id"],
             source_workflow=SOURCE_WORKFLOW,
         )
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"receipt": record, "lines": stamped_lines, "purchase_order": updated_po},
+            result_summary={"receipt": record, "lines": stamped_lines, "purchase_order": updated_po, "numbering_sequence": numbering},
         )
 
     def preview_void(self, receipt_id: str, request: ReceiptVoidRequest) -> dict[str, Any]:
@@ -403,7 +416,13 @@ class ReceivingService:
         request: ReceiptCreateRequest,
         po_snapshot: dict[str, Any] | None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        receipt_number = request.receipt_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.receipt_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Procurement",
+            document_type="Receipt",
+        )
+        receipt_number = numbering["document_number"]
         receipt_id = self._receipt_id(receipt_number)
         po_id = str(po_snapshot.get("po_id", "") if po_snapshot else request.po_id.strip())
         lines = self._build_lines(receipt_id, po_id, request.lines, po_snapshot)
@@ -432,6 +451,7 @@ class ReceivingService:
             "source_workflow": SOURCE_WORKFLOW,
             "source_operation_id": "",
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
     def _build_lines(
@@ -741,6 +761,7 @@ class ReceivingService:
                 "status_after": public_receipt["status"],
                 "prior_po_status": prior_po_status,
                 "new_po_status": new_po_status,
+                "numbering_sequence": record.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "records_to_write": 1 + len(public_lines) if not validation_errors else 0,
@@ -748,6 +769,23 @@ class ReceivingService:
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

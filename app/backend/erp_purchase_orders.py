@@ -158,6 +158,7 @@ class PurchaseOrderCreateRequest(BaseModel):
     expected_delivery_date: str = Field(default_factory=lambda: date.today().isoformat())
     payment_terms: str = ""
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str | int | float = "0.00"
     shipping_amount: str | int | float = "0.00"
     notes: str = ""
@@ -174,6 +175,7 @@ class PurchaseOrderUpdateRequest(BaseModel):
     expected_delivery_date: str = Field(default_factory=lambda: date.today().isoformat())
     payment_terms: str = ""
     currency: str = "USD"
+    tax_code: str = ""
     tax_amount: str | int | float = "0.00"
     shipping_amount: str | int | float = "0.00"
     notes: str = ""
@@ -190,6 +192,7 @@ class PurchaseOrderFromRequisitionRequest(BaseModel):
     expected_delivery_date: str = Field(default_factory=lambda: date.today().isoformat())
     payment_terms: str = ""
     currency: str = ""
+    tax_code: str = ""
     tax_amount: str | int | float = "0.00"
     shipping_amount: str | int | float = "0.00"
     notes: str = ""
@@ -363,7 +366,10 @@ class PurchaseOrdersService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(order, preview["preview"]["lines"], "created"),
+            result_summary={
+                **self._result_summary(order, preview["preview"]["lines"], "created"),
+                **self._configuration_result_summary(preview),
+            },
             timestamp=timestamp,
         )
         record = self._stamp_order(
@@ -429,6 +435,7 @@ class PurchaseOrdersService:
         context = self._context("CREATE_PURCHASE_ORDER_FROM_REQUISITION", preview["record_id"])
         result_summary = {
             **self._result_summary(order, preview["preview"]["lines"], "created_from_requisition"),
+            **self._configuration_result_summary(preview),
             "source_requisition_id": order["source_requisition_id"],
             "source_requisition_status_before": "Approved",
             "source_requisition_status_after": "Converted to PO",
@@ -691,6 +698,16 @@ class PurchaseOrdersService:
         )
         record["_tax_amount_valid"] = tax_amount is not None
         record["_shipping_amount_valid"] = shipping_amount is not None
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["order_date"],
+        )
         record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
@@ -722,6 +739,16 @@ class PurchaseOrdersService:
         }
         record["_tax_amount_valid"] = tax_amount is not None
         record["_shipping_amount_valid"] = shipping_amount is not None
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["order_date"],
+        )
         return record, lines
 
     def _purchase_order_from_requisition(
@@ -788,6 +815,16 @@ class PurchaseOrdersService:
         )
         record["_tax_amount_valid"] = tax_amount is not None
         record["_shipping_amount_valid"] = shipping_amount is not None
+        record["_tax_code"] = request.tax_code.strip()
+        record["_tax_calculation"] = self.config_resolver_service.tax_calculation_preview(
+            record["_tax_code"],
+            record["subtotal_amount"],
+            supplied_tax_amount=record["tax_amount"],
+        )
+        record["_payment_terms_metadata"] = self.config_resolver_service.payment_terms_metadata(
+            record["payment_terms"],
+            document_date=record["order_date"],
+        )
         record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
@@ -1046,6 +1083,7 @@ class PurchaseOrdersService:
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record["currency"]))
         errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
+        errors.extend(self.config_resolver_service.validate_active_tax_code(record.get("_tax_code", "")))
         errors.extend(self._validate_vendor(record["vendor_id"]))
         errors.extend(self._validate_source_requisition(record["source_requisition_id"]))
         errors.extend(self._validate_amounts(record, lines))
@@ -1394,6 +1432,9 @@ class PurchaseOrdersService:
                 "receiving_eligible_after_commit": self._is_receiving_eligible_record(public_order),
                 "invoice_matching_eligible_after_commit": self._is_invoice_matching_eligible_record(public_order),
                 "numbering_sequence": record.get("_numbering_sequence", {}),
+                "payment_terms_metadata": record.get("_payment_terms_metadata", {}),
+                "tax_code_applied": record.get("_tax_calculation", {}),
+                "tax_calculation_basis": record.get("_tax_calculation", {}).get("calculation_basis", "manual_tax_amount"),
                 "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
                     module="Procurement",
                     workflow=SOURCE_WORKFLOW,
@@ -1562,6 +1603,17 @@ class PurchaseOrdersService:
             "total_amount": order["total_amount"],
             "receiving_eligible": self._is_receiving_eligible_record(order),
             "invoice_matching_eligible": self._is_invoice_matching_eligible_record(order),
+        }
+
+    @staticmethod
+    def _configuration_result_summary(preview: dict[str, Any]) -> dict[str, Any]:
+        metadata = preview["preview"]
+        return {
+            "numbering_sequence_code": metadata.get("numbering_sequence", {}).get("sequence_code", ""),
+            "generated_document_number": metadata.get("numbering_sequence", {}).get("document_number", ""),
+            "payment_terms_source": metadata.get("payment_terms_metadata", {}).get("source", ""),
+            "tax_code_applied": metadata.get("tax_code_applied", {}).get("tax_code", ""),
+            "approval_rule_applied": metadata.get("approval_rule_applied", {}).get("rule_code", ""),
         }
 
     def _find_purchase_order(
