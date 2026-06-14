@@ -39,6 +39,7 @@ from app.backend.erp_ar_invoices import (
     ARInvoiceUpdateRequest,
 )
 from app.backend.erp_ar_reports import ARReportFilters, ARReportsService
+from app.backend.erp_audit_log import AuditLogService
 from app.backend.erp_cash_receipts import (
     CashReceiptActionRequest,
     CashReceiptApplyRequest,
@@ -147,6 +148,7 @@ from app.backend.erp_purchase_requisitions import (
     PurchaseRequisitionsService,
     PurchaseRequisitionUpdateRequest,
 )
+from app.backend.erp_rbac import ERPAuthorizationService
 from app.backend.erp_receiving import (
     ReceiptCreateRequest,
     ReceiptVoidRequest,
@@ -158,6 +160,10 @@ from app.backend.erp_vendors import (
     VendorManagementService,
     VendorStatusRequest,
     VendorUpdateRequest,
+)
+from app.backend.erp_workflow import (
+    reset_audit_authorization_context,
+    set_audit_authorization_context,
 )
 from app.backend.storage import SourceStore, create_source_store
 from scripts.database_persistence import export_database_source_batches, load_seed_data_to_database
@@ -663,6 +669,9 @@ financial_close_service = FinancialCloseService(
     inventory_valuation_service=inventory_valuation_service,
     fixed_asset_reports_service=fixed_asset_reports_service,
 )
+rbac_service = ERPAuthorizationService()
+rbac_service.ensure_matrix_file()
+audit_log_service = AuditLogService()
 
 
 app.add_middleware(
@@ -672,6 +681,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def enforce_erp_rbac(request: Request, call_next):
+    permission = rbac_service.permission_for_request(request.method, request.url.path)
+    if not permission:
+        return await call_next(request)
+
+    context = rbac_service.context_from_headers(
+        request.headers.get("X-ERP-User"),
+        request.headers.get("X-ERP-Role"),
+    )
+    try:
+        authorization_metadata = rbac_service.authorize(
+            context,
+            permission,
+            path=request.url.path,
+        )
+    except HTTPException as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+    context_handle = set_audit_authorization_context(authorization_metadata)
+    try:
+        return await call_next(request)
+    finally:
+        reset_audit_authorization_context(context_handle)
 
 
 @app.middleware("http")
@@ -1545,6 +1580,46 @@ def cash_flow_statement_report(
             include_zero_activity=include_zero_activity,
             include_unposted=include_unposted,
         )
+    )
+
+
+@app.get("/api/erp/admin/rbac-matrix")
+def erp_rbac_matrix() -> dict[str, Any]:
+    return rbac_service.matrix_payload()
+
+
+@app.get("/api/erp/admin/audit-log")
+def erp_audit_log(
+    module: str = Query(default=""),
+    domain: str = Query(default=""),
+    workflow: str = Query(default=""),
+    action: str = Query(default=""),
+    record_type: str = Query(default=""),
+    record_id: str = Query(default=""),
+    actor: str = Query(default=""),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    confirm_generation: str = Query(default=""),
+    status_before: str = Query(default=""),
+    status_after: str = Query(default=""),
+    limit: int = Query(default=250, ge=1, le=1000),
+) -> dict[str, Any]:
+    return audit_log_service.list_events(
+        filters={
+            "module": module,
+            "domain": domain,
+            "workflow": workflow,
+            "action": action,
+            "record_type": record_type,
+            "record_id": record_id,
+            "actor": actor,
+            "start_date": start_date,
+            "end_date": end_date,
+            "confirm_generation": confirm_generation,
+            "status_before": status_before,
+            "status_after": status_after,
+        },
+        limit=limit,
     )
 
 

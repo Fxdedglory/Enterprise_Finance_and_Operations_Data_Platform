@@ -26,7 +26,7 @@ Already present:
 - `data/erp/` root for future operational ERP records.
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
-- ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, and ERP Administration pages; Audit Log remains a placeholder page.
+- ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log pages.
 - Financial Reporting page with the ERP-09-03 Financial Close Dashboard, ERP-09-04 Income Statement and Balance Sheet reports, ERP-09-05 Cash Flow Statement report, ERP-03-04 Trial Balance report, ERP-09-02 GL Detail and Journal Register reports, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
@@ -56,13 +56,12 @@ Already present:
 - ERP-08-04 Fixed Assets read-only reports for Fixed Asset Register, Depreciation Forecast, and Disposal Register over committed Fixed Assets, depreciation, transfer, and disposal data.
 - ERP-09-03 Financial Close Dashboard and Period Close workflow with readiness checks across GL, AP, AR, Inventory, and Fixed Assets; readiness/soft-close/final-close preview and commit endpoints; close run/check CSV persistence; fiscal period status updates; and workflow audit append.
 - ERP-10-01 ERP Administration configuration foundation with approval rules, payment terms, tax codes, numbering sequences, reason codes, posting rules, currencies, module settings, modal preview, confirmed commit, CSV/JSON persistence, helper surfaces, and audit append.
+- ERP-10-02 Enterprise RBAC and Audit Log hardening with role definitions, `data/erp/rbac_matrix.json`, `X-ERP-User`/`X-ERP-Role` local headers, middleware enforcement for ERP commit/action routes and audit-log read, authorization metadata on future audit events, `GET /api/erp/admin/audit-log`, and filterable Audit Log UI.
 
 Not present yet:
 
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
 - Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, budget vs actual, Cash Management, and bank reconciliation workflows.
-- ERP RBAC enforcement.
-- Audit log read/filter endpoint.
 
 ## Implementation Principles
 
@@ -109,14 +108,12 @@ Tested:
 
 Remaining foundation-adjacent work before broad domain expansion:
 
-- Actor/auth integration.
-- Role/RBAC dependencies.
-- Status transition validators.
-- Audit log read/filter endpoint.
+- Identity-provider actor/auth integration beyond local ERP headers.
+- Status transition validators where future domains introduce new lifecycle rules.
 
 ## Sprint ERP-02: ERP Shell and Administration Skeleton
 
-Status: shell implemented as ERP-02-01. ERP Administration configuration was implemented later in ERP-10-01; Audit Log remains placeholder-only.
+Status: shell implemented as ERP-02-01. ERP Administration configuration was implemented later in ERP-10-01; Audit Log browsing was implemented later in ERP-10-02.
 
 Implemented:
 
@@ -124,15 +121,14 @@ Implemented:
 - Finance, Procurement, Inventory, Reporting, and Administration navigation groups.
 - ERP Dashboard with high-level module readiness cards.
 - Placeholder shell pages were created for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log; General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, and ERP Administration now host implemented workflows, reports, or configuration screens.
-- Audit Log placeholder that acknowledges `metadata/workflow_operations.json` and the ERP-01 audit foundation.
+- Audit Log route that reads and filters `metadata/workflow_operations.json` through the ERP-10-02 audit service.
 - Existing simulator dashboard, sample tables, exports, and health views preserved under a simulator navigation group.
 
 Still pending:
 
 - Modal workflow screens beyond implemented General Ledger, Financial Close, ERP Administration configuration, AP, AR, Procurement, Inventory, and Fixed Assets workflows.
 - Domain API routes beyond implemented General Ledger, Financial Close, ERP Administration configuration, AP, AR, Procurement, Inventory, and Fixed Assets workflows.
-- Audit log API read/filter endpoint.
-- ERP role matrix implementation.
+- Remaining modal workflow screens and API routes are for future domain expansion, not shell hardening.
 
 ## Sprint ERP-03: General Ledger Foundations
 
@@ -970,13 +966,13 @@ Explicitly not implemented in ERP-08-04:
 
 - Impairment accounting.
 - Financial Close Dashboard, implemented later in ERP-09-03.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 - Cash Management or bank reconciliation.
 - Source-linked General Ledger journal creation or posted lifecycle reversals.
 
 ## Sprint ERP-09: Accounts Payable and General Ledger Reporting
 
-Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Cash Management, payment files, bank reconciliation, automated payment journals, budget vs actual, and Enterprise RBAC hardening remain unimplemented.
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Enterprise RBAC hardening was implemented later in ERP-10-02. Cash Management, payment files, bank reconciliation, automated payment journals, and budget vs actual remain unimplemented.
 
 ERP-09-01 implemented:
 
@@ -1134,11 +1130,11 @@ Explicitly not implemented in ERP-09:
 - Cash Management, payment files, bank reconciliation, and automated payment journals.
 - Budget vs actual reporting.
 - Reopen period close workflow; this remains a future controlled workflow pending explicit reopen product rules.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
-## Sprint ERP-10: ERP Administration Configuration
+## Sprint ERP-10: ERP Administration and Audit Hardening
 
-Status: ERP Administration configuration foundation implemented as ERP-10-01. RBAC enforcement and Audit Log browsing remain unimplemented.
+Status: ERP Administration configuration foundation implemented as ERP-10-01. Enterprise RBAC and Audit Log hardening implemented as ERP-10-02.
 
 ERP-10-01 implemented:
 
@@ -1167,16 +1163,37 @@ ERP-10-01 validation:
 - Module settings can be created and updated by module/setting key.
 - Active-only helper surfaces exclude Retired records.
 
+ERP-10-02 implemented:
+
+- `app/backend/erp_rbac.py` role matrix and authorization helper.
+- `data/erp/rbac_matrix.json` baseline role/permission matrix.
+- Local `X-ERP-User` and `X-ERP-Role` header context with missing headers defaulting to System Admin.
+- FastAPI middleware enforcement for ERP Administration configuration commits, GL/AP/AR/Procurement/Inventory/Fixed Assets commit/action routes, Financial Close commits, and Audit Log reads.
+- Clear HTTP 403 denial shape for unauthorized ERP requests.
+- Audit event enhancement for future guarded commits with `role`, `permission_checked`, and `authorization_result`.
+- `app/backend/erp_audit_log.py` read-only Audit Log service over `metadata/workflow_operations.json`.
+- `GET /api/erp/admin/audit-log` with practical filters for module, domain, workflow, action, record type/id, actor, date range, confirmation, and status before/after.
+- `GET /api/erp/admin/rbac-matrix` for role matrix visibility.
+- ERP Administration UI role matrix and local role header selector.
+- Audit Log UI with filters, event table, confirmation indicator, authorization summary, empty state, and error state.
+
+ERP-10-02 validation:
+
+- Default missing role/user headers preserve System Admin local development behavior.
+- Auditor can read reports and audit log but is denied mutating commits.
+- ERP Admin can commit Administration configuration; non-admin roles are denied.
+- Controller can reach Financial Close; unauthorized final close is denied.
+- AP, AR, Procurement, Inventory, and Fixed Asset roles are constrained to their domain commit scopes.
+- Audit Log filtering is read-only, does not append events, and handles older audit records safely.
+
 Explicitly not implemented in ERP-10:
 
-- RBAC or role-aware action gates.
-- Audit log read/filter API.
 - Retrofitting existing domain workflows to consume the new helper surfaces.
 - Cash Management, bank reconciliation, Budget, or bank account master data workflows.
 
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, and ERP Administration configuration are stable:
+After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, and Audit Log browsing are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, Cash Management, bank reconciliation, and AP payment reversals.
@@ -1184,7 +1201,7 @@ After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management
 4. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
 6. Budget vs actual and close analytics beyond the Period Close dashboard.
-7. RBAC hardening, Audit Log browsing, and analytics readiness.
+7. Analytics readiness, operational dashboards, and cross-module governance reporting.
 
 ## Guardrails
 

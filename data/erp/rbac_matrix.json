@@ -1,0 +1,128 @@
+{
+  "status": "ok",
+  "default_user": "system.local",
+  "default_role": "System Admin",
+  "headers": {
+    "user": "X-ERP-User",
+    "role": "X-ERP-Role"
+  },
+  "permissions": [
+    "module.read",
+    "report.read",
+    "workflow.preview",
+    "workflow.commit",
+    "approve",
+    "post",
+    "void.reverse",
+    "admin.configuration",
+    "financial_close.commit",
+    "audit_log.read"
+  ],
+  "roles": [
+    {
+      "role": "System Admin",
+      "permissions": ["*"]
+    },
+    {
+      "role": "ERP Admin",
+      "permissions": [
+        "admin.configuration",
+        "audit_log.read",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Controller",
+      "permissions": [
+        "audit_log.read",
+        "financial_close.commit",
+        "gl.approve",
+        "gl.post",
+        "gl.void.reverse",
+        "gl.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Accountant",
+      "permissions": [
+        "gl.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "AP Specialist",
+      "permissions": [
+        "ap.approve",
+        "ap.post",
+        "ap.void.reverse",
+        "ap.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "AR Specialist",
+      "permissions": [
+        "ar.approve",
+        "ar.post",
+        "ar.void.reverse",
+        "ar.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Procurement Manager",
+      "permissions": [
+        "module.read",
+        "procurement.approve",
+        "procurement.post",
+        "procurement.void.reverse",
+        "procurement.workflow.commit",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Inventory Manager",
+      "permissions": [
+        "inventory.approve",
+        "inventory.post",
+        "inventory.void.reverse",
+        "inventory.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Fixed Asset Manager",
+      "permissions": [
+        "fixed_assets.approve",
+        "fixed_assets.post",
+        "fixed_assets.void.reverse",
+        "fixed_assets.workflow.commit",
+        "module.read",
+        "report.read",
+        "workflow.preview"
+      ]
+    },
+    {
+      "role": "Auditor",
+      "permissions": [
+        "audit_log.read",
+        "module.read",
+        "report.read"
+      ]
+    }
+  ]
+}

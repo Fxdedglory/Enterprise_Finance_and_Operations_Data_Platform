@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -140,7 +140,7 @@ Current files under `data/synthetic/simulator_control`:
 - Invoice and vendor bill line subtotal checks.
 - Site conformance across NetSuite locations and SAP plants.
 
-This validation is source-data validation. It does not validate user workflow status transitions, approval rules, RBAC, audit events, or draft/posted operational records.
+This validation is source-data validation. It does not validate user workflow status transitions, approval rules, RBAC, audit events, or draft/posted operational records. ERP-10-02 RBAC and Audit Log behavior is covered by dedicated backend tests instead.
 
 ## ERP-01-01 Operational Foundation Files
 
@@ -2431,7 +2431,39 @@ Validation contract:
 - Posting rules validate debit and credit account codes against Active posting Chart of Accounts records.
 - Helper surfaces return Active records only and exclude Retired configuration records.
 
-ERP-10-01 intentionally does not retrofit existing domain workflows to consume these helpers, and it does not implement RBAC enforcement.
+ERP-10-01 intentionally did not retrofit existing domain workflows to consume these helpers. RBAC enforcement was added later in ERP-10-02.
+
+## ERP-10-02 RBAC and Audit Log Files
+
+`data/erp/rbac_matrix.json` stores the baseline local role/permission model used by the ERP RBAC helper. It is a configuration scaffold and is not appended by workflow commits.
+
+Top-level fields:
+
+```text
+status
+default_user
+default_role
+headers
+permissions
+roles
+```
+
+Default local context:
+
+```text
+X-ERP-User -> system.local
+X-ERP-Role -> System Admin
+```
+
+`metadata/workflow_operations.json` remains the append-only workflow audit ledger. ERP-10-02 does not change the required historical event fields, but future guarded commit events may include:
+
+```text
+role
+permission_checked
+authorization_result
+```
+
+The Audit Log reader treats older events without those fields as legacy records and reports the missing RBAC metadata as `not_recorded`.
 
 ## Target Operational ERP Files
 
@@ -2482,6 +2514,7 @@ Some roadmap domain files are not present yet.
 | `data/erp/posting_rules.csv` | Present | Chart of Accounts and journal line account references |
 | `data/erp/currencies.csv` | Present | Currency fields across invoice/order records |
 | `data/erp/module_settings.json` | Present | Simulator environment config only |
+| `data/erp/rbac_matrix.json` | Present | Monitoring user-access schemas and roadmap role model |
 | `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |
 
 ## Data Model Recommendation

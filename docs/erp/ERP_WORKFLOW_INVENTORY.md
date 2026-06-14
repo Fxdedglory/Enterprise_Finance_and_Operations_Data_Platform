@@ -4,7 +4,7 @@ Date: 2026-06-13
 
 ## Current Workflow Surface
 
-The repository supports simulator operations, General Ledger transactional workflows, General Ledger reporting, Financial Close, Financial Statement reporting, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Payable Aging and Vendor Balance reporting, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, Inventory Valuation reporting, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation Schedules and Posting, Fixed Assets Transfer and Disposal workflows, Fixed Assets reporting, and ERP Administration configuration. Chart of Accounts, Fiscal Periods, Journal Entries, Financial Close readiness/Soft Close/Final Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals use modal preview, confirmed commit, CSV/JSON persistence, and workflow audit append. Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only reports.
+The repository supports simulator operations, General Ledger transactional workflows, General Ledger reporting, Financial Close, Financial Statement reporting, Accounts Payable Vendor Management, Accounts Payable Invoices, Accounts Payable Payment Runs, Accounts Payable Aging and Vendor Balance reporting, Accounts Receivable Customer Management, Accounts Receivable Invoices, Accounts Receivable Cash Receipts, Accounts Receivable Aging and Customer Balance reporting, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Inventory Cycle Counts, Inventory Valuation reporting, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation Schedules and Posting, Fixed Assets Transfer and Disposal workflows, Fixed Assets reporting, ERP Administration configuration, RBAC enforcement, and Audit Log browsing. Chart of Accounts, Fiscal Periods, Journal Entries, Financial Close readiness/Soft Close/Final Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets, Depreciation Schedules, Asset Transfers, and Asset Disposals use modal preview, confirmed commit, CSV/JSON persistence, and workflow audit append. Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only reports.
 
 | Workflow | UI Entry | API | Mutates | Confirmation | Current Audit/Log |
 | --- | --- | --- | --- | --- | --- |
@@ -44,6 +44,8 @@ The repository supports simulator operations, General Ledger transactional workf
 | ERP Administration config list | ERP Administration page | `GET /api/erp/admin/config`, `GET /api/erp/admin/{config_area}` | No | None | Reads configuration CSV/JSON files under `data/erp` |
 | ERP Administration config preview | ERP Administration modal | `POST /api/erp/admin/{config_area}/preview`, `POST /api/erp/admin/{config_area}/{record_id}/preview`, `POST /api/erp/admin/{config_area}/{record_id}/status/preview` | No | None | Standard preview response and preview hash |
 | ERP Administration config commit | ERP Administration modal | `POST /api/erp/admin/{config_area}/commit`, `POST /api/erp/admin/{config_area}/{record_id}/commit`, `POST /api/erp/admin/{config_area}/{record_id}/status/commit` | Writes or updates the selected configuration CSV/JSON record | `X-Confirm-Generation: true` | Appends Administration / ERP Configuration audit event to `metadata/workflow_operations.json` |
+| ERP RBAC matrix | ERP Administration page | `GET /api/erp/admin/rbac-matrix` | No | None | Reads baseline roles and permissions from `app/backend/erp_rbac.py` and `data/erp/rbac_matrix.json` |
+| ERP Audit Log browse | Audit Log page | `GET /api/erp/admin/audit-log` | No | `X-ERP-Role` must allow `audit_log.read` | Reads `metadata/workflow_operations.json` without appending events |
 | Vendor Management list | Accounts Payable page | `GET /api/erp/ap/vendors` | No | None | Reads `data/erp/vendors.csv` |
 | Vendor Management preview | Accounts Payable modal | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/preview` | No | None | Standard preview response and preview hash |
 | Vendor Management commit | Accounts Payable modal | `POST /api/erp/ap/vendors/commit`, `POST /api/erp/ap/vendors/{vendor_id}/commit`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` | Writes/updates vendor CSV record | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
@@ -144,7 +146,7 @@ Implemented shell pages:
 - ERP Administration
 - Audit Log
 
-Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting, each placeholder page provides a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Fixed Assets now hosts Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Financial Reporting now hosts Financial Close Dashboard plus Income Statement, Balance Sheet, Cash Flow Statement, Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balance, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. The Audit Log placeholder acknowledges the ERP-01 audit foundation and `metadata/workflow_operations.json`.
+Except for General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, Financial Reporting, ERP Administration, and Audit Log, placeholder pages provide a module title, enterprise description, readiness/status cards, and an empty state explaining that modal-first transactional workflows will be added in later sprints. Accounts Payable now hosts Vendor Management, AP Invoices, and Payment Runs. Accounts Receivable now hosts Customer Management, AR Invoices, and Cash Receipts. Procurement now hosts Purchase Requisitions, Purchase Orders, and Receiving. Inventory now hosts Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts. Fixed Assets now hosts Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals. Financial Reporting now hosts Financial Close Dashboard plus Income Statement, Balance Sheet, Cash Flow Statement, Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balance, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. ERP Administration hosts configuration workflows plus a read-only role matrix. Audit Log reads and filters `metadata/workflow_operations.json`.
 
 ## ERP-03-01 Chart of Accounts Status
 
@@ -949,7 +951,7 @@ Explicitly not implemented in ERP-08-04:
 - Financial Close Dashboard, implemented later in ERP-09-03.
 - Source-linked GL journal creation for disposal accounting.
 - Posted depreciation, transfer, or disposal reversal.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-09-01 Accounts Payable Reporting Status
 
@@ -979,7 +981,7 @@ Explicitly not implemented in ERP-09-01:
 - CSV export for AP reports.
 - Cash Management, payment file generation, bank reconciliation, and automated payment journals.
 - Financial Close Dashboard, implemented later in ERP-09-03.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-09-02 General Ledger Reporting Status
 
@@ -1019,7 +1021,7 @@ Explicitly not implemented in ERP-09-02:
 - Posted journal reversal workflow.
 - Financial Close Dashboard, implemented later in ERP-09-03.
 - Cash Management, payment file generation, bank reconciliation, and automated payment journals.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-09-03 Financial Close Status
 
@@ -1059,7 +1061,7 @@ Explicitly not implemented in ERP-09-03:
 - Financial Statements, implemented later in ERP-09-04.
 - Budget vs actual.
 - Cash Management or bank reconciliation.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-09-04 Financial Statement Reporting Status
 
@@ -1089,7 +1091,7 @@ Explicitly not implemented in ERP-09-04:
 - Cash Flow Statement, implemented later in ERP-09-05.
 - Budget vs actual.
 - Cash Management or bank reconciliation.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-09-05 Cash Flow Statement Reporting Status
 
@@ -1114,7 +1116,7 @@ Explicitly not implemented in ERP-09-05:
 
 - Cash Management, bank account master data, payment files, and bank reconciliation.
 - Budget vs actual reporting.
-- Enterprise RBAC hardening.
+- Enterprise RBAC hardening, implemented later in ERP-10-02.
 
 ## ERP-10-01 Administration Configuration Status
 
@@ -1145,10 +1147,34 @@ ERP-10-01 validation:
 
 Explicitly not implemented in ERP-10-01:
 
-- RBAC or role-aware action enforcement.
-- Audit log read/filter API.
+- RBAC or role-aware action enforcement, implemented later in ERP-10-02.
+- Audit log read/filter API, implemented later in ERP-10-02.
 - Retrofitting existing AP, AR, Procurement, Inventory, Fixed Assets, or Financial Reporting workflows to consume the new configuration helpers.
 - Cash Management, Budget, or bank reconciliation workflows.
+
+## ERP-10-02 RBAC and Audit Log Status
+
+ERP-10-02 added enterprise role gates and audit-log browsing.
+
+Implemented behavior:
+
+- `app/backend/erp_rbac.py` maps ERP request paths to scoped permissions.
+- `data/erp/rbac_matrix.json` records the baseline role/permission model.
+- Missing `X-ERP-User` and `X-ERP-Role` headers default to `system.local` and `System Admin`.
+- ERP commit/action routes for Administration, GL, AP, AR, Procurement, Inventory, Fixed Assets, and Financial Close are checked before workflow handlers run.
+- `app/backend/erp_audit_log.py` reads `metadata/workflow_operations.json` without appending events.
+- `GET /api/erp/admin/audit-log` supports filters for module, domain, workflow, action, record type/id, actor, date range, confirmation, and status before/after.
+- Future guarded commit audit events include role, permission checked, and authorization result when available.
+- ERP Administration shows a read-only role matrix and local role context controls.
+- Audit Log page displays filter controls, operation table, confirmation indicator, authorization summary, empty state, and error state.
+
+ERP-10-02 validation:
+
+- Preview/read paths remain non-mutating.
+- Unauthorized roles receive HTTP 403 with a clear permission message.
+- Auditor remains read-only for reports and audit log.
+- Domain roles are constrained to their own commit scopes.
+- Audit Log filters do not mutate or append to `metadata/workflow_operations.json`.
 
 ## Current Workflow Gaps
 
@@ -1156,7 +1182,7 @@ Explicitly not implemented in ERP-10-01:
 - ERP domain preview and commit endpoints beyond GL, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
 - Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `financial_close_runs.csv`, `financial_close_check_results.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, `cycle_count_lines.csv`, `fixed_assets.csv`, `depreciation_schedules.csv`, `depreciation_schedule_lines.csv`, `fixed_asset_transfers.csv`, `fixed_asset_disposals.csv`, `approval_rules.csv`, `payment_terms.csv`, `tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, `currencies.csv`, and `module_settings.json`.
 - Broader reporting APIs beyond Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Financial Close Dashboard, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register.
-- No role-aware workflow gates.
+- No full identity-provider integration; ERP-10-02 uses local request headers for role context.
 
 ## Target ERP Workflow Status
 
@@ -1190,7 +1216,7 @@ Explicitly not implemented in ERP-10-01:
 | AR-04 AR Aging and Customer Balances | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting AR report UI, Accounts Receivable page report link | Implemented as read-only reports |
 | Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/gl-detail`, `GET /api/erp/reports/journal-register`, `GET /api/erp/reports/income-statement`, `GET /api/erp/reports/balance-sheet`, `GET /api/erp/reports/cash-flow-statement`, `GET /api/erp/reports/inventory-valuation`, AP report endpoints, AR report endpoints, Fixed Asset report endpoints, Financial Reporting report UI | Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, and Fixed Asset reports implemented; budget/analytics reporting package missing |
 | ERP Administration | `data/erp/approval_rules.csv`, `payment_terms.csv`, `tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, `currencies.csv`, `module_settings.json`, Administration modal UI, preview/commit/status endpoints, helper surfaces, audit append | Implemented |
-| RBAC/Audit | Empty monitoring schemas expose role fields | Enforcement and audit missing |
+| RBAC/Audit | `app/backend/erp_rbac.py`, `data/erp/rbac_matrix.json`, `GET /api/erp/admin/audit-log`, Audit Log UI, ERP Administration role matrix, authorization metadata on future audit events | Implemented local-header RBAC and read-only audit browsing |
 
 ## Workflow Foundation Contract
 

@@ -1,0 +1,81 @@
+# ERP RBAC Matrix
+
+Date: 2026-06-14
+
+ERP-10-02 adds shared role-based access control for mutating ERP commit/action routes while preserving local development behavior.
+
+## Local Context Headers
+
+ERP API requests may provide:
+
+```text
+X-ERP-User
+X-ERP-Role
+```
+
+When either header is missing, the backend defaults to `system.local` and `System Admin`. This keeps existing local scripts and tests working while allowing role-specific checks in the UI and new tests.
+
+## Baseline Roles
+
+| Role | Baseline access |
+| --- | --- |
+| System Admin | Full access to all ERP permissions |
+| ERP Admin | ERP Administration configuration commits, module/report reads, previews, and audit-log read |
+| Controller | General Ledger workflow commits, approvals, posting, void/reverse, financial close, reports, and audit-log read |
+| Accountant | General Ledger workflow commits, previews, module reads, and reports; no admin configuration |
+| AP Specialist | Accounts Payable vendor, invoice, payment run, AP actions, module reads, and reports |
+| AR Specialist | Accounts Receivable customer, invoice, cash receipt, AR actions, module reads, and reports |
+| Procurement Manager | Requisition, purchase order, receiving, approval/action, module read, and report scope |
+| Inventory Manager | Inventory item, warehouse, transaction, cycle count, approval/post/void, module read, and report scope |
+| Fixed Asset Manager | Fixed asset register, depreciation, transfer, disposal, approval/post/void, module read, and report scope |
+| Auditor | Read-only module/report/audit-log access; mutating commits are denied |
+
+The persisted baseline matrix is `data/erp/rbac_matrix.json`; the executable policy lives in `app/backend/erp_rbac.py`.
+
+## Enforced Routes
+
+ERP-10-02 enforces RBAC at the FastAPI edge before commit/action handlers run.
+
+Minimum enforced surfaces:
+
+- ERP Administration configuration commit/status commit endpoints require `admin.configuration`.
+- GL journal submit/update/create commits require `gl.workflow.commit`; approve requires `gl.approve`; post requires `gl.post`; void/reject requires `gl.void.reverse`.
+- AP invoice, vendor, and payment run commits/actions require AP-scoped commit/approve/post/void permissions.
+- AR invoice, customer, and cash receipt commits/actions require AR-scoped commit/approve/post/void permissions.
+- Procurement requisition, PO, conversion, and receiving commits/actions require Procurement-scoped commit/approve/void permissions.
+- Inventory item, warehouse, transaction, and cycle count commits/actions require Inventory-scoped commit/approve/post/void permissions.
+- Fixed Asset asset, depreciation, transfer, and disposal commits/actions require Fixed Asset-scoped commit/approve/post/void permissions.
+- Financial close readiness, Soft Close, and Final Close commits require `financial_close.commit`.
+- Audit Log read requires `audit_log.read`.
+
+Preview endpoints remain non-mutating and are not blocked by the middleware in ERP-10-02. The frontend disables ERP Administration commit controls for restricted roles, but backend RBAC is the source of enforcement.
+
+## Denial Shape
+
+Unauthorized ERP requests return HTTP 403:
+
+```json
+{
+  "detail": {
+    "status": "forbidden",
+    "authorization_result": "denied",
+    "role": "Auditor",
+    "user": "auditor@example.com",
+    "permission": "admin.configuration",
+    "path": "/api/erp/admin/payment-terms/commit",
+    "message": "ERP role Auditor is not authorized for admin.configuration."
+  }
+}
+```
+
+## Audit Metadata
+
+Future audit events created through guarded commit routes include:
+
+```text
+role
+permission_checked
+authorization_result
+```
+
+Older audit records remain valid and are normalized by the Audit Log reader as `not_recorded`.

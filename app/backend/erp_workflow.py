@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import csv
 import hashlib
 import json
@@ -20,6 +21,10 @@ CONFIRM_GENERATION_HEADER = "X-Confirm-Generation"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ERP_DATA_ROOT = REPO_ROOT / "data" / "erp"
 WORKFLOW_OPERATIONS_PATH = REPO_ROOT / "metadata" / "workflow_operations.json"
+_AUDIT_AUTHORIZATION_CONTEXT: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "erp_audit_authorization_context",
+    default=None,
+)
 
 
 @dataclass(frozen=True)
@@ -87,6 +92,16 @@ def generate_operation_id(context: WorkflowContext, timestamp: datetime | str | 
 
 def build_preview_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def set_audit_authorization_context(
+    context: dict[str, Any] | None,
+) -> Any:
+    return _AUDIT_AUTHORIZATION_CONTEXT.set(_json_safe(context or {}))
+
+
+def reset_audit_authorization_context(handle: Any) -> None:
+    _AUDIT_AUTHORIZATION_CONTEXT.reset(handle)
 
 
 def validation_error(
@@ -195,7 +210,7 @@ def create_audit_event(
     operation_id: str | None = None,
 ) -> dict[str, Any]:
     normalized_timestamp = normalize_timestamp(timestamp)
-    return {
+    event = {
         "operation_id": operation_id or generate_operation_id(context, normalized_timestamp),
         "module": context.module,
         "domain": context.domain,
@@ -212,6 +227,16 @@ def create_audit_event(
         "request_summary": _json_safe(request_summary),
         "result_summary": _json_safe(result_summary),
     }
+    authorization_context = _AUDIT_AUTHORIZATION_CONTEXT.get() or {}
+    if authorization_context:
+        event.update(
+            {
+                "role": authorization_context.get("role", ""),
+                "permission_checked": authorization_context.get("permission_checked", ""),
+                "authorization_result": authorization_context.get("authorization_result", ""),
+            }
+        )
+    return event
 
 
 def build_commit_response(

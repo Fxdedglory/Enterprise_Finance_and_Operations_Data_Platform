@@ -38,6 +38,38 @@ function detectAppBasePath() {
 const configuredApiBase = import.meta.env.VITE_API_BASE_URL;
 const API_BASE = configuredApiBase ? configuredApiBase.replace(/\/$/, "") : detectAppBasePath();
 
+const defaultErpUser = "system.local";
+const defaultErpRole = "System Admin";
+const erpRoles = [
+  "System Admin",
+  "ERP Admin",
+  "Controller",
+  "Accountant",
+  "AP Specialist",
+  "AR Specialist",
+  "Procurement Manager",
+  "Inventory Manager",
+  "Fixed Asset Manager",
+  "Auditor",
+];
+
+function readLocalStorage(key, fallback) {
+  if (typeof window === "undefined") return fallback;
+  return window.localStorage.getItem(key) || fallback;
+}
+
+function writeLocalStorage(key, value) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(key, value);
+}
+
+function erpAuthHeaders() {
+  return {
+    "X-ERP-User": readLocalStorage("erpUser", defaultErpUser),
+    "X-ERP-Role": readLocalStorage("erpRole", defaultErpRole),
+  };
+}
+
 function apiUrl(path) {
   const cleanPath = `/${String(path || "").replace(/^\/+/, "")}`;
   if (/^https?:\/\//i.test(API_BASE)) {
@@ -529,8 +561,51 @@ const adminConfigAreas = [
   },
 ];
 
+const erpRoleMatrix = [
+  ["System Admin", "All ERP permissions across administration, workflows, reports, close, and audit log."],
+  ["ERP Admin", "Administration configuration, module/report read, preview, and audit log read."],
+  ["Controller", "General Ledger approvals/posting/voids, financial close, reports, and audit log read."],
+  ["Accountant", "General Ledger workflow commits, previews, module reads, and reports without admin rights."],
+  ["AP Specialist", "Accounts Payable vendor, invoice, payment run, AP report, and AP action scope."],
+  ["AR Specialist", "Accounts Receivable customer, invoice, cash receipt, AR report, and AR action scope."],
+  ["Procurement Manager", "Requisition, purchase order, receiving, procurement preview, and commit scope."],
+  ["Inventory Manager", "Inventory items, warehouses, transactions, cycle counts, and inventory posting scope."],
+  ["Fixed Asset Manager", "Fixed asset register, depreciation, transfer, disposal, and posting scope."],
+  ["Auditor", "Read-only module, report, and audit log access. Mutating commits are disabled."],
+];
+
+function canManageAdminConfig(role) {
+  return ["System Admin", "ERP Admin"].includes(role);
+}
+
+function defaultAuditLogFilters() {
+  return {
+    module: "",
+    domain: "",
+    workflow: "",
+    action: "",
+    record_type: "",
+    record_id: "",
+    actor: "",
+    start_date: "",
+    end_date: "",
+    confirm_generation: "",
+    status_before: "",
+    status_after: "",
+  };
+}
+
+function auditLogQueryString(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "") params.set(key, value);
+  });
+  params.set("limit", "250");
+  return params.toString();
+}
+
 async function getJson(path) {
-  const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
+  const response = await fetch(apiUrl(path), { headers: { Accept: "application/json", ...erpAuthHeaders() } });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -3017,6 +3092,8 @@ function deferHydration(callback) {
 
 function App() {
   const [active, setActive] = useState(() => sectionFromLocation());
+  const [erpUser, setErpUser] = useState(() => readLocalStorage("erpUser", defaultErpUser));
+  const [erpRole, setErpRole] = useState(() => readLocalStorage("erpRole", defaultErpRole));
   const [summary, setSummary] = useState(emptySummary);
   const [runs, setRuns] = useState([]);
   const [freshness, setFreshness] = useState([]);
@@ -3181,6 +3258,10 @@ function App() {
   const [adminConfigForm, setAdminConfigForm] = useState(() => defaultAdminConfigForm("approval-rules"));
   const [adminConfigPreview, setAdminConfigPreview] = useState(null);
   const [adminConfigErrors, setAdminConfigErrors] = useState([]);
+  const [auditLogEvents, setAuditLogEvents] = useState([]);
+  const [auditLogFilters, setAuditLogFilters] = useState(() => defaultAuditLogFilters());
+  const [auditLogLoading, setAuditLogLoading] = useState(false);
+  const [auditLogError, setAuditLogError] = useState("");
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -3256,6 +3337,17 @@ function App() {
       window.history.replaceState({}, "", urlForSection("ERP Dashboard"));
     }
   }, []);
+
+  function updateErpRole(value) {
+    setErpRole(value);
+    writeLocalStorage("erpRole", value);
+    setMessage(`ERP role set to ${value}`);
+  }
+
+  function updateErpUser(value) {
+    setErpUser(value);
+    writeLocalStorage("erpUser", value || defaultErpUser);
+  }
 
   const loadDashboardDetails = useCallback(async () => {
     const [runsResult, logsResult, validationResult, exportsResult, filesResult] = await Promise.allSettled([
@@ -3648,6 +3740,24 @@ function App() {
     }
   }, []);
 
+  const loadAuditLog = useCallback(async (filters = auditLogFilters) => {
+    setAuditLogLoading(true);
+    setAuditLogError("");
+    try {
+      const query = auditLogQueryString(filters);
+      const payload = await getJson(`/api/erp/admin/audit-log${query ? `?${query}` : ""}`);
+      setAuditLogEvents(payload.events ?? []);
+      setMessage(`Audit Log refreshed with ${formatNumber(payload.count ?? 0)} events`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "ERP Audit Log unavailable";
+      setAuditLogEvents([]);
+      setAuditLogError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setAuditLogLoading(false);
+    }
+  }, [auditLogFilters]);
+
   const fetchTrialBalanceReport = useCallback(async (filters) => {
     setTrialBalanceLoading(true);
     setTrialBalanceError("");
@@ -3966,6 +4076,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(financialCloseRequestBody(financialCloseForm)),
@@ -4027,6 +4138,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(chartAccountRequestBody(chartAccountForm, chartAccountModal)),
@@ -4091,6 +4203,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(fiscalPeriodRequestBody(fiscalPeriodForm, fiscalPeriodModal)),
@@ -4155,6 +4268,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(journalEntryRequestBody(journalEntryForm, journalEntryModal)),
@@ -4219,6 +4333,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(vendorRequestBody(vendorForm, vendorModal)),
@@ -4283,6 +4398,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(customerRequestBody(customerForm, customerModal)),
@@ -4347,6 +4463,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(arInvoiceRequestBody(arInvoiceForm, arInvoiceModal)),
@@ -4411,6 +4528,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(cashReceiptRequestBody(cashReceiptForm, cashReceiptModal)),
@@ -4475,6 +4593,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(apInvoiceRequestBody(apInvoiceForm, apInvoiceModal)),
@@ -4539,6 +4658,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(paymentRunRequestBody(paymentRunForm, paymentRunModal)),
@@ -4603,6 +4723,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(inventoryItemRequestBody(inventoryItemForm, inventoryItemModal)),
@@ -4667,6 +4788,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(warehouseRequestBody(warehouseForm, warehouseModal)),
@@ -4731,6 +4853,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(inventoryTransactionRequestBody(inventoryTransactionForm, inventoryTransactionModal)),
@@ -4799,6 +4922,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(cycleCountRequestBody(cycleCountForm, cycleCountModal)),
@@ -4863,6 +4987,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(fixedAssetRequestBody(fixedAssetForm, fixedAssetModal)),
@@ -4927,6 +5052,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(depreciationScheduleRequestBody(depreciationScheduleForm, depreciationScheduleModal)),
@@ -4995,6 +5121,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(fixedAssetTransferRequestBody(fixedAssetTransferForm, fixedAssetTransferModal)),
@@ -5063,6 +5190,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(fixedAssetDisposalRequestBody(fixedAssetDisposalForm, fixedAssetDisposalModal)),
@@ -5131,6 +5259,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(purchaseRequisitionRequestBody(purchaseRequisitionForm, purchaseRequisitionModal)),
@@ -5199,6 +5328,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(purchaseOrderRequestBody(purchaseOrderForm, purchaseOrderModal)),
@@ -5263,6 +5393,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(receiptRequestBody(receiptForm, receiptModal)),
@@ -5506,6 +5637,12 @@ function App() {
       loadAdminConfig();
     }
   }, [active, loadAdminConfig]);
+
+  useEffect(() => {
+    if (active === "Audit Log") {
+      loadAuditLog();
+    }
+  }, [active, loadAuditLog]);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
@@ -7239,6 +7376,16 @@ function App() {
     setAdminConfigErrors([]);
   }
 
+  function updateAuditLogFilter(field, value) {
+    setAuditLogFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetAuditLogFilters() {
+    const nextFilters = defaultAuditLogFilters();
+    setAuditLogFilters(nextFilters);
+    loadAuditLog(nextFilters);
+  }
+
   function adminConfigWorkflowPath(modal, phase) {
     const area = adminConfigArea(modal?.areaKey);
     const basePath = `/api/erp/admin/${area.endpoint}`;
@@ -7258,6 +7405,7 @@ function App() {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...erpAuthHeaders(),
         ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
       },
       body: JSON.stringify(adminConfigRequestBody(adminConfigForm, adminConfigModal)),
@@ -7531,6 +7679,22 @@ function App() {
             <p>{activeDescription}</p>
           </div>
           <div className="topbar-tools">
+            <div className="erp-role-switcher" aria-label="ERP local role context">
+              <label>
+                <span>User</span>
+                <input onChange={(event) => updateErpUser(event.target.value)} value={erpUser} />
+              </label>
+              <label>
+                <span>Role</span>
+                <select onChange={(event) => updateErpRole(event.target.value)} value={erpRole}>
+                  {erpRoles.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <div className="toolbar-status" aria-label="Build and environment">
               <span>{summary.environment ?? "local"}</span>
               <strong>v{summary.version ?? "0.1.0"}</strong>
@@ -8070,6 +8234,7 @@ function App() {
 
         {active === "ERP Administration" && (
           <ErpAdministrationPage
+            canManage={canManageAdminConfig(erpRole)}
             busy={adminConfigBusy}
             errors={adminConfigErrors}
             form={adminConfigForm}
@@ -8085,6 +8250,7 @@ function App() {
             onStatusChange={openAdminConfigStatus}
             preview={adminConfigPreview}
             records={adminConfigRecords}
+            role={erpRole}
           />
         )}
 
@@ -8096,7 +8262,18 @@ function App() {
           />
         )}
 
-        {active === "Audit Log" && <AuditLogPlaceholder />}
+        {active === "Audit Log" && (
+          <AuditLogPage
+            error={auditLogError}
+            events={auditLogEvents}
+            filters={auditLogFilters}
+            loading={auditLogLoading}
+            onFilterChange={updateAuditLogFilter}
+            onRefresh={() => loadAuditLog(auditLogFilters)}
+            onReset={resetAuditLogFilters}
+            role={erpRole}
+          />
+        )}
 
         {active === "Simulator Dashboard" && (
           <Dashboard
@@ -22230,6 +22407,7 @@ function ValidationErrors({ errors }) {
 }
 
 function ErpAdministrationPage({
+  canManage,
   busy,
   errors,
   form,
@@ -22245,6 +22423,7 @@ function ErpAdministrationPage({
   onStatusChange,
   preview,
   records,
+  role,
 }) {
   const allRecords = adminConfigAreas.flatMap((area) => records[area.key] ?? []);
   const activeRecords = allRecords.filter((record) => record.status === "Active").length;
@@ -22275,18 +22454,28 @@ function ErpAdministrationPage({
           <ReadinessCards
             cards={[
               ["Preview", "Active", "Configuration changes return non-mutating previews before commit."],
-              ["Commit", "Active", "Commits require X-Confirm-Generation: true and append audit events."],
+              ["Commit", canManage ? "Active" : "Restricted", "Commits require X-Confirm-Generation: true, an allowed admin role, and append audit events."],
               ["Persistence", "Active", "CSV catalogs and module_settings.json are stored under data/erp."],
-              ["Helpers", "Active", "Active-only lookup helpers are available for future workflow integration."],
+              ["RBAC", "Active", "X-ERP-User and X-ERP-Role headers drive local role checks while missing headers default to System Admin."],
             ]}
           />
+          {!canManage && (
+            <StatusNotice
+              tone="amber"
+              title="Administration commits restricted"
+              message={`${role} can review configuration and the RBAC matrix, but configuration commits require System Admin or ERP Admin.`}
+            />
+          )}
           {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
         </Panel>
+
+        <RolePermissionMatrix activeRole={role} />
 
         {adminConfigAreas.map((area) => (
           <AdminConfigSection
             area={area}
             busy={busy}
+            canManage={canManage}
             key={area.key}
             loading={loading}
             onCreate={onCreate}
@@ -22309,19 +22498,21 @@ function ErpAdministrationPage({
           onFormChange={onFormChange}
           onPreview={onPreview}
           preview={preview}
+          canManage={canManage}
+          role={role}
         />
       )}
     </>
   );
 }
 
-function AdminConfigSection({ area, busy, loading, onCreate, onEdit, onRefresh, onStatusChange, records }) {
+function AdminConfigSection({ area, busy, canManage, loading, onCreate, onEdit, onRefresh, onStatusChange, records }) {
   return (
     <Panel title={area.title} meta={loading ? "loading" : `${formatNumber(records.length)} records`} wide>
       <div className="module-intro module-intro-actions">
         <p>{area.description}</p>
         <div className="control-grid compact">
-          <button className="control-button compact primary" disabled={busy} onClick={() => onCreate(area.key)} type="button">
+          <button className="control-button compact primary" disabled={busy || !canManage} onClick={() => onCreate(area.key)} type="button">
             <Plus size={16} />
             <span>Create</span>
           </button>
@@ -22333,7 +22524,14 @@ function AdminConfigSection({ area, busy, loading, onCreate, onEdit, onRefresh, 
       </div>
 
       {records.length ? (
-        <AdminConfigTable area={area} busy={busy} onEdit={onEdit} onStatusChange={onStatusChange} records={records} />
+        <AdminConfigTable
+          area={area}
+          busy={busy}
+          canManage={canManage}
+          onEdit={onEdit}
+          onStatusChange={onStatusChange}
+          records={records}
+        />
       ) : (
         <div className="empty-state tall">
           No {area.title.toLowerCase()} records exist yet. Add the first configuration record here; consuming transactional workflows will be connected in later sprints.
@@ -22343,7 +22541,7 @@ function AdminConfigSection({ area, busy, loading, onCreate, onEdit, onRefresh, 
   );
 }
 
-function AdminConfigTable({ area, busy, onEdit, onStatusChange, records }) {
+function AdminConfigTable({ area, busy, canManage, onEdit, onStatusChange, records }) {
   return (
     <div className="table-wrap">
       <table>
@@ -22373,7 +22571,7 @@ function AdminConfigTable({ area, busy, onEdit, onStatusChange, records }) {
                 <div className="row-actions">
                   <button
                     className="icon-button"
-                    disabled={busy}
+                    disabled={busy || !canManage}
                     onClick={() => onEdit(area.key, record)}
                     title={`Edit ${area.title}`}
                     type="button"
@@ -22383,7 +22581,7 @@ function AdminConfigTable({ area, busy, onEdit, onStatusChange, records }) {
                   {adminConfigStatusActions(record.status).map(({ icon: Icon, label, status }) => (
                     <button
                       className="icon-button"
-                      disabled={busy}
+                      disabled={busy || !canManage}
                       key={status}
                       onClick={() => onStatusChange(area.key, record, status)}
                       title={label}
@@ -22402,9 +22600,9 @@ function AdminConfigTable({ area, busy, onEdit, onStatusChange, records }) {
   );
 }
 
-function AdminConfigModal({ busy, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview }) {
+function AdminConfigModal({ busy, canManage, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview, role }) {
   const area = adminConfigArea(modal.areaKey);
-  const canCommit = Boolean(preview?.validation?.valid);
+  const canCommit = Boolean(preview?.validation?.valid) && canManage;
   const previewRecord = preview?.preview?.record;
   const isStatusMode = modal.mode === "status";
 
@@ -22476,6 +22674,13 @@ function AdminConfigModal({ busy, errors, form, modal, onClose, onCommit, onForm
         )}
 
         <ValidationErrors errors={errors} />
+        {!canManage && (
+          <StatusNotice
+            tone="amber"
+            title="Commit unavailable for selected role"
+            message={`${role} can inspect this workflow, but configuration commits require System Admin or ERP Admin.`}
+          />
+        )}
 
         {previewRecord && (
           <div className="preview-summary">
@@ -22640,30 +22845,206 @@ function ErpPlaceholderPage({ description, statusCards, title }) {
   );
 }
 
-function AuditLogPlaceholder() {
+function RolePermissionMatrix({ activeRole }) {
   return (
-    <section className="content-grid">
-      <Panel title="Audit Log Readiness" meta="metadata/workflow_operations.json" wide>
-        <div className="module-intro">
-          <p>
-            ERP-01 initialized the workflow operation ledger at metadata/workflow_operations.json. Future commit endpoints will append audit events after X-Confirm-Generation confirmation.
-          </p>
-        </div>
-        <ReadinessCards
-          cards={[
-            ["Ledger", "Ready", "metadata/workflow_operations.json exists and starts as an empty array."],
-            ["Event Shape", "Ready", "Operation ID, module, domain, workflow, actor, timestamp, preview hash, and summaries are standardized."],
-            ["Audit Page", "Placeholder", "Read and filter controls will be connected after ERP audit API routes are added."],
-          ]}
-        />
-      </Panel>
-      <Panel title="Audit Empty State" meta="no committed operations">
-        <div className="empty-state tall">
-          No transactional ERP workflow events are shown yet because domain commit endpoints have not been implemented.
-        </div>
-      </Panel>
-    </section>
+    <Panel title="Role Permission Matrix" meta="read-only RBAC baseline" wide>
+      <div className="module-intro">
+        <p>
+          Local ERP requests send X-ERP-User and X-ERP-Role headers from the topbar. Missing headers default to System Admin for local development and existing automated tests.
+        </p>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Permission scope</th>
+              <th>Mode</th>
+            </tr>
+          </thead>
+          <tbody>
+            {erpRoleMatrix.map(([role, scope]) => (
+              <tr className={role === activeRole ? "selected-row" : ""} key={role}>
+                <td>{role}</td>
+                <td>{scope}</td>
+                <td>
+                  <StatusBadge status={role === "Auditor" ? "Read Only" : role === "System Admin" ? "Full Access" : "Scoped"} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
+}
+
+function AuditLogPage({ error, events, filters, loading, onFilterChange, onRefresh, onReset, role }) {
+  const confirmedCount = events.filter((event) => Boolean(event.confirm_generation)).length;
+  return (
+    <>
+      <section className="status-strip compact" aria-label="ERP Audit Log status">
+        <Metric label="Events" value={formatNumber(events.length)} tone="teal" />
+        <Metric label="Confirmed" value={formatNumber(confirmedCount)} tone="green" />
+        <Metric label="Role" value={role} tone={role === "Auditor" ? "amber" : "violet"} />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="ERP Audit Log" meta="metadata/workflow_operations.json" wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Workflow commits append standardized operation events. This view reads the ledger without mutating it and handles older records that do not yet contain RBAC metadata.
+            </p>
+            <div className="control-grid compact">
+              <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact" disabled={loading} onClick={onReset} type="button">
+                <X size={16} />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+          {error && <StatusNotice tone="red" title="Audit Log unavailable" message={error} />}
+          <AuditLogFilters filters={filters} loading={loading} onFilterChange={onFilterChange} />
+          {events.length ? <AuditLogTable events={events} /> : <div className="empty-state tall">No audit events match the current filters.</div>}
+        </Panel>
+      </section>
+    </>
+  );
+}
+
+function AuditLogFilters({ filters, loading, onFilterChange }) {
+  const domainOptions = [
+    "",
+    "Administration",
+    "General Ledger",
+    "Accounts Payable",
+    "Accounts Receivable",
+    "Procurement",
+    "Inventory",
+    "Fixed Assets",
+  ];
+  return (
+    <div className="report-filter-grid audit-filter-grid">
+      <label className="form-field">
+        <span>Module</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("module", event.target.value)} value={filters.module} />
+      </label>
+      <label className="form-field">
+        <span>Domain</span>
+        <select disabled={loading} onChange={(event) => onFilterChange("domain", event.target.value)} value={filters.domain}>
+          {domainOptions.map((option) => (
+            <option key={option || "all"} value={option}>
+              {option || "All domains"}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Workflow</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("workflow", event.target.value)} value={filters.workflow} />
+      </label>
+      <label className="form-field">
+        <span>Action</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("action", event.target.value)} value={filters.action} />
+      </label>
+      <label className="form-field">
+        <span>Actor</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("actor", event.target.value)} value={filters.actor} />
+      </label>
+      <label className="form-field">
+        <span>Record type</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("record_type", event.target.value)} value={filters.record_type} />
+      </label>
+      <label className="form-field">
+        <span>Record ID</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("record_id", event.target.value)} value={filters.record_id} />
+      </label>
+      <label className="form-field">
+        <span>Start date</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("start_date", event.target.value)} type="date" value={filters.start_date} />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("end_date", event.target.value)} type="date" value={filters.end_date} />
+      </label>
+      <label className="form-field">
+        <span>Confirmed</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("confirm_generation", event.target.value)}
+          value={filters.confirm_generation}
+        >
+          <option value="">Any</option>
+          <option value="true">Confirmed</option>
+          <option value="false">Unconfirmed</option>
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Status before</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("status_before", event.target.value)} value={filters.status_before} />
+      </label>
+      <label className="form-field">
+        <span>Status after</span>
+        <input disabled={loading} onChange={(event) => onFilterChange("status_after", event.target.value)} value={filters.status_after} />
+      </label>
+    </div>
+  );
+}
+
+function AuditLogTable({ events }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Operation</th>
+            <th>Workflow</th>
+            <th>Action</th>
+            <th>Actor</th>
+            <th>Timestamp</th>
+            <th>Record</th>
+            <th>Status</th>
+            <th>Confirm</th>
+            <th>Authorization</th>
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((event) => (
+            <tr key={event.operation_id}>
+              <td>{event.operation_id}</td>
+              <td>{[event.module, event.domain, event.workflow].filter(Boolean).join(" / ")}</td>
+              <td>{event.action || "Not recorded"}</td>
+              <td>{event.actor || "Not recorded"}</td>
+              <td>{formatTimestamp(event.timestamp)}</td>
+              <td>{[event.record_type, event.record_id].filter(Boolean).join(" / ") || "Not recorded"}</td>
+              <td>{[event.status_before, event.status_after].filter(Boolean).join(" to ") || "Not recorded"}</td>
+              <td>
+                <StatusBadge status={event.confirm_generation ? "Confirmed" : "Unconfirmed"} />
+              </td>
+              <td>{auditAuthorizationLabel(event)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function formatTimestamp(value) {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
+function auditAuthorizationLabel(event) {
+  const role = event.role && event.role !== "not_recorded" ? event.role : "Role not recorded";
+  const result = event.authorization_result && event.authorization_result !== "not_recorded" ? event.authorization_result : "legacy event";
+  const permission = event.permission_checked && event.permission_checked !== "not_recorded" ? event.permission_checked : "";
+  return [role, result, permission].filter(Boolean).join(" / ");
 }
 
 function ReadinessCards({ cards }) {

@@ -232,6 +232,36 @@ h2 {
   color: #172026;
 }
 
+.erp-role-switcher {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr);
+  gap: 8px;
+  width: min(420px, 100%);
+}
+
+.erp-role-switcher label {
+  display: grid;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 720;
+  text-transform: uppercase;
+}
+
+.erp-role-switcher input,
+.erp-role-switcher select {
+  min-height: 32px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #172026;
+  font: inherit;
+  font-size: 12px;
+  padding: 0 9px;
+  text-transform: none;
+}
+
 .public-dashboard-note {
   max-width: 360px;
   color: var(--text-muted);
@@ -814,6 +844,27 @@ td {
   background: #fdebea;
 }
 
+.status-badge.scoped,
+.status-badge.confirmed {
+  color: #117c7a;
+  background: #e5f4f2;
+}
+
+.status-badge.full {
+  color: #ffffff;
+  background: #172026;
+}
+
+.status-badge.read {
+  color: #7a4a07;
+  background: #fff1d7;
+}
+
+.status-badge.unconfirmed {
+  color: #8a1f18;
+  background: #fdebea;
+}
+
 .status-badge.pending {
   color: #7a4a07;
   background: #fff1d7;
@@ -1045,6 +1096,11 @@ td {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   padding: 0 16px 16px;
+}
+
+.audit-filter-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding-top: 16px;
 }
 
 .financial-close-filters {
@@ -1423,6 +1479,10 @@ td {
   min-height: 190px;
 }
 
+.selected-row td {
+  background: #f2fbfa;
+}
+
 .manifest-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1496,6 +1556,10 @@ td {
   }
 
   .manifest-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .erp-role-switcher {
     grid-template-columns: 1fr;
   }
 
