@@ -1,0 +1,1 @@
+payment_terms_id,terms_code,terms_name,due_days,discount_days,discount_percent,status,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

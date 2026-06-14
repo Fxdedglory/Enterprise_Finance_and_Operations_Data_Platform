@@ -320,11 +320,11 @@ const erpPageConfig = {
     ],
   },
   "ERP Administration": {
-    description: "Configure approval rules, periods, numbering, posting controls, role permissions, and workflow settings.",
+    description: "Configure approval rules, payment terms, tax codes, numbering, posting controls, currencies, reason codes, and module settings.",
     statusCards: [
-      ["Approval Rules", "Pending", "Rule preview and commit screens will use the ERP-01 audit foundation."],
-      ["Numbering", "Pending", "Sequence collision checks are planned for administration workflows."],
-      ["Roles", "Pending", "Role-aware action gates will be connected in a later hardening sprint."],
+      ["Configuration Foundation", "Active", "Eight admin configuration areas use modal preview, confirmed commit, and audit append."],
+      ["CSV/JSON Persistence", "Active", "Configuration records are written under data/erp with module settings stored as JSON."],
+      ["Role Controls", "Pending", "Role-aware action gates remain a later hardening sprint."],
     ],
   },
 };
@@ -333,6 +333,7 @@ const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"]
 const cashFlowSections = ["Operating Activities", "Investing Activities", "Financing Activities", "Unclassified Cash Activity"];
 const normalBalances = ["Debit", "Credit"];
 const chartAccountStatuses = ["Draft", "Active", "Blocked", "Retired"];
+const adminConfigStatuses = ["Draft", "Active", "Inactive", "Retired"];
 const fiscalPeriodStatuses = ["Future", "Open", "Soft Closed", "Closed"];
 const journalEntryStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Posted", "Voided"];
 const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
@@ -379,12 +380,204 @@ const purchaseOrderStatuses = [
   "Canceled",
 ];
 
+const adminConfigSelectOptions = {
+  currency: ["USD", "CAD", "EUR", "GBP", "JPY"],
+  currency_code: ["USD", "CAD", "EUR", "GBP", "JPY"],
+  module: ["General Ledger", "Accounts Payable", "Accounts Receivable", "Procurement", "Inventory", "Fixed Assets", "Reporting", "Administration"],
+  reason_type: ["Adjustment", "Approval", "Rejection", "Void", "Retirement", "Other"],
+  setting_type: ["string", "boolean", "number", "date", "json"],
+  tax_type: ["Sales", "Use", "VAT", "GST", "Exempt"],
+};
+
+const adminConfigAreas = [
+  {
+    key: "approval-rules",
+    title: "Approval Rules",
+    endpoint: "approval-rules",
+    idField: "approval_rule_id",
+    codeField: "rule_code",
+    nameField: "rule_name",
+    description: "Threshold-based approval scaffolds by module, workflow, amount, currency, and approver role.",
+    fields: [
+      ["rule_code", "Rule code"],
+      ["rule_name", "Rule name"],
+      ["module", "Module"],
+      ["workflow", "Workflow"],
+      ["threshold_amount", "Threshold amount", "number"],
+      ["currency", "Currency"],
+      ["approver_role", "Approver role"],
+      ["effective_date", "Effective date", "date"],
+      ["retired_date", "Retired date", "date"],
+    ],
+    defaults: { currency: "USD", threshold_amount: "0.00", effective_date: todayIso() },
+  },
+  {
+    key: "payment-terms",
+    title: "Payment Terms",
+    endpoint: "payment-terms",
+    idField: "payment_terms_id",
+    codeField: "terms_code",
+    nameField: "terms_name",
+    description: "Reusable payable and receivable terms for future module integration.",
+    fields: [
+      ["terms_code", "Terms code"],
+      ["terms_name", "Terms name"],
+      ["due_days", "Due days", "number"],
+      ["discount_days", "Discount days", "number"],
+      ["discount_percent", "Discount percent", "number"],
+    ],
+    defaults: { due_days: "30", discount_days: "0", discount_percent: "0.00" },
+  },
+  {
+    key: "tax-codes",
+    title: "Tax Codes",
+    endpoint: "tax-codes",
+    idField: "tax_code_id",
+    codeField: "tax_code",
+    nameField: "tax_name",
+    description: "Tax code and rate catalog for later AP, AR, Procurement, and reporting controls.",
+    fields: [
+      ["tax_code", "Tax code"],
+      ["tax_name", "Tax name"],
+      ["tax_rate", "Tax rate", "number"],
+      ["tax_type", "Tax type"],
+    ],
+    defaults: { tax_rate: "0.00", tax_type: "Sales" },
+  },
+  {
+    key: "numbering-sequences",
+    title: "Numbering Sequences",
+    endpoint: "numbering-sequences",
+    idField: "numbering_sequence_id",
+    codeField: "sequence_code",
+    nameField: "document_type",
+    description: "Document numbering scaffold with prefix, next number, and padding preview.",
+    fields: [
+      ["sequence_code", "Sequence code"],
+      ["module", "Module"],
+      ["document_type", "Document type"],
+      ["prefix", "Prefix"],
+      ["next_number", "Next number", "number"],
+      ["padding", "Padding", "number"],
+    ],
+    defaults: { next_number: "1", padding: "5" },
+  },
+  {
+    key: "reason-codes",
+    title: "Reason Codes",
+    endpoint: "reason-codes",
+    idField: "reason_code_id",
+    codeField: "reason_code",
+    nameField: "reason_name",
+    description: "Action reason catalog by module and workflow for future controlled transitions.",
+    fields: [
+      ["reason_code", "Reason code"],
+      ["reason_name", "Reason name"],
+      ["module", "Module"],
+      ["workflow", "Workflow"],
+      ["reason_type", "Reason type"],
+    ],
+    defaults: { reason_type: "Adjustment" },
+  },
+  {
+    key: "posting-rules",
+    title: "Posting Rules",
+    endpoint: "posting-rules",
+    idField: "posting_rule_id",
+    codeField: "rule_code",
+    nameField: "workflow",
+    description: "Debit and credit account defaults validated against Active posting GL accounts.",
+    fields: [
+      ["rule_code", "Rule code"],
+      ["module", "Module"],
+      ["workflow", "Workflow"],
+      ["debit_account_code", "Debit account"],
+      ["credit_account_code", "Credit account"],
+    ],
+    defaults: {},
+  },
+  {
+    key: "currencies",
+    title: "Currencies",
+    endpoint: "currencies",
+    idField: "currency_id",
+    codeField: "currency_code",
+    nameField: "currency_name",
+    description: "Currency catalog with uppercase ISO-style codes and decimal precision.",
+    fields: [
+      ["currency_code", "Currency code"],
+      ["currency_name", "Currency name"],
+      ["decimal_places", "Decimal places", "number"],
+    ],
+    defaults: { currency_code: "USD", decimal_places: "2" },
+  },
+  {
+    key: "module-settings",
+    title: "Module Settings",
+    endpoint: "module-settings",
+    idField: "setting_id",
+    codeField: "setting_key",
+    nameField: "module",
+    description: "Typed module-level key/value settings stored in JSON for later workflow consumption.",
+    fields: [
+      ["module", "Module"],
+      ["setting_key", "Setting key"],
+      ["setting_value", "Setting value"],
+      ["setting_type", "Setting type"],
+    ],
+    defaults: { setting_type: "string" },
+  },
+];
+
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json" } });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
   }
   return response.json();
+}
+
+function defaultAdminConfigData() {
+  return adminConfigAreas.reduce((acc, area) => {
+    acc[area.key] = [];
+    return acc;
+  }, {});
+}
+
+function adminConfigArea(areaKey) {
+  return adminConfigAreas.find((area) => area.key === areaKey) ?? adminConfigAreas[0];
+}
+
+function defaultAdminConfigForm(areaKey, record = {}) {
+  const area = adminConfigArea(areaKey);
+  return {
+    ...area.defaults,
+    ...area.fields.reduce((acc, [field]) => {
+      acc[field] = record[field] ?? area.defaults[field] ?? "";
+      return acc;
+    }, {}),
+    status: record.status ?? "Draft",
+    actor: record.updated_by || record.created_by || "erp.admin@example.com",
+  };
+}
+
+function adminConfigRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+      retired_date: form.retired_date,
+    };
+  }
+  const area = adminConfigArea(modal?.areaKey);
+  return {
+    ...area.fields.reduce((acc, [field]) => {
+      acc[field] = form[field] ?? "";
+      return acc;
+    }, {}),
+    status: form.status,
+    actor: form.actor,
+  };
 }
 
 function defaultChartAccountForm(account = {}) {
@@ -2981,6 +3174,13 @@ function App() {
   const [receiptForm, setReceiptForm] = useState(() => defaultReceiptForm());
   const [receiptPreview, setReceiptPreview] = useState(null);
   const [receiptErrors, setReceiptErrors] = useState([]);
+  const [adminConfigRecords, setAdminConfigRecords] = useState(() => defaultAdminConfigData());
+  const [adminConfigLoading, setAdminConfigLoading] = useState(false);
+  const [adminConfigBusy, setAdminConfigBusy] = useState(false);
+  const [adminConfigModal, setAdminConfigModal] = useState(null);
+  const [adminConfigForm, setAdminConfigForm] = useState(() => defaultAdminConfigForm("approval-rules"));
+  const [adminConfigPreview, setAdminConfigPreview] = useState(null);
+  const [adminConfigErrors, setAdminConfigErrors] = useState([]);
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -3422,6 +3622,29 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setReceiptsLoading(false);
+    }
+  }, []);
+
+  const loadAdminConfig = useCallback(async () => {
+    setAdminConfigLoading(true);
+    setAdminConfigErrors([]);
+    try {
+      const responses = await Promise.all(
+        adminConfigAreas.map(async (area) => [area.key, await getJson(`/api/erp/admin/${area.endpoint}`)]),
+      );
+      setAdminConfigRecords(
+        responses.reduce((acc, [key, payload]) => {
+          acc[key] = payload.records ?? [];
+          return acc;
+        }, defaultAdminConfigData()),
+      );
+      setMessage("ERP Administration configuration refreshed");
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "ERP Administration configuration unavailable";
+      setAdminConfigErrors([{ field: "configuration", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setAdminConfigLoading(false);
     }
   }, []);
 
@@ -5278,6 +5501,12 @@ function App() {
     fetchTrialBalanceReport,
   ]);
 
+  useEffect(() => {
+    if (active === "ERP Administration") {
+      loadAdminConfig();
+    }
+  }, [active, loadAdminConfig]);
+
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";
   const activeDescription = sectionDescription(active);
@@ -6961,6 +7190,129 @@ function App() {
     setReceiptErrors([]);
   }
 
+  function resetAdminConfigModal() {
+    setAdminConfigModal(null);
+    setAdminConfigForm(defaultAdminConfigForm("approval-rules"));
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+  }
+
+  function openAdminConfigCreate(areaKey) {
+    const area = adminConfigArea(areaKey);
+    setAdminConfigModal({ mode: "create", areaKey, title: `Create ${area.title}` });
+    setAdminConfigForm(defaultAdminConfigForm(areaKey));
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+  }
+
+  function openAdminConfigEdit(areaKey, record) {
+    const area = adminConfigArea(areaKey);
+    setAdminConfigModal({ mode: "edit", areaKey, title: `Edit ${area.title}`, record });
+    setAdminConfigForm(defaultAdminConfigForm(areaKey, record));
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+  }
+
+  function openAdminConfigStatus(areaKey, record, targetStatus) {
+    const area = adminConfigArea(areaKey);
+    setAdminConfigModal({
+      mode: "status",
+      areaKey,
+      title: `${targetStatus} ${area.title}`,
+      record,
+      targetStatus,
+    });
+    setAdminConfigForm(
+      defaultAdminConfigForm(areaKey, {
+        ...record,
+        status: targetStatus,
+        retired_date: targetStatus === "Retired" ? record.retired_date || todayIso() : record.retired_date,
+      }),
+    );
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+  }
+
+  function updateAdminConfigForm(field, value) {
+    setAdminConfigForm((current) => ({ ...current, [field]: value }));
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+  }
+
+  function adminConfigWorkflowPath(modal, phase) {
+    const area = adminConfigArea(modal?.areaKey);
+    const basePath = `/api/erp/admin/${area.endpoint}`;
+    if (modal?.mode === "edit") {
+      return `${basePath}/${modal.record[area.idField]}/${phase}`;
+    }
+    if (modal?.mode === "status") {
+      return `${basePath}/${modal.record[area.idField]}/status/${phase}`;
+    }
+    return `${basePath}/${phase}`;
+  }
+
+  async function postAdminConfigWorkflow(phase, { confirm = false } = {}) {
+    if (!adminConfigModal) return null;
+    const response = await fetch(apiUrl(adminConfigWorkflowPath(adminConfigModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(adminConfigRequestBody(adminConfigForm, adminConfigModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewAdminConfigWorkflow() {
+    if (!adminConfigModal) return;
+    setAdminConfigBusy(true);
+    setAdminConfigPreview(null);
+    setAdminConfigErrors([]);
+    try {
+      const payload = await postAdminConfigWorkflow("preview");
+      setAdminConfigPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setAdminConfigErrors(errors);
+      setMessage(errors.length ? "ERP Administration validation needs attention" : "ERP Administration preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setAdminConfigErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setAdminConfigBusy(false);
+    }
+  }
+
+  async function commitAdminConfigWorkflow() {
+    if (!adminConfigModal || !adminConfigPreview?.validation?.valid) return;
+    setAdminConfigBusy(true);
+    setAdminConfigErrors([]);
+    try {
+      await postAdminConfigWorkflow("commit", { confirm: true });
+      setMessage("ERP Administration configuration committed");
+      resetAdminConfigModal();
+      await loadAdminConfig();
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setAdminConfigErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setAdminConfigBusy(false);
+    }
+  }
+
   function updateTrialBalanceFilter(field, value) {
     setTrialBalanceFilters((current) => ({ ...current, [field]: value }));
   }
@@ -7196,6 +7548,8 @@ function App() {
                 ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
                 : active === "Financial Reporting"
                 ? "Financial Reporting: Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow, Inventory, AP, AR, and Fixed Asset reports read ERP records without workflow audit append."
+                : active === "ERP Administration"
+                ? "ERP Administration: configuration records use modal preview, confirmed commit, CSV/JSON persistence, helper lookups, and workflow audit append."
                 : isErpSection(active)
                 ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
                 : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
@@ -7714,7 +8068,27 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && erpPageConfig[active] && (
+        {active === "ERP Administration" && (
+          <ErpAdministrationPage
+            busy={adminConfigBusy}
+            errors={adminConfigErrors}
+            form={adminConfigForm}
+            loading={adminConfigLoading}
+            modal={adminConfigModal}
+            onClose={resetAdminConfigModal}
+            onCommit={commitAdminConfigWorkflow}
+            onCreate={openAdminConfigCreate}
+            onEdit={openAdminConfigEdit}
+            onFormChange={updateAdminConfigForm}
+            onPreview={previewAdminConfigWorkflow}
+            onRefresh={loadAdminConfig}
+            onStatusChange={openAdminConfigStatus}
+            preview={adminConfigPreview}
+            records={adminConfigRecords}
+          />
+        )}
+
+        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "ERP Administration" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -21853,6 +22227,399 @@ function ValidationErrors({ errors }) {
       ))}
     </div>
   );
+}
+
+function ErpAdministrationPage({
+  busy,
+  errors,
+  form,
+  loading,
+  modal,
+  onClose,
+  onCommit,
+  onCreate,
+  onEdit,
+  onFormChange,
+  onPreview,
+  onRefresh,
+  onStatusChange,
+  preview,
+  records,
+}) {
+  const allRecords = adminConfigAreas.flatMap((area) => records[area.key] ?? []);
+  const activeRecords = allRecords.filter((record) => record.status === "Active").length;
+  const draftRecords = allRecords.filter((record) => record.status === "Draft").length;
+  const retiredRecords = allRecords.filter((record) => record.status === "Retired").length;
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="ERP Administration configuration status">
+        <Metric label="Config areas" value={formatNumber(adminConfigAreas.length)} tone="teal" />
+        <Metric label="Records" value={formatNumber(allRecords.length)} tone="green" />
+        <Metric label="Active" value={formatNumber(activeRecords)} tone="green" />
+        <Metric label="Draft" value={formatNumber(draftRecords)} tone="amber" />
+        <Metric label="Retired" value={formatNumber(retiredRecords)} tone="red" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="ERP Administration Configuration" meta={loading ? "loading" : "ERP-10 active"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Administration now owns the shared configuration foundation for approval rules, payment terms, tax codes, numbering sequences, reason codes, posting rules, currencies, and module settings.
+            </p>
+            <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
+              <RefreshCw size={16} />
+              <span>Refresh</span>
+            </button>
+          </div>
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Configuration changes return non-mutating previews before commit."],
+              ["Commit", "Active", "Commits require X-Confirm-Generation: true and append audit events."],
+              ["Persistence", "Active", "CSV catalogs and module_settings.json are stored under data/erp."],
+              ["Helpers", "Active", "Active-only lookup helpers are available for future workflow integration."],
+            ]}
+          />
+          {errors.length > 0 && !modal && <ValidationErrors errors={errors} />}
+        </Panel>
+
+        {adminConfigAreas.map((area) => (
+          <AdminConfigSection
+            area={area}
+            busy={busy}
+            key={area.key}
+            loading={loading}
+            onCreate={onCreate}
+            onEdit={onEdit}
+            onRefresh={onRefresh}
+            onStatusChange={onStatusChange}
+            records={records[area.key] ?? []}
+          />
+        ))}
+      </section>
+
+      {modal && (
+        <AdminConfigModal
+          busy={busy}
+          errors={errors}
+          form={form}
+          modal={modal}
+          onClose={onClose}
+          onCommit={onCommit}
+          onFormChange={onFormChange}
+          onPreview={onPreview}
+          preview={preview}
+        />
+      )}
+    </>
+  );
+}
+
+function AdminConfigSection({ area, busy, loading, onCreate, onEdit, onRefresh, onStatusChange, records }) {
+  return (
+    <Panel title={area.title} meta={loading ? "loading" : `${formatNumber(records.length)} records`} wide>
+      <div className="module-intro module-intro-actions">
+        <p>{area.description}</p>
+        <div className="control-grid compact">
+          <button className="control-button compact primary" disabled={busy} onClick={() => onCreate(area.key)} type="button">
+            <Plus size={16} />
+            <span>Create</span>
+          </button>
+          <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
+            <RefreshCw size={16} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {records.length ? (
+        <AdminConfigTable area={area} busy={busy} onEdit={onEdit} onStatusChange={onStatusChange} records={records} />
+      ) : (
+        <div className="empty-state tall">
+          No {area.title.toLowerCase()} records exist yet. Add the first configuration record here; consuming transactional workflows will be connected in later sprints.
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function AdminConfigTable({ area, busy, onEdit, onStatusChange, records }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>Scope</th>
+            <th>Values</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((record) => (
+            <tr key={record[area.idField]}>
+              <td>{record[area.codeField]}</td>
+              <td>{record[area.nameField] || "Baseline"}</td>
+              <td>{adminConfigScope(record)}</td>
+              <td>{adminConfigValueSummary(area, record)}</td>
+              <td>
+                <StatusBadge status={record.status} />
+              </td>
+              <td>{record.updated_at || record.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy}
+                    onClick={() => onEdit(area.key, record)}
+                    title={`Edit ${area.title}`}
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {adminConfigStatusActions(record.status).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(area.key, record, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AdminConfigModal({ busy, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview }) {
+  const area = adminConfigArea(modal.areaKey);
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewRecord = preview?.preview?.record;
+  const isStatusMode = modal.mode === "status";
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>ERP Administration</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {isStatusMode ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {adminConfigRecordLabel(area, modal.record)} from {modal.record.status} to {modal.targetStatus}
+            </strong>
+            <p>Status changes are previewed first and persist only after confirmed commit.</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {modal.targetStatus === "Retired" && area.fields.some(([field]) => field === "retired_date") && (
+              <label className="form-field">
+                <span>Retired date</span>
+                <input
+                  onChange={(event) => onFormChange("retired_date", event.target.value)}
+                  type="date"
+                  value={form.retired_date}
+                />
+              </label>
+            )}
+          </div>
+        ) : (
+          <div className="form-grid">
+            {area.fields.map(([field, label, type]) => (
+              <AdminConfigField
+                disabled={modal.mode === "edit" && adminConfigLockedOnEdit(area, field)}
+                field={field}
+                key={field}
+                label={label}
+                onChange={onFormChange}
+                type={type}
+                value={form[field] ?? ""}
+              />
+            ))}
+            {modal.mode === "create" && (
+              <label className="form-field">
+                <span>Status</span>
+                <select onChange={(event) => onFormChange("status", event.target.value)} value={form.status}>
+                  {adminConfigStatuses.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewRecord && (
+          <div className="preview-summary">
+            <div>
+              <span>Record</span>
+              <strong>{adminConfigRecordLabel(area, previewRecord)}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Persistence</span>
+              <strong>{area.key === "module-settings" ? "JSON" : "CSV"}</strong>
+            </div>
+            <div>
+              <span>Audit</span>
+              <strong>{preview.impact_summary.audit_event === "will_append_on_commit" ? "Ready" : "Blocked"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button
+            className="control-button compact primary"
+            disabled={busy || !canCommit}
+            onClick={onCommit}
+            type="button"
+          >
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function AdminConfigField({ disabled, field, label, onChange, type, value }) {
+  const options = adminConfigFieldOptions(field, value);
+  if (options.length) {
+    return (
+      <label className="form-field">
+        <span>{label}</span>
+        <select disabled={disabled} onChange={(event) => onChange(field, event.target.value)} value={value}>
+          <option value="">Select...</option>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return (
+    <label className="form-field">
+      <span>{label}</span>
+      <input
+        disabled={disabled}
+        onChange={(event) => onChange(field, event.target.value)}
+        step={type === "number" ? adminConfigNumberStep(field) : undefined}
+        type={type ?? "text"}
+        value={value}
+      />
+    </label>
+  );
+}
+
+function adminConfigFieldOptions(field, value) {
+  const options = adminConfigSelectOptions[field] ?? [];
+  if (!value || options.includes(value)) return options;
+  return [value, ...options];
+}
+
+function adminConfigLockedOnEdit(area, field) {
+  if (field === area.codeField) return true;
+  return area.key === "module-settings" && field === "module";
+}
+
+function adminConfigNumberStep(field) {
+  return ["due_days", "discount_days", "next_number", "padding", "decimal_places"].includes(field) ? "1" : "0.01";
+}
+
+function adminConfigRecordLabel(area, record) {
+  const code = record?.[area.codeField] || record?.[area.idField] || "New record";
+  const name = record?.[area.nameField] ?? "";
+  return name && name !== code ? `${code} - ${name}` : code;
+}
+
+function adminConfigScope(record) {
+  const scope = [record.module, record.workflow || record.document_type].filter(Boolean).join(" / ");
+  return scope || record.tax_type || "Global";
+}
+
+function adminConfigValueSummary(area, record) {
+  const skipped = new Set([area.codeField, area.nameField, "status", "retired_date"]);
+  const values = area.fields
+    .filter(([field]) => !skipped.has(field) && record[field])
+    .slice(0, 3)
+    .map(([field, label]) => `${label}: ${adminConfigDisplayValue(field, record[field])}`);
+  return values.length ? values.join(" | ") : "Baseline";
+}
+
+function adminConfigDisplayValue(field, value) {
+  if (["threshold_amount"].includes(field)) return formatMoney(value);
+  if (["tax_rate", "discount_percent"].includes(field)) return `${value}%`;
+  return String(value);
+}
+
+function adminConfigStatusActions(status) {
+  if (status === "Retired") return [];
+  if (status === "Draft") {
+    return [
+      { status: "Active", label: "Activate configuration", icon: CheckCircle2 },
+      { status: "Inactive", label: "Deactivate configuration", icon: Ban },
+      { status: "Retired", label: "Retire configuration", icon: Archive },
+    ];
+  }
+  if (status === "Active") {
+    return [
+      { status: "Inactive", label: "Deactivate configuration", icon: Ban },
+      { status: "Retired", label: "Retire configuration", icon: Archive },
+    ];
+  }
+  if (status === "Inactive") {
+    return [
+      { status: "Active", label: "Activate configuration", icon: CheckCircle2 },
+      { status: "Retired", label: "Retire configuration", icon: Archive },
+    ];
+  }
+  return [];
 }
 
 function ErpPlaceholderPage({ description, statusCards, title }) {

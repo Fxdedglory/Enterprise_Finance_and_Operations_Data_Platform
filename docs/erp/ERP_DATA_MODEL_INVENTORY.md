@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file.
 
 ## NetSuite-Like Source Tables
 
@@ -2350,6 +2350,89 @@ Hard Blocker
 
 Financial Close reads the existing operational files for Fiscal Periods, Journal Entries, AP Invoices, Payment Runs, AR Invoices, Cash Receipts, Inventory Transactions, Cycle Counts, Depreciation Schedules, Fixed Asset Transfers, Fixed Asset Disposals, and Fixed Assets. Soft Close and Final Close also update `data/erp/fiscal_periods.csv` through the existing Fiscal Period workflow. Preview calls do not write close, period, source, or audit files.
 
+## ERP-10-01 Administration Configuration Files
+
+ERP Administration configuration files are maintained by `app/backend/erp_admin_config.py` and written only by confirmed commit endpoints. List and preview calls do not create or mutate these files.
+
+Supported configuration statuses:
+
+```text
+Draft
+Active
+Inactive
+Retired
+```
+
+`data/erp/approval_rules.csv` fields:
+
+```text
+approval_rule_id
+rule_code
+rule_name
+module
+workflow
+threshold_amount
+currency
+approver_role
+status
+effective_date
+retired_date
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/payment_terms.csv` fields:
+
+```text
+payment_terms_id
+terms_code
+terms_name
+due_days
+discount_days
+discount_percent
+status
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, and `currencies.csv` store compact ERP-wide configuration catalogs. Each file includes a generated id, a unique code, configuration-specific fields, `status`, and the standard created/updated/source workflow metadata.
+
+`data/erp/module_settings.json` stores a JSON array of typed module settings with these fields:
+
+```text
+setting_id
+module
+setting_key
+setting_value
+setting_type
+status
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Validation contract:
+
+- Configuration codes are required and unique within each catalog.
+- Module settings are unique by `module` plus `setting_key`.
+- Currency values normalize to uppercase and must be three alphabetic characters.
+- Threshold, tax, discount, due-day, numbering, padding, and decimal-place values must be nonnegative numeric values.
+- Posting rules validate debit and credit account codes against Active posting Chart of Accounts records.
+- Helper surfaces return Active records only and exclude Retired configuration records.
+
+ERP-10-01 intentionally does not retrofit existing domain workflows to consume these helpers, and it does not implement RBAC enforcement.
+
 ## Target Operational ERP Files
 
 Some roadmap domain files are not present yet.
@@ -2391,8 +2474,14 @@ Some roadmap domain files are not present yet.
 | `data/erp/depreciation_schedule_lines.csv` | Present | None found |
 | `data/erp/fixed_asset_transfers.csv` | Present | None found |
 | `data/erp/fixed_asset_disposals.csv` | Present | None found |
-| `data/erp/approval_rules.json` | Missing | None found |
-| `data/erp/erp_admin_config.json` | Missing | Simulator environment config only |
+| `data/erp/approval_rules.csv` | Present | None found |
+| `data/erp/payment_terms.csv` | Present | Vendor/customer/payment terms fields in simulator records |
+| `data/erp/tax_codes.csv` | Present | Tax amount fields in invoice/order records |
+| `data/erp/numbering_sequences.csv` | Present | None found |
+| `data/erp/reason_codes.csv` | Present | Reason/status fields across workflow records |
+| `data/erp/posting_rules.csv` | Present | Chart of Accounts and journal line account references |
+| `data/erp/currencies.csv` | Present | Currency fields across invoice/order records |
+| `data/erp/module_settings.json` | Present | Simulator environment config only |
 | `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |
 
 ## Data Model Recommendation

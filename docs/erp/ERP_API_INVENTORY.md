@@ -6,9 +6,9 @@ Date: 2026-06-13
 
 The backend is a single FastAPI app in `app/backend/main.py`. Existing routes include simulator, generation, export, monitoring, validation, sample, frontend-serving, and the first dedicated `/api/erp/...` workflow API namespace.
 
-ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, Transfer/Disposal lifecycle routes, and read-only Fixed Asset reports with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append for transactional workflows. ERP-09 adds read-only AP Aging and Vendor Balance reports over Posted AP invoices, payment statuses, payment run effects, vendor master data, and currency-grouped totals, read-only GL Detail, Journal Register, Income Statement, Balance Sheet, and Cash Flow Statement reports over General Ledger data, and Financial Close Dashboard/Period Close routes for readiness checks, Soft Close, Final Close, close evidence persistence, fiscal period status updates, and audit append. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, impairment accounting, and budget vs actual remain unimplemented.
+ERP-01-01 added shared ERP workflow utilities in `app/backend/erp_workflow.py`. ERP-03 now uses those utilities for General Ledger Chart of Accounts, Fiscal Periods, and Journal Entries. ERP-03-04 adds a read-only Trial Balance report over posted Journal Entries. ERP-04 adds AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Receiving. ERP-05 adds AP Invoices with Non-PO entry, PO/receipt matching, approval, posting, voiding, payment eligibility helpers, and AP Payment Runs with eligible invoice selection, scheduling, paid status updates, and a future Cash Management obligation helper. ERP-06 adds Inventory Item Master, Warehouses, Inventory Transactions, derived stock balances, standard-cost valuation input helpers, Cycle Counts with approved adjustment posting, and a read-only Inventory Valuation report. ERP-07 adds Accounts Receivable Customer Management with invoice eligibility and credit hold helpers, AR Invoices with approval/posting and open-balance helpers, Cash Receipts with invoice application, posted invoice balance updates, void reversal, unapplied cash helpers, and read-only AR Aging and Customer Balance reports. ERP-08 adds Fixed Assets Asset Register and Acquisition routes, Depreciation Schedule routes, Transfer/Disposal lifecycle routes, and read-only Fixed Asset reports with draft update, submit, approve, reject, post, void, GL account validation where supplied, open-period posting validation for posting actions, CSV persistence, helper surfaces, fixed asset book-value/location/status updates, and workflow audit append for transactional workflows. ERP-09 adds read-only AP Aging and Vendor Balance reports over Posted AP invoices, payment statuses, payment run effects, vendor master data, and currency-grouped totals, read-only GL Detail, Journal Register, Income Statement, Balance Sheet, and Cash Flow Statement reports over General Ledger data, and Financial Close Dashboard/Period Close routes for readiness checks, Soft Close, Final Close, close evidence persistence, fiscal period status updates, and audit append. ERP-10 adds ERP Administration configuration routes for approval rules, payment terms, tax codes, numbering sequences, reason codes, posting rules, currencies, and module settings with preview/commit/status workflows and audit append. Cash Management, bank reconciliation, collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, lifecycle reversal, impairment accounting, budget vs actual, and RBAC enforcement remain unimplemented.
 
-ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, Asset Disposal, and Fixed Asset report backend routes. ERP-09 added Accounts Payable AP Aging, Vendor Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, and Financial Close backend routes.
+ERP-02-01 added frontend-only ERP shell routes. ERP-03 added General Ledger Chart of Accounts, Fiscal Periods, Journal Entries, and Trial Balance backend routes. ERP-04 added AP Vendor Management, Purchase Requisitions, Purchase Orders, and Receiving backend routes. ERP-05 added Accounts Payable AP Invoice and Payment Run backend routes. ERP-06 added Inventory Item Master, Warehouse, Inventory Transaction, Stock Balance, Cycle Count, and Inventory Valuation backend routes. ERP-07 added Accounts Receivable Customer Management, AR Invoice, Cash Receipt, AR Aging, and Customer Balance backend routes. ERP-08 added Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, Asset Disposal, and Fixed Asset report backend routes. ERP-09 added Accounts Payable AP Aging, Vendor Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, and Financial Close backend routes. ERP-10 added ERP Administration configuration backend routes.
 
 ## Request Models
 
@@ -39,6 +39,8 @@ Current request models:
 | `FixedAssetReportFilters` | `as_of_date`, `asset_id`, `asset_number`, `asset_category`, `asset_type`, `status`, `capitalization_status`, `department`, `location`, `custodian`, `depreciation_method`, `disposal_method`, `approval_status`, `start_date`, `end_date`, `include_disposed`, `include_retired`, `include_zero_book_value` | `GET /api/erp/reports/fixed-asset-register`, `GET /api/erp/reports/depreciation-forecast`, `GET /api/erp/reports/fixed-asset-disposals` query parameters |
 | `FinancialCloseReadinessRequest` | `close_run_number`, `fiscal_year`, `period_id`, `actor`, `notes` | `POST /api/erp/financial-close/readiness/preview`, `POST /api/erp/financial-close/readiness/commit` |
 | `FinancialCloseActionRequest` | `close_run_number`, `fiscal_year`, `period_id`, `actor`, `notes`, `reason` | `POST /api/erp/financial-close/soft-close/preview`, `POST /api/erp/financial-close/soft-close/commit`, `POST /api/erp/financial-close/final-close/preview`, `POST /api/erp/financial-close/final-close/commit` |
+| `AdminConfigRecordRequest` | Shared optional fields for approval rules, payment terms, tax codes, numbering sequences, reason codes, posting rules, currencies, module settings, plus `status` and `actor` | `POST /api/erp/admin/{config_area}/preview`, `POST /api/erp/admin/{config_area}/commit`, `POST /api/erp/admin/{config_area}/{record_id}/preview`, `POST /api/erp/admin/{config_area}/{record_id}/commit` |
+| `AdminConfigStatusRequest` | `status`, `actor`, `retired_date` | `POST /api/erp/admin/{config_area}/{record_id}/status/preview`, `POST /api/erp/admin/{config_area}/{record_id}/status/commit` |
 | `VendorCreateRequest` | `vendor_number`, `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, `status`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/preview`, `POST /api/erp/ap/vendors/commit` |
 | `VendorUpdateRequest` | `vendor_name`, `vendor_type`, `tax_id`, `payment_terms`, `default_currency`, address/contact/banking fields, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/preview`, `POST /api/erp/ap/vendors/{vendor_id}/commit` |
 | `VendorStatusRequest` | `status`, `actor` | `POST /api/erp/ap/vendors/{vendor_id}/status/preview`, `POST /api/erp/ap/vendors/{vendor_id}/status/commit` |
@@ -870,6 +872,30 @@ ERP-08-03 transfer validation requires a unique transfer number, an existing Act
 
 ERP-08-03 disposal validation requires a unique disposal number, an existing Active and Capitalized asset, disposal date, disposal method, non-negative proceeds/costs, computed gain/loss, Open Fiscal Period eligibility for posting, and Active posting Chart of Accounts records for supplied disposal GL account codes. Approved but unposted depreciation schedules block disposal posting. Source-linked GL disposal journal creation and posted disposal reversal remain documented future work.
 
+### ERP Administration Configuration
+
+| Method | Route | Purpose | Confirmation |
+| --- | --- | --- | --- |
+| GET | `/api/erp/admin/config` | Return all ERP Administration configuration areas and record counts | None |
+| GET | `/api/erp/admin/approval-rules` | List committed approval rule records | None |
+| GET | `/api/erp/admin/payment-terms` | List committed payment term records | None |
+| GET | `/api/erp/admin/tax-codes` | List committed tax code records | None |
+| GET | `/api/erp/admin/numbering-sequences` | List committed numbering sequence records | None |
+| GET | `/api/erp/admin/reason-codes` | List committed reason code records | None |
+| GET | `/api/erp/admin/posting-rules` | List committed posting rule records | None |
+| GET | `/api/erp/admin/currencies` | List committed currency records | None |
+| GET | `/api/erp/admin/module-settings` | List committed module setting records | None |
+| POST | `/api/erp/admin/{config_area}/preview` | Validate and preview configuration record creation | None |
+| POST | `/api/erp/admin/{config_area}/commit` | Commit configuration record creation and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/admin/{config_area}/{record_id}/preview` | Validate and preview configuration record update | None |
+| POST | `/api/erp/admin/{config_area}/{record_id}/commit` | Commit configuration record update and append audit | `X-Confirm-Generation: true` |
+| POST | `/api/erp/admin/{config_area}/{record_id}/status/preview` | Validate and preview Draft, Active, Inactive, or Retired status transition | None |
+| POST | `/api/erp/admin/{config_area}/{record_id}/status/commit` | Commit configuration status transition and append audit | `X-Confirm-Generation: true` |
+
+Supported `config_area` values are `approval-rules`, `payment-terms`, `tax-codes`, `numbering-sequences`, `reason-codes`, `posting-rules`, `currencies`, and `module-settings`. CSV-backed catalogs persist under `data/erp/*.csv`; module settings persist to `data/erp/module_settings.json`. Every commit appends an audit event with domain `Administration`, workflow `ERP Configuration`, and the configuration-specific record type.
+
+ERP-10 helper surfaces expose active payment terms, active tax codes, active currencies, active reason codes, posting rules by module/workflow, approval rule selection by amount/currency, module settings, and next numbering sequence preview values. These helpers are intentionally available for future workflow integration; existing domain workflows are not retrofitted in ERP-10.
+
 ## ERP-02-01 Frontend Route Inventory
 
 Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
@@ -893,7 +919,7 @@ Client-side shell routes added or updated in `app/frontend/src/App.jsx`:
 
 The backend SPA fallback serves these client-side routes when the built frontend is available.
 
-The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Financial Close Dashboard, Income Statement, Balance Sheet, Cash Flow Statement, Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. ERP Administration and Audit Log remain placeholder pages.
+The `/finance/general-ledger` route now renders the Chart of Accounts, Fiscal Periods, and Journal Entries workflows instead of a placeholder. The `/finance/accounts-payable` route now renders Vendor Management, AP Invoices, and Payment Runs instead of a placeholder. The `/finance/accounts-receivable` route now renders Customer Management, AR Invoices, and Cash Receipts instead of a placeholder. The `/procurement` route now renders Purchase Requisitions, Purchase Orders, and Receiving instead of a placeholder. The `/inventory` route now renders Item Master, Warehouses, Inventory Transactions, Stock Balances, and Cycle Counts instead of a placeholder. The `/finance/fixed-assets` route now renders the Fixed Assets Asset Register, Acquisition, Depreciation Schedule, Depreciation Posting, Asset Transfer, and Asset Disposal workflows instead of a placeholder. The `/reporting` route now renders Financial Close Dashboard, Income Statement, Balance Sheet, Cash Flow Statement, Trial Balance, GL Detail, Journal Register, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balance, Fixed Asset Register, Depreciation Forecast, and Disposal Register reports. The `/administration` route now renders ERP Administration configuration sections with modal preview and confirmed commit. Audit Log remains a placeholder page.
 
 ## Existing Confirmation Behavior
 
@@ -917,7 +943,7 @@ Roadmap gap for existing simulator endpoints:
 - No existing simulator endpoint currently pairs a preview hash with a commit.
 - Confirmation is action-level, not workflow-operation-level.
 
-ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfer, and Fixed Asset Disposal commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
+ERP Chart of Accounts, Fiscal Periods, Journal Entries, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Procurement Purchase Orders, Procurement Receiving, Inventory Item Master, Inventory Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfer, Fixed Asset Disposal, Financial Close, and ERP Administration configuration commit endpoints do check `X-Confirm-Generation: true` and reject missing headers with HTTP 409 `confirmation_required`.
 
 ## ERP-01-01 Workflow Utility Surface
 
@@ -948,13 +974,11 @@ Implemented namespace:
 /api/erp/*
 ```
 
-Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfers, Fixed Asset Disposals, Fixed Asset reports, and Financial Close:
+Future endpoints to add after GL-01, GL-02, GL-03, ERP-03-04 Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, AP Vendor Management, AP Invoices, Payment Runs, AR Customer Management, AR Invoices, Cash Receipts, AR Aging, Customer Balances, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Inventory Valuation, Fixed Assets Asset Register, Fixed Assets Depreciation, Fixed Asset Transfers, Fixed Asset Disposals, Fixed Asset reports, Financial Close, and ERP Administration configuration:
 
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/erp/audit/operations` | Read workflow operation audit events with filters |
-| POST | `/api/erp/admin/config/preview` | Validate and preview ERP config changes |
-| POST | `/api/erp/admin/config/commit` | Commit ERP config changes with confirmation header and audit |
 | POST | `/api/erp/cash-management/bank-accounts/preview` | Validate and preview future bank account master workflow |
 | POST | `/api/erp/cash-management/payment-reconciliation/preview` | Validate and preview future bank reconciliation workflow |
 | POST | `/api/erp/inventory/receiving-integration/preview` | Validate and preview future receiving-to-inventory integration |
@@ -977,6 +1001,19 @@ Implemented tests in `tests/test_erp_workflow_foundation.py`:
 - Validation errors use the standard shape.
 - Operation IDs are unique across repeated commits.
 - JSON and CSV persistence helpers write safely.
+
+Implemented tests in `tests/test_erp_admin_config.py`:
+
+- Admin configuration list endpoints return empty results without creating files.
+- Configuration preview does not mutate CSV, JSON, or audit files.
+- Commit requires `X-Confirm-Generation: true`.
+- Commit writes the appropriate CSV or JSON file and appends an Administration audit event.
+- Duplicate configuration codes are rejected.
+- Currency codes normalize to uppercase and invalid currency codes are rejected.
+- Negative or nonnumeric thresholds, tax rates, discounts, and numbering values are rejected.
+- Posting rules validate supplied accounts against Active posting Chart of Accounts records.
+- Active-only helper surfaces exclude Retired records.
+- Module settings can be created and updated safely.
 
 Implemented tests in `tests/test_erp_chart_of_accounts.py`:
 

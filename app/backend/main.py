@@ -20,6 +20,11 @@ from pydantic import BaseModel, Field
 
 from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
+from app.backend.erp_admin_config import (
+    AdminConfigRecordRequest,
+    AdminConfigService,
+    AdminConfigStatusRequest,
+)
 from app.backend.erp_ap_invoices import (
     APInvoiceActionRequest,
     APInvoiceCreateRequest,
@@ -572,6 +577,7 @@ journal_entries_service = JournalEntriesService(
 trial_balance_service = TrialBalanceService()
 gl_reports_service = GLReportsService()
 financial_statements_service = FinancialStatementsService()
+admin_config_service = AdminConfigService()
 vendor_management_service = VendorManagementService()
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
@@ -1539,6 +1545,117 @@ def cash_flow_statement_report(
             include_zero_activity=include_zero_activity,
             include_unposted=include_unposted,
         )
+    )
+
+
+@app.get("/api/erp/admin/config")
+def admin_config() -> dict[str, Any]:
+    return admin_config_service.list_config()
+
+
+@app.get("/api/erp/admin/approval-rules")
+def admin_approval_rules() -> dict[str, Any]:
+    return admin_config_service.list_records("approval-rules")
+
+
+@app.get("/api/erp/admin/payment-terms")
+def admin_payment_terms() -> dict[str, Any]:
+    return admin_config_service.list_records("payment-terms")
+
+
+@app.get("/api/erp/admin/tax-codes")
+def admin_tax_codes() -> dict[str, Any]:
+    return admin_config_service.list_records("tax-codes")
+
+
+@app.get("/api/erp/admin/numbering-sequences")
+def admin_numbering_sequences() -> dict[str, Any]:
+    return admin_config_service.list_records("numbering-sequences")
+
+
+@app.get("/api/erp/admin/reason-codes")
+def admin_reason_codes() -> dict[str, Any]:
+    return admin_config_service.list_records("reason-codes")
+
+
+@app.get("/api/erp/admin/posting-rules")
+def admin_posting_rules() -> dict[str, Any]:
+    return admin_config_service.list_records("posting-rules")
+
+
+@app.get("/api/erp/admin/currencies")
+def admin_currencies() -> dict[str, Any]:
+    return admin_config_service.list_records("currencies")
+
+
+@app.get("/api/erp/admin/module-settings")
+def admin_module_settings() -> dict[str, Any]:
+    return admin_config_service.list_records("module-settings")
+
+
+@app.post("/api/erp/admin/{config_area}/preview")
+def admin_config_create_preview(config_area: str, request: AdminConfigRecordRequest) -> dict[str, Any]:
+    return admin_config_service.preview_create(config_area, request)
+
+
+@app.post("/api/erp/admin/{config_area}/commit")
+def admin_config_create_commit(
+    config_area: str,
+    request: AdminConfigRecordRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return admin_config_service.commit_create(
+        config_area,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/admin/{config_area}/{record_id}/preview")
+def admin_config_update_preview(
+    config_area: str,
+    record_id: str,
+    request: AdminConfigRecordRequest,
+) -> dict[str, Any]:
+    return admin_config_service.preview_update(config_area, record_id, request)
+
+
+@app.post("/api/erp/admin/{config_area}/{record_id}/commit")
+def admin_config_update_commit(
+    config_area: str,
+    record_id: str,
+    request: AdminConfigRecordRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return admin_config_service.commit_update(
+        config_area,
+        record_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/admin/{config_area}/{record_id}/status/preview")
+def admin_config_status_preview(
+    config_area: str,
+    record_id: str,
+    request: AdminConfigStatusRequest,
+) -> dict[str, Any]:
+    return admin_config_service.preview_status_change(config_area, record_id, request)
+
+
+@app.post("/api/erp/admin/{config_area}/{record_id}/status/commit")
+def admin_config_status_commit(
+    config_area: str,
+    record_id: str,
+    request: AdminConfigStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return admin_config_service.commit_status_change(
+        config_area,
+        record_id,
+        request,
+        confirmation_header=x_confirm_generation,
     )
 
 
