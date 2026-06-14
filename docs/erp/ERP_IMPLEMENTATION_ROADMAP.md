@@ -57,6 +57,7 @@ Already present:
 - ERP-09-03 Financial Close Dashboard and Period Close workflow with readiness checks across GL, AP, AR, Inventory, and Fixed Assets; readiness/soft-close/final-close preview and commit endpoints; close run/check CSV persistence; fiscal period status updates; and workflow audit append.
 - ERP-10-01 ERP Administration configuration foundation with approval rules, payment terms, tax codes, numbering sequences, reason codes, posting rules, currencies, module settings, modal preview, confirmed commit, CSV/JSON persistence, helper surfaces, and audit append.
 - ERP-10-02 Enterprise RBAC and Audit Log hardening with role definitions, `data/erp/rbac_matrix.json`, `X-ERP-User`/`X-ERP-Role` local headers, middleware enforcement for ERP commit/action routes and audit-log read, authorization metadata on future audit events, `GET /api/erp/admin/audit-log`, and filterable Audit Log UI.
+- ERP-10-03 Analytics Readiness foundation with `data/erp/analytics_event_taxonomy.json`, read-only analytics APIs, normalized workflow event reads, data-quality checks, record lineage lookup, module coverage scoring, and ERP Administration Analytics Readiness UI.
 
 Not present yet:
 
@@ -1134,7 +1135,7 @@ Explicitly not implemented in ERP-09:
 
 ## Sprint ERP-10: ERP Administration and Audit Hardening
 
-Status: ERP Administration configuration foundation implemented as ERP-10-01. Enterprise RBAC and Audit Log hardening implemented as ERP-10-02.
+Status: ERP Administration configuration foundation implemented as ERP-10-01. Enterprise RBAC and Audit Log hardening implemented as ERP-10-02. Analytics Readiness implemented as ERP-10-03.
 
 ERP-10-01 implemented:
 
@@ -1186,6 +1187,26 @@ ERP-10-02 validation:
 - AP, AR, Procurement, Inventory, and Fixed Asset roles are constrained to their domain commit scopes.
 - Audit Log filtering is read-only, does not append events, and handles older audit records safely.
 
+ERP-10-03 implemented:
+
+- `app/backend/erp_analytics.py` read-only analytics readiness service.
+- `data/erp/analytics_event_taxonomy.json` with GL, AP, Procurement, Inventory, AR, Fixed Assets, Financial Close, Administration, and Reporting subject areas.
+- `GET /api/erp/analytics/event-taxonomy`.
+- `GET /api/erp/analytics/workflow-events`.
+- `GET /api/erp/analytics/workflow-summary`.
+- `GET /api/erp/analytics/data-quality`.
+- `GET /api/erp/analytics/record-lineage`.
+- `GET /api/erp/analytics/module-coverage`.
+- RBAC enforcement through existing `report.read` permission.
+- ERP Administration Analytics Readiness section with coverage, data-quality, event, and lineage views.
+
+ERP-10-03 validation:
+
+- Analytics reads do not mutate operational CSV files and do not append audit events.
+- Auditor can read analytics endpoints; unknown roles are denied by RBAC.
+- Older workflow events normalize missing RBAC metadata.
+- Header-only ERP files are clean while records with duplicate keys, missing source metadata, orphan line rows, and missing audit references are flagged.
+
 Explicitly not implemented in ERP-10:
 
 - Retrofitting existing domain workflows to consume the new helper surfaces.
@@ -1201,7 +1222,7 @@ After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management
 4. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
 6. Budget vs actual and close analytics beyond the Period Close dashboard.
-7. Analytics readiness, operational dashboards, and cross-module governance reporting.
+7. Operational dashboards, analytics exports, and cross-module governance reporting that consume the ERP-10-03 readiness foundation.
 
 ## Guardrails
 

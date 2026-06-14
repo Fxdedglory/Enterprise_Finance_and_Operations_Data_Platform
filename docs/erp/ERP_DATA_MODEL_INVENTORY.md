@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -148,8 +148,37 @@ This validation is source-data validation. It does not validate user workflow st
 | --- | --- | --- |
 | `data/erp/.gitkeep` | Present | Keeps the operational ERP data root available in Git |
 | `metadata/workflow_operations.json` | Present | Append-only ERP workflow audit events |
+| `data/erp/analytics_event_taxonomy.json` | Present | Read-only analytics subject-area and workflow event taxonomy |
 
 `app/backend/erp_workflow.py` provides JSON and CSV helpers for operational records.
+
+## ERP-10-03 Analytics Readiness Metadata
+
+`data/erp/analytics_event_taxonomy.json` defines analytics subject areas, event/record semantics, lifecycle status expectations, and source metadata expectations for committed ERP records.
+
+Subject areas:
+
+```text
+GL
+AP
+Procurement
+Inventory
+AR
+Fixed Assets
+Financial Close
+Administration
+Reporting
+```
+
+`app/backend/erp_analytics.py` reads the taxonomy, committed `data/erp` CSV/JSON records, and `metadata/workflow_operations.json` to produce read-only:
+
+- Normalized workflow events.
+- Workflow event summary counts.
+- Data-quality issues and pass counts.
+- Record lineage for one record type/id.
+- Module coverage readiness scores.
+
+Data-quality checks cover required business keys, duplicate business keys, lifecycle statuses, source workflow/source operation metadata, source operation IDs missing from the audit ledger, orphan detail rows, nonnumeric or negative amount/quantity fields, and posted/draft timing conflicts where enough data exists. Header-only files are treated as clean, and missing operational files are treated as not-started.
 
 ## ERP-03-01 Chart of Accounts Operational File
 

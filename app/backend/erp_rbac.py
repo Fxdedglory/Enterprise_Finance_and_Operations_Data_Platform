@@ -230,6 +230,8 @@ class ERPAuthorizationService:
         normalized_path = path.rstrip("/").lower()
         if normalized_path == "/api/erp/admin/audit-log" and method.upper() == "GET":
             return "audit_log.read"
+        if normalized_path.startswith("/api/erp/analytics/") and method.upper() == "GET":
+            return "report.read"
         if method.upper() != "POST" or not normalized_path.endswith("/commit"):
             return None
 

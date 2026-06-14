@@ -25,6 +25,7 @@ from app.backend.erp_admin_config import (
     AdminConfigService,
     AdminConfigStatusRequest,
 )
+from app.backend.erp_analytics import ERPAnalyticsReadinessService
 from app.backend.erp_ap_invoices import (
     APInvoiceActionRequest,
     APInvoiceCreateRequest,
@@ -672,6 +673,7 @@ financial_close_service = FinancialCloseService(
 rbac_service = ERPAuthorizationService()
 rbac_service.ensure_matrix_file()
 audit_log_service = AuditLogService()
+analytics_service = ERPAnalyticsReadinessService()
 
 
 app.add_middleware(
@@ -1620,6 +1622,161 @@ def erp_audit_log(
             "status_after": status_after,
         },
         limit=limit,
+    )
+
+
+def _analytics_filters(
+    *,
+    module: str = "",
+    domain: str = "",
+    workflow: str = "",
+    action: str = "",
+    record_type: str = "",
+    record_id: str = "",
+    actor: str = "",
+    role: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    status_before: str = "",
+    status_after: str = "",
+    source_workflow: str = "",
+    source_operation_id: str = "",
+) -> dict[str, Any]:
+    return {
+        "module": module,
+        "domain": domain,
+        "workflow": workflow,
+        "action": action,
+        "record_type": record_type,
+        "record_id": record_id,
+        "actor": actor,
+        "role": role,
+        "start_date": start_date,
+        "end_date": end_date,
+        "status_before": status_before,
+        "status_after": status_after,
+        "source_workflow": source_workflow,
+        "source_operation_id": source_operation_id,
+    }
+
+
+@app.get("/api/erp/analytics/event-taxonomy")
+def erp_analytics_event_taxonomy() -> dict[str, Any]:
+    return analytics_service.event_taxonomy()
+
+
+@app.get("/api/erp/analytics/workflow-events")
+def erp_analytics_workflow_events(
+    module: str = Query(default=""),
+    domain: str = Query(default=""),
+    workflow: str = Query(default=""),
+    action: str = Query(default=""),
+    record_type: str = Query(default=""),
+    record_id: str = Query(default=""),
+    actor: str = Query(default=""),
+    role: str = Query(default=""),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    status_before: str = Query(default=""),
+    status_after: str = Query(default=""),
+    source_workflow: str = Query(default=""),
+    source_operation_id: str = Query(default=""),
+    limit: int = Query(default=500, ge=1, le=2000),
+) -> dict[str, Any]:
+    return analytics_service.workflow_events(
+        filters=_analytics_filters(
+            module=module,
+            domain=domain,
+            workflow=workflow,
+            action=action,
+            record_type=record_type,
+            record_id=record_id,
+            actor=actor,
+            role=role,
+            start_date=start_date,
+            end_date=end_date,
+            status_before=status_before,
+            status_after=status_after,
+            source_workflow=source_workflow,
+            source_operation_id=source_operation_id,
+        ),
+        limit=limit,
+    )
+
+
+@app.get("/api/erp/analytics/workflow-summary")
+def erp_analytics_workflow_summary(
+    module: str = Query(default=""),
+    domain: str = Query(default=""),
+    workflow: str = Query(default=""),
+    action: str = Query(default=""),
+    record_type: str = Query(default=""),
+    record_id: str = Query(default=""),
+    actor: str = Query(default=""),
+    role: str = Query(default=""),
+    start_date: str = Query(default=""),
+    end_date: str = Query(default=""),
+    status_before: str = Query(default=""),
+    status_after: str = Query(default=""),
+    source_workflow: str = Query(default=""),
+    source_operation_id: str = Query(default=""),
+) -> dict[str, Any]:
+    return analytics_service.workflow_summary(
+        filters=_analytics_filters(
+            module=module,
+            domain=domain,
+            workflow=workflow,
+            action=action,
+            record_type=record_type,
+            record_id=record_id,
+            actor=actor,
+            role=role,
+            start_date=start_date,
+            end_date=end_date,
+            status_before=status_before,
+            status_after=status_after,
+            source_workflow=source_workflow,
+            source_operation_id=source_operation_id,
+        )
+    )
+
+
+@app.get("/api/erp/analytics/data-quality")
+def erp_analytics_data_quality(
+    domain: str = Query(default=""),
+    workflow: str = Query(default=""),
+    record_type: str = Query(default=""),
+    source_workflow: str = Query(default=""),
+    source_operation_id: str = Query(default=""),
+) -> dict[str, Any]:
+    return analytics_service.data_quality(
+        filters=_analytics_filters(
+            domain=domain,
+            workflow=workflow,
+            record_type=record_type,
+            source_workflow=source_workflow,
+            source_operation_id=source_operation_id,
+        )
+    )
+
+
+@app.get("/api/erp/analytics/record-lineage")
+def erp_analytics_record_lineage(
+    record_type: str = Query(default=""),
+    record_id: str = Query(default=""),
+) -> dict[str, Any]:
+    return analytics_service.record_lineage(record_type=record_type, record_id=record_id)
+
+
+@app.get("/api/erp/analytics/module-coverage")
+def erp_analytics_module_coverage(
+    module: str = Query(default=""),
+    domain: str = Query(default=""),
+    workflow: str = Query(default=""),
+    record_type: str = Query(default=""),
+) -> dict[str, Any]:
+    return analytics_service.module_coverage(
+        filters=_analytics_filters(module=module, domain=domain, workflow=workflow, record_type=record_type)
     )
 
 

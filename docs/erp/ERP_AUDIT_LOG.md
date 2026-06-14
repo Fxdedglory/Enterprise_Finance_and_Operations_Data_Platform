@@ -4,6 +4,8 @@ Date: 2026-06-14
 
 ERP-10-02 adds a read-only Audit Log service and UI over `metadata/workflow_operations.json`.
 
+ERP-10-03 adds read-only analytics readiness consumers over the same ledger. Analytics reads normalize older and newer events for reporting, lineage, data-quality, and module coverage views, but they do not append events or mutate the ledger.
+
 ## Source
 
 The audit log reads the append-only workflow operation ledger:
@@ -71,6 +73,15 @@ authorization_result
 ```
 
 Older records without those fields are displayed as legacy events rather than failing the API or UI.
+
+ERP-10-03 analytics responses also derive:
+
+```text
+source_category
+analytics_subject_area
+```
+
+Those fields are read-time classifications from `data/erp/analytics_event_taxonomy.json`; they are not required to exist in stored audit events.
 
 ## UI
 

@@ -604,6 +604,41 @@ function auditLogQueryString(filters) {
   return params.toString();
 }
 
+function defaultAnalyticsEventFilters() {
+  return {
+    module: "",
+    domain: "",
+    workflow: "",
+    action: "",
+    record_type: "",
+    record_id: "",
+    actor: "",
+    role: "",
+    start_date: "",
+    end_date: "",
+    status_before: "",
+    status_after: "",
+    source_workflow: "",
+    source_operation_id: "",
+  };
+}
+
+function defaultAnalyticsLineageForm() {
+  return {
+    record_type: "chart_of_account",
+    record_id: "",
+  };
+}
+
+function analyticsQueryString(filters, limit = "") {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "") params.set(key, value);
+  });
+  if (limit) params.set("limit", limit);
+  return params.toString();
+}
+
 async function getJson(path) {
   const response = await fetch(apiUrl(path), { headers: { Accept: "application/json", ...erpAuthHeaders() } });
   if (!response.ok) {
@@ -3262,6 +3297,16 @@ function App() {
   const [auditLogFilters, setAuditLogFilters] = useState(() => defaultAuditLogFilters());
   const [auditLogLoading, setAuditLogLoading] = useState(false);
   const [auditLogError, setAuditLogError] = useState("");
+  const [analyticsTaxonomy, setAnalyticsTaxonomy] = useState({ subject_areas: [], entries: [] });
+  const [analyticsSummary, setAnalyticsSummary] = useState(null);
+  const [analyticsEvents, setAnalyticsEvents] = useState([]);
+  const [analyticsDataQuality, setAnalyticsDataQuality] = useState(null);
+  const [analyticsModuleCoverage, setAnalyticsModuleCoverage] = useState({ modules: [] });
+  const [analyticsLineage, setAnalyticsLineage] = useState(null);
+  const [analyticsFilters, setAnalyticsFilters] = useState(() => defaultAnalyticsEventFilters());
+  const [analyticsLineageForm, setAnalyticsLineageForm] = useState(() => defaultAnalyticsLineageForm());
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
   const [trialBalanceReport, setTrialBalanceReport] = useState(emptyTrialBalanceReport);
   const [trialBalanceFilters, setTrialBalanceFilters] = useState(() => defaultTrialBalanceFilters());
   const [trialBalanceLoading, setTrialBalanceLoading] = useState(false);
@@ -3757,6 +3802,37 @@ function App() {
       setAuditLogLoading(false);
     }
   }, [auditLogFilters]);
+
+  const loadAnalyticsReadiness = useCallback(async (filters = analyticsFilters) => {
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+    try {
+      const query = analyticsQueryString(filters);
+      const eventQuery = analyticsQueryString(filters, "75");
+      const suffix = query ? `?${query}` : "";
+      const eventSuffix = eventQuery ? `?${eventQuery}` : "";
+      const [taxonomy, summary, events, dataQuality, coverage] = await Promise.all([
+        getJson("/api/erp/analytics/event-taxonomy"),
+        getJson(`/api/erp/analytics/workflow-summary${suffix}`),
+        getJson(`/api/erp/analytics/workflow-events${eventSuffix}`),
+        getJson(`/api/erp/analytics/data-quality${suffix}`),
+        getJson(`/api/erp/analytics/module-coverage${suffix}`),
+      ]);
+      setAnalyticsTaxonomy(taxonomy);
+      setAnalyticsSummary(summary);
+      setAnalyticsEvents(events.events ?? []);
+      setAnalyticsDataQuality(dataQuality);
+      setAnalyticsModuleCoverage(coverage);
+      setMessage(`Analytics Readiness refreshed with ${formatNumber(events.count ?? 0)} events`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Analytics Readiness unavailable";
+      setAnalyticsEvents([]);
+      setAnalyticsError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [analyticsFilters]);
 
   const fetchTrialBalanceReport = useCallback(async (filters) => {
     setTrialBalanceLoading(true);
@@ -5635,8 +5711,9 @@ function App() {
   useEffect(() => {
     if (active === "ERP Administration") {
       loadAdminConfig();
+      loadAnalyticsReadiness();
     }
-  }, [active, loadAdminConfig]);
+  }, [active, loadAdminConfig, loadAnalyticsReadiness]);
 
   useEffect(() => {
     if (active === "Audit Log") {
@@ -7386,6 +7463,47 @@ function App() {
     loadAuditLog(nextFilters);
   }
 
+  function updateAnalyticsFilter(field, value) {
+    setAnalyticsFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetAnalyticsFilters() {
+    const nextFilters = defaultAnalyticsEventFilters();
+    setAnalyticsFilters(nextFilters);
+    loadAnalyticsReadiness(nextFilters);
+  }
+
+  function updateAnalyticsLineageForm(field, value) {
+    setAnalyticsLineageForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function lookupAnalyticsLineage() {
+    if (!analyticsLineageForm.record_type || !analyticsLineageForm.record_id) {
+      setAnalyticsLineage({
+        status: "not_found",
+        lineage_warnings: ["Record type and record id are required."],
+      });
+      return;
+    }
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+    try {
+      const params = new URLSearchParams();
+      params.set("record_type", analyticsLineageForm.record_type);
+      params.set("record_id", analyticsLineageForm.record_id);
+      const payload = await getJson(`/api/erp/analytics/record-lineage?${params.toString()}`);
+      setAnalyticsLineage(payload);
+      setMessage(`Lineage loaded for ${analyticsLineageForm.record_type} ${analyticsLineageForm.record_id}`);
+    } catch (lineageError) {
+      const nextMessage = lineageError instanceof Error ? lineageError.message : "Lineage unavailable";
+      setAnalyticsLineage(null);
+      setAnalyticsError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }
+
   function adminConfigWorkflowPath(modal, phase) {
     const area = adminConfigArea(modal?.areaKey);
     const basePath = `/api/erp/admin/${area.endpoint}`;
@@ -8234,6 +8352,23 @@ function App() {
 
         {active === "ERP Administration" && (
           <ErpAdministrationPage
+            analytics={{
+              dataQuality: analyticsDataQuality,
+              error: analyticsError,
+              events: analyticsEvents,
+              filters: analyticsFilters,
+              lineage: analyticsLineage,
+              lineageForm: analyticsLineageForm,
+              loading: analyticsLoading,
+              moduleCoverage: analyticsModuleCoverage,
+              onFilterChange: updateAnalyticsFilter,
+              onLineageFormChange: updateAnalyticsLineageForm,
+              onLineageLookup: lookupAnalyticsLineage,
+              onRefresh: () => loadAnalyticsReadiness(analyticsFilters),
+              onReset: resetAnalyticsFilters,
+              summary: analyticsSummary,
+              taxonomy: analyticsTaxonomy,
+            }}
             canManage={canManageAdminConfig(erpRole)}
             busy={adminConfigBusy}
             errors={adminConfigErrors}
@@ -22407,6 +22542,7 @@ function ValidationErrors({ errors }) {
 }
 
 function ErpAdministrationPage({
+  analytics,
   canManage,
   busy,
   errors,
@@ -22470,6 +22606,8 @@ function ErpAdministrationPage({
         </Panel>
 
         <RolePermissionMatrix activeRole={role} />
+
+        <AnalyticsReadinessSection analytics={analytics} role={role} />
 
         {adminConfigAreas.map((area) => (
           <AdminConfigSection
@@ -22876,6 +23014,344 @@ function RolePermissionMatrix({ activeRole }) {
         </table>
       </div>
     </Panel>
+  );
+}
+
+function AnalyticsReadinessSection({ analytics, role }) {
+  const taxonomy = analytics?.taxonomy ?? { subject_areas: [], entries: [] };
+  const summary = analytics?.summary ?? {};
+  const events = analytics?.events ?? [];
+  const dataQuality = analytics?.dataQuality ?? {};
+  const moduleCoverage = analytics?.moduleCoverage?.modules ?? [];
+  const lineage = analytics?.lineage;
+  const filters = analytics?.filters ?? defaultAnalyticsEventFilters();
+  const lineageForm = analytics?.lineageForm ?? defaultAnalyticsLineageForm();
+  const issues = dataQuality.issues ?? [];
+  const readyModules = moduleCoverage.filter((row) => row.readiness_status === "Ready").length;
+  const subjectAreas = taxonomy.subject_areas ?? [];
+  const taxonomyEntries = taxonomy.entries ?? [];
+  const domainOptions = [
+    "",
+    "General Ledger",
+    "Accounts Payable",
+    "Accounts Receivable",
+    "Procurement",
+    "Inventory",
+    "Fixed Assets",
+    "Financial Close",
+    "Administration",
+    "Reporting",
+  ];
+  const actionOptions = ["", "CREATE", "UPDATE", "STATUS_CHANGE", "POST", "APPROVE", "REJECT", "VOID", "workflow_commit"];
+  const recordTypeOptions = [
+    "chart_of_account",
+    "fiscal_period",
+    "journal_entry",
+    "journal_entry_line",
+    "vendor",
+    "ap_invoice",
+    "purchase_order",
+    "inventory_transaction",
+    "customer",
+    "ar_invoice",
+    "fixed_asset",
+    "financial_close_run",
+    "module_setting",
+  ];
+
+  return (
+    <Panel title="Analytics Readiness" meta={analytics?.loading ? "loading" : "read-only foundation"} wide>
+      <div className="module-intro module-intro-actions">
+        <p>
+          ERP analytics readiness reads committed ERP files and metadata/workflow_operations.json to surface workflow coverage, lineage, and data quality health.
+        </p>
+        <div className="control-grid compact">
+          <button className="control-button compact" disabled={analytics?.loading} onClick={analytics?.onRefresh} type="button">
+            <RefreshCw size={16} />
+            <span>Refresh</span>
+          </button>
+          <button className="control-button compact" disabled={analytics?.loading} onClick={analytics?.onReset} type="button">
+            <X size={16} />
+            <span>Reset</span>
+          </button>
+        </div>
+      </div>
+
+      <ReadinessCards
+        cards={[
+          ["Taxonomy", `${formatNumber(subjectAreas.length)} areas`, "GL, AP, Procurement, Inventory, AR, Fixed Assets, Financial Close, Administration, and Reporting are mapped."],
+          ["Events", formatNumber(summary.total_event_count ?? events.length), "Workflow audit events are normalized for analytics without appending new events."],
+          ["Quality", issues.length ? `${formatNumber(issues.length)} issues` : "Clean", "Header-only ERP files remain clean while committed records are checked for lineage and keys."],
+          ["RBAC", role === "Auditor" ? "Auditor" : "Scoped", "Read-only analytics endpoints use report.read access through the ERP RBAC foundation."],
+        ]}
+      />
+
+      {analytics?.error && <StatusNotice tone="red" title="Analytics Readiness unavailable" message={analytics.error} />}
+
+      <section className="status-strip compact" aria-label="ERP Analytics Readiness metrics">
+        <Metric label="Taxonomy entries" value={formatNumber(taxonomyEntries.length)} tone="teal" />
+        <Metric label="Events" value={formatNumber(summary.total_event_count ?? events.length)} tone="green" />
+        <Metric label="Confirmed" value={formatNumber(summary.confirmed_commit_count)} tone="green" />
+        <Metric label="DQ errors" value={formatNumber(dataQuality.failed_check_count)} tone={dataQuality.failed_check_count ? "red" : "green"} />
+        <Metric label="Ready modules" value={`${formatNumber(readyModules)} / ${formatNumber(moduleCoverage.length)}`} tone="violet" />
+      </section>
+
+      <div className="report-filter-grid audit-filter-grid">
+        <label className="form-field">
+          <span>Domain</span>
+          <select disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("domain", event.target.value)} value={filters.domain}>
+            {domainOptions.map((option) => (
+              <option key={option || "all"} value={option}>
+                {option || "All domains"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Workflow</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("workflow", event.target.value)} value={filters.workflow} />
+        </label>
+        <label className="form-field">
+          <span>Action</span>
+          <select disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("action", event.target.value)} value={filters.action}>
+            {actionOptions.map((option) => (
+              <option key={option || "all"} value={option}>
+                {option || "All actions"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Record type</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("record_type", event.target.value)} value={filters.record_type} />
+        </label>
+        <label className="form-field">
+          <span>Record id</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("record_id", event.target.value)} value={filters.record_id} />
+        </label>
+        <label className="form-field">
+          <span>Actor</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("actor", event.target.value)} value={filters.actor} />
+        </label>
+        <label className="form-field">
+          <span>Role</span>
+          <select disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("role", event.target.value)} value={filters.role}>
+            {["", ...erpRoles].map((option) => (
+              <option key={option || "all"} value={option}>
+                {option || "All roles"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Source operation</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onFilterChange("source_operation_id", event.target.value)} value={filters.source_operation_id} />
+        </label>
+      </div>
+
+      <AnalyticsModuleCoverageTable rows={moduleCoverage} />
+      <AnalyticsDataQualityTable issues={issues} />
+      <AnalyticsEventsTable events={events} />
+
+      <div className="report-filter-grid">
+        <label className="form-field">
+          <span>Lineage type</span>
+          <select disabled={analytics?.loading} onChange={(event) => analytics?.onLineageFormChange("record_type", event.target.value)} value={lineageForm.record_type}>
+            {recordTypeOptions.map((option) => (
+              <option key={option} value={option}>
+                {option.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <span>Lineage id</span>
+          <input disabled={analytics?.loading} onChange={(event) => analytics?.onLineageFormChange("record_id", event.target.value)} value={lineageForm.record_id} />
+        </label>
+        <button className="control-button compact" disabled={analytics?.loading} onClick={analytics?.onLineageLookup} type="button">
+          <Eye size={16} />
+          <span>Lineage</span>
+        </button>
+      </div>
+      <AnalyticsLineageSummary lineage={lineage} />
+    </Panel>
+  );
+}
+
+function AnalyticsModuleCoverageTable({ rows }) {
+  if (!rows.length) {
+    return <div className="empty-state tall">No module coverage rows are available.</div>;
+  }
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Subject area</th>
+            <th>Status</th>
+            <th>Score</th>
+            <th>Events</th>
+            <th>Records</th>
+            <th>Missing source</th>
+            <th>Issues</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.module}>
+              <td>{row.module}</td>
+              <td>
+                <StatusBadge status={row.readiness_status} />
+              </td>
+              <td>{formatNumber(row.readiness_score)}</td>
+              <td>{formatNumber(row.event_count)}</td>
+              <td>{formatNumber(row.records_scanned)}</td>
+              <td>{formatNumber(row.records_missing_source_operation_id)}</td>
+              <td>
+                {formatNumber(row.data_quality_error_count)} errors / {formatNumber(row.data_quality_warning_count)} warnings
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AnalyticsDataQualityTable({ issues }) {
+  if (!issues.length) {
+    return <div className="empty-state tall">No analytics data quality issues were found.</div>;
+  }
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Check</th>
+            <th>Record</th>
+            <th>Field</th>
+            <th>Issue</th>
+            <th>Remediation</th>
+          </tr>
+        </thead>
+        <tbody>
+          {issues.slice(0, 12).map((issue, index) => (
+            <tr key={`${issue.record_type}-${issue.record_id}-${issue.check_code}-${index}`}>
+              <td>
+                <StatusBadge status={issue.severity} />
+              </td>
+              <td>{String(issue.check_code || "").replaceAll("_", " ")}</td>
+              <td>{[issue.record_type, issue.record_id].filter(Boolean).join(" / ") || issue.file_name}</td>
+              <td>{issue.field_name || "Record"}</td>
+              <td>{issue.issue_summary}</td>
+              <td>{issue.recommended_remediation || "Review source workflow metadata."}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {issues.length > 12 && <div className="empty-state">Showing 12 of {formatNumber(issues.length)} data quality issues.</div>}
+    </div>
+  );
+}
+
+function AnalyticsEventsTable({ events }) {
+  if (!events.length) {
+    return <div className="empty-state tall">No workflow events match the current analytics filters.</div>;
+  }
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Area</th>
+            <th>Workflow</th>
+            <th>Action</th>
+            <th>Record</th>
+            <th>Actor</th>
+            <th>Role</th>
+            <th>Authorization</th>
+          </tr>
+        </thead>
+        <tbody>
+          {events.slice(0, 12).map((event) => (
+            <tr key={event.operation_id || `${event.record_type}-${event.record_id}-${event.timestamp}`}>
+              <td>{event.timestamp || "Not recorded"}</td>
+              <td>{event.analytics_subject_area || event.domain || "Unassigned"}</td>
+              <td>{event.workflow || "Not recorded"}</td>
+              <td>{event.action || "Not recorded"}</td>
+              <td>{[event.record_type, event.record_id].filter(Boolean).join(" / ") || "Not recorded"}</td>
+              <td>{event.actor || "Not recorded"}</td>
+              <td>{event.role || "not_recorded"}</td>
+              <td>
+                <StatusBadge status={event.authorization_result || "not_recorded"} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {events.length > 12 && <div className="empty-state">Showing 12 of {formatNumber(events.length)} workflow events.</div>}
+    </div>
+  );
+}
+
+function AnalyticsLineageSummary({ lineage }) {
+  if (!lineage) {
+    return <div className="empty-state tall">No lineage record is selected.</div>;
+  }
+  if (lineage.status === "not_found") {
+    return (
+      <StatusNotice
+        tone="amber"
+        title="Lineage not found"
+        message={(lineage.lineage_warnings ?? []).join(" ") || "No matching committed record was found."}
+      />
+    );
+  }
+  const warnings = lineage.lineage_warnings ?? [];
+  const creatingEvent = lineage.creating_event ?? {};
+  return (
+    <div className="preview-summary">
+      <div>
+        <span>Record</span>
+        <strong>{[lineage.record_type, lineage.record_id].filter(Boolean).join(" / ")}</strong>
+      </div>
+      <div>
+        <span>Source workflow</span>
+        <strong>{lineage.source_workflow || "Missing"}</strong>
+      </div>
+      <div>
+        <span>Source operation</span>
+        <strong>{lineage.source_operation_id || "Missing"}</strong>
+      </div>
+      <div>
+        <span>Creating event</span>
+        <strong>{creatingEvent.operation_id || "Not matched"}</strong>
+      </div>
+      <div>
+        <span>Lifecycle</span>
+        <strong>{(lineage.lifecycle_statuses ?? []).join(", ") || "Not recorded"}</strong>
+      </div>
+      <div>
+        <span>Related events</span>
+        <strong>{formatNumber((lineage.related_events ?? []).length)}</strong>
+      </div>
+      <div>
+        <span>Parents</span>
+        <strong>{formatNumber((lineage.parent_records ?? []).length)}</strong>
+      </div>
+      <div>
+        <span>Children</span>
+        <strong>{formatNumber((lineage.child_records ?? []).length)}</strong>
+      </div>
+      {warnings.length > 0 && (
+        <div>
+          <span>Warnings</span>
+          <strong>{warnings.join(" ")}</strong>
+        </div>
+      )}
+    </div>
   );
 }
 
