@@ -80,6 +80,38 @@ function todayRemediationNumber() {
   return `ACR-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}`;
 }
 
+async function fetchEnterpriseConfigurationResolvers() {
+  const [
+    currencies,
+    paymentTerms,
+    taxCodes,
+    reasonCodes,
+    nextNumber,
+    approvalRule,
+    postingRule,
+    moduleSetting,
+  ] = await Promise.all([
+    fetchJson("/api/erp/admin/config-resolvers/currencies"),
+    fetchJson("/api/erp/admin/config-resolvers/payment-terms"),
+    fetchJson("/api/erp/admin/config-resolvers/tax-codes"),
+    fetchJson("/api/erp/admin/config-resolvers/reason-codes"),
+    fetchJson("/api/erp/admin/config-resolvers/next-number?sequence_code=AP_INVOICE&module=Accounts%20Payable&document_type=AP%20Invoice"),
+    fetchJson("/api/erp/admin/config-resolvers/approval-rule?module=Accounts%20Payable&workflow=AP%20Invoices&amount=1000&currency=USD"),
+    fetchJson("/api/erp/admin/config-resolvers/posting-rule?module=Accounts%20Payable&workflow=AP%20Invoice&source_document_type=AP%20Invoice&accounting_event=AP%20Invoice%20Liability"),
+    fetchJson("/api/erp/admin/config-resolvers/module-setting?module=Accounts%20Payable&setting_key=default_payment_terms"),
+  ]);
+  return {
+    currencies,
+    paymentTerms,
+    taxCodes,
+    reasonCodes,
+    nextNumber,
+    approvalRule,
+    postingRule,
+    moduleSetting,
+  };
+}
+
 export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose, onOpenPostingRules, onOpenSubledgerPosting }) {
   const [filters, setFilters] = useState({ module: "", workflow: "", source_document_type: "", severity: "", status: "" });
   const [resolver, setResolver] = useState({ module: "Accounts Payable", workflow: "AP Invoice", source_document_type: "AP Invoice", accounting_event: "AP Invoice Liability" });
@@ -88,6 +120,7 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose
   const [persistedCount, setPersistedCount] = useState(0);
   const [coverage, setCoverage] = useState([]);
   const [resolverResult, setResolverResult] = useState(null);
+  const [enterpriseResolver, setEnterpriseResolver] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [remediationRuns, setRemediationRuns] = useState([]);
   const [remediationActions, setRemediationActions] = useState([]);
@@ -104,12 +137,13 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose
     setErrors([]);
     try {
       const query = queryString(filters);
-      const [diagnosticPayload, coveragePayload, templatePayload, runPayload, actionPayload] = await Promise.all([
+      const [diagnosticPayload, coveragePayload, templatePayload, runPayload, actionPayload, resolverPayload] = await Promise.all([
         fetchJson(`/api/erp/admin/accounting-configuration/diagnostics${query ? `?${query}` : ""}`),
         fetchJson("/api/erp/admin/accounting-configuration/coverage"),
         fetchJson("/api/erp/admin/accounting-configuration/posting-rule-templates"),
         fetchJson("/api/erp/admin/accounting-configuration/remediation-runs"),
         fetchJson("/api/erp/admin/accounting-configuration/remediation-actions"),
+        fetchEnterpriseConfigurationResolvers(),
       ]);
       setDiagnostics(diagnosticPayload.diagnostics ?? []);
       setSummary(diagnosticPayload.summary ?? {});
@@ -118,6 +152,7 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose
       setTemplates(templatePayload.templates ?? []);
       setRemediationRuns(runPayload.remediation_runs ?? []);
       setRemediationActions(actionPayload.remediation_actions ?? []);
+      setEnterpriseResolver(resolverPayload);
       setMessage("Accounting configuration diagnostics refreshed");
     } catch (error) {
       setErrors(validationErrorsFromPayload(error.payload));
@@ -446,6 +481,8 @@ export function AccountingConfigurationDiagnosticsSection({ onOpenFinancialClose
         <ResolverPanel resolver={resolver} result={resolverResult} onChange={updateResolver} onResolve={resolvePostingRule} loading={loading} />
       </section>
 
+      <EnterpriseConfigurationResolverPanel data={enterpriseResolver} />
+
       <RemediationPanel
         runs={remediationRuns}
         actions={remediationActions}
@@ -584,6 +621,69 @@ function ResolverPanel({ resolver, result, onChange, onResolve, loading }) {
         </div>
       )}
     </section>
+  );
+}
+
+function EnterpriseConfigurationResolverPanel({ data }) {
+  if (!data) {
+    return <EmptyState title="Configuration resolvers loading" message="Active enterprise configuration lookups will appear after refresh." />;
+  }
+  const nextNumber = data.nextNumber?.next_number ?? {};
+  const approval = data.approvalRule?.approval_rule_applied ?? {};
+  const posting = data.postingRule?.posting_rule_resolver ?? {};
+  const setting = data.moduleSetting?.module_setting ?? {};
+  return (
+    <section className="panel wide">
+      <div className="panel-heading">
+        <div>
+          <span className="eyebrow">Enterprise Configuration</span>
+          <h3>Resolver Lookups</h3>
+        </div>
+      </div>
+      <div className="snapshot-grid">
+        <MetricCard label="Currencies" value={formatNumber(data.currencies?.count)} detail="Active currency records" />
+        <MetricCard label="Payment Terms" value={formatNumber(data.paymentTerms?.count)} detail="Active terms records" />
+        <MetricCard label="Tax Codes" value={formatNumber(data.taxCodes?.count)} detail="Active tax records" />
+        <MetricCard label="Reason Codes" value={formatNumber(data.reasonCodes?.count)} detail="Active reason records" />
+      </div>
+      <div className="content-grid">
+        <ResolverLookupCard
+          title="Next Number"
+          status={nextNumber.configured ? "Resolved" : "Needs Configuration"}
+          primary={nextNumber.document_number || "No active sequence"}
+          detail={nextNumber.message}
+        />
+        <ResolverLookupCard
+          title="Approval Rule"
+          status={approval.configured ? "Resolved" : "Needs Configuration"}
+          primary={approval.approval_rule?.rule_code || "No matching rule"}
+          detail={approval.message}
+        />
+        <ResolverLookupCard
+          title="Posting Rule"
+          status={posting.configured ? "Resolved" : "Needs Configuration"}
+          primary={posting.posting_rule?.rule_code || "No active posting rule"}
+          detail={posting.message}
+        />
+        <ResolverLookupCard
+          title="Module Setting"
+          status={setting.configured ? "Resolved" : "Needs Configuration"}
+          primary={setting.setting_value || "No active setting"}
+          detail={setting.message}
+        />
+      </div>
+    </section>
+  );
+}
+
+function ResolverLookupCard({ title, status, primary, detail }) {
+  return (
+    <article className="snapshot-card">
+      <span>{title}</span>
+      <strong>{primary}</strong>
+      <StatusBadge status={status} />
+      <small>{detail}</small>
+    </article>
   );
 }
 

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.backend.erp_cash_management import CashManagementService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
     WORKFLOW_OPERATIONS_PATH,
@@ -265,13 +266,19 @@ class BankReconciliationService:
         reconciliations_path: Path = ERP_DATA_ROOT / "bank_reconciliations.csv",
         matches_path: Path = ERP_DATA_ROOT / "bank_reconciliation_matches.csv",
         cash_management_service: CashManagementService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.statements_path = statements_path
         self.statement_lines_path = statement_lines_path
         self.reconciliations_path = reconciliations_path
         self.matches_path = matches_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=statements_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.cash_management_service = cash_management_service or CashManagementService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.workflow_operations_path = workflow_operations_path
@@ -1248,6 +1255,15 @@ class BankReconciliationService:
                 errors.append(validation_error(field="lines", code="already_matched", message="Matched bank statement lines must be released through reconciliation reversal before voiding."))
             if not request.void_reason.strip():
                 errors.append(validation_error(field="void_reason", code="required", message="Void reason is required."))
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.void_reason,
+                    module="Cash Management",
+                    workflow=BANK_STATEMENTS_WORKFLOW,
+                    reason_type="Void",
+                    field="void_reason",
+                )
+            )
             return errors
         return [validation_error(field="action", code="unsupported_action", message="Bank statement action is not supported.", value=action)]
 
@@ -1378,6 +1394,15 @@ class BankReconciliationService:
                 errors.append(validation_error(field="status", code="invalid_transition", message="Only Pending Approval reconciliations may be rejected.", value=current["status"]))
             if not request.rejection_reason.strip():
                 errors.append(validation_error(field="rejection_reason", code="required", message="Rejection reason is required."))
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.rejection_reason,
+                    module="Cash Management",
+                    workflow=BANK_RECONCILIATION_WORKFLOW,
+                    reason_type="Reject",
+                    field="rejection_reason",
+                )
+            )
             return errors
         if action == "POST_BANK_RECONCILIATION":
             errors = []
@@ -1398,6 +1423,15 @@ class BankReconciliationService:
                 errors.append(validation_error(field="status", code="invalid_transition", message="Only Posted reconciliations may be reopened.", value=current["status"]))
             if not request.reopen_reason.strip():
                 errors.append(validation_error(field="reopen_reason", code="required", message="Reopen reason is required."))
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reopen_reason,
+                    module="Cash Management",
+                    workflow=BANK_RECONCILIATION_WORKFLOW,
+                    reason_type="Reopen",
+                    field="reopen_reason",
+                )
+            )
             return errors
         if action == "VOID_BANK_RECONCILIATION":
             errors = []
@@ -1405,6 +1439,15 @@ class BankReconciliationService:
                 errors.append(validation_error(field="status", code="posted_reversal_required", message="Posted reconciliations must be reopened before voiding."))
             if not request.void_reason.strip():
                 errors.append(validation_error(field="void_reason", code="required", message="Void reason is required."))
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.void_reason,
+                    module="Cash Management",
+                    workflow=BANK_RECONCILIATION_WORKFLOW,
+                    reason_type="Void",
+                    field="void_reason",
+                )
+            )
             return errors
         return [validation_error(field="action", code="unsupported_action", message="Bank reconciliation action is not supported.", value=action)]
 

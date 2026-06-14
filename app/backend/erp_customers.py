@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel
 
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
     WORKFLOW_OPERATIONS_PATH,
@@ -136,9 +137,14 @@ class CustomerManagementService:
         self,
         *,
         customers_path: Path = ERP_DATA_ROOT / "customers.csv",
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.customers_path = customers_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=customers_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.workflow_operations_path = workflow_operations_path
 
     def ensure_customers_file(self) -> None:
@@ -450,6 +456,7 @@ class CustomerManagementService:
         errors = self._validate_required_fields(record)
         errors.extend(self._validate_status(record["status"]))
         errors.extend(self._validate_currency(record["default_currency"]))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
         errors.extend(self._validate_credit_limit(record))
         errors.extend(self._validate_email(record["contact_email"]))
         if record["customer_number"] and self._find_by_number(customers, record["customer_number"]):
@@ -466,6 +473,7 @@ class CustomerManagementService:
     def _validate_update(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         errors = self._validate_required_fields(record)
         errors.extend(self._validate_currency(record["default_currency"]))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
         errors.extend(self._validate_credit_limit(record))
         errors.extend(self._validate_email(record["contact_email"]))
         return errors
@@ -503,16 +511,16 @@ class CustomerManagementService:
         return []
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="default_currency",
-                code="invalid_currency",
-                message="Default currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="default_currency",
+                    code="invalid_currency",
+                    message="Default currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency, field="default_currency")
 
     def _validate_credit_limit(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         credit_limit = self._parse_money(record.get("credit_limit", ""))

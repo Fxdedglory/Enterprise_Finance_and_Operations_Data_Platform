@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_ar_invoices import ARInvoicesService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_customers import CustomerManagementService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_workflow import (
@@ -149,15 +150,22 @@ class CashReceiptsService:
         customer_management_service: CustomerManagementService | None = None,
         ar_invoices_service: ARInvoicesService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.receipts_path = receipts_path
         self.applications_path = applications_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=receipts_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.customer_management_service = customer_management_service or CustomerManagementService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.ar_invoices_service = ar_invoices_service or ARInvoicesService(
             customer_management_service=self.customer_management_service,
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path,
         )
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService(
@@ -909,6 +917,15 @@ class CashReceiptsService:
                         message="Void reason is required.",
                     )
                 )
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.void_reason,
+                    module="Accounts Receivable",
+                    workflow=SOURCE_WORKFLOW,
+                    reason_type="Void",
+                    field="void_reason",
+                )
+            )
             errors.extend(self._validate_void_reversal(applications))
         return errors
 
@@ -1009,16 +1026,16 @@ class CashReceiptsService:
         return errors
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="currency",
-                code="invalid_currency",
-                message="Currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="currency",
+                    code="invalid_currency",
+                    message="Currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_amounts(
         self,

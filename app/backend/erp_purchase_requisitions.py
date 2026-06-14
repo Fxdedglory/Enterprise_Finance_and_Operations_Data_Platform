@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_vendors import VendorManagementService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -163,12 +164,18 @@ class PurchaseRequisitionsService:
         lines_path: Path = ERP_DATA_ROOT / "requisition_lines.csv",
         accounts_service: ChartOfAccountsService | None = None,
         vendor_management_service: VendorManagementService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.requisitions_path = requisitions_path
         self.lines_path = lines_path
         self.accounts_service = accounts_service or ChartOfAccountsService()
         self.vendor_management_service = vendor_management_service or VendorManagementService()
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=requisitions_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.workflow_operations_path = workflow_operations_path
 
     def ensure_requisition_files(self) -> None:
@@ -841,16 +848,16 @@ class PurchaseRequisitionsService:
         return errors
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="currency",
-                code="invalid_currency",
-                message="Currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="currency",
+                    code="invalid_currency",
+                    message="Currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_vendor(self, preferred_vendor_id: str) -> list[dict[str, Any]]:
         lookup = preferred_vendor_id.strip()
@@ -1011,12 +1018,18 @@ class PurchaseRequisitionsService:
                 "status_after": record["status"],
                 "approval_required": total_amount > APPROVAL_THRESHOLD_AMOUNT,
                 "approval_threshold": self._format_money(APPROVAL_THRESHOLD_AMOUNT),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Procurement",
+                    workflow=SOURCE_WORKFLOW,
+                    amount=record.get("total_amount", "0.00"),
+                    currency=record.get("currency", ""),
+                ),
                 "po_conversion_eligible_after_commit": self._is_po_conversion_eligible_record(record),
             },
             impact_summary={
                 "records_to_write": 1 + len(public_lines) if not validation_errors else 0,
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
-                "approval_rule": "static_threshold_scaffold",
+                "approval_rule": "resolver_metadata_available",
             },
             validation_errors=validation_errors,
         )

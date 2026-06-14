@@ -39,6 +39,7 @@ ERP-10-02 enforces RBAC at the FastAPI edge before commit/action handlers run.
 Minimum enforced surfaces:
 
 - ERP Administration configuration commit/status commit endpoints require `admin.configuration`.
+- ERP-15 Enterprise Configuration Resolver GET endpoints are read-only and do not introduce new mutating permissions; existing role read access is used for resolver visibility.
 - Accounting Configuration diagnostics evidence commits require `accounting.configuration.run`; posting-rule mapping create/update/status commits remain ERP Administration configuration commits and require `admin.configuration`.
 - Accounting Configuration remediation plan generation commits require `accounting.remediation.generate`; apply, skip, and cancel commits require `accounting.remediation.apply`.
 - GL journal submit/update/create commits require `gl.workflow.commit`; approve requires `gl.approve`; post requires `gl.post`; void/reject requires `gl.void.reverse`.

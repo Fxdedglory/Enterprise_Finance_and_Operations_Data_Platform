@@ -17,6 +17,7 @@ from app.backend.erp_ar_invoices import AR_INVOICE_FIELDS, AR_INVOICE_LINE_FIELD
 from app.backend.erp_cash_management import CASH_LEDGER_ENTRY_FIELDS
 from app.backend.erp_cash_receipts import CASH_RECEIPT_FIELDS
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_depreciation import DEPRECIATION_SCHEDULE_FIELDS
 from app.backend.erp_fiscal_periods import FISCAL_PERIOD_FIELDS, FiscalPeriodsService
 from app.backend.erp_fixed_asset_lifecycle import FIXED_ASSET_DISPOSAL_FIELDS
@@ -140,6 +141,7 @@ SUBLEDGER_POSTING_EXCEPTION_FIELDS = [
 
 SOURCE_WORKFLOW = "Subledger Posting"
 DEFAULT_ACTOR = "controller@example.com"
+NUMBERING_SEQUENCE_CODE = "SUBLEDGER_POSTING_RUN"
 ZERO_MONEY = Decimal("0.00")
 HARD_ERROR = "Hard Error"
 WARNING = "Warning"
@@ -317,6 +319,7 @@ class SubledgerPostingService:
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
         admin_config_service: AdminConfigService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.runs_path = runs_path
@@ -341,6 +344,9 @@ class SubledgerPostingService:
         self.accounts_service = accounts_service or ChartOfAccountsService()
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService()
         self.admin_config_service = admin_config_service or AdminConfigService()
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            admin_config_service=self.admin_config_service,
+        )
         self.workflow_operations_path = workflow_operations_path
 
     def ensure_posting_files(self) -> None:
@@ -441,6 +447,7 @@ class SubledgerPostingService:
                 "lines": preview["lines"],
                 "exceptions": preview["exceptions"],
                 "journal_previews": preview["journal_previews"],
+                "numbering_sequence": preview["numbering_sequence"],
             },
             impact_summary=self._impact_summary(preview["run"], preview["exceptions"], preview["journal_previews"]),
             validation_errors=preview["validation_errors"],
@@ -477,11 +484,19 @@ class SubledgerPostingService:
         self._write_runs([*self._read_runs_without_mutation(), run])
         self._write_run_lines([*self._read_run_lines_without_mutation(), *lines])
         self._write_exceptions([*self._read_exceptions_without_mutation(), *exceptions])
+        numbering = self._consume_numbering_sequence(preview, actor, operation_id)
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"run": run, "lines": lines, "exceptions": exceptions},
+            result_summary={
+                "run": run,
+                "lines": lines,
+                "exceptions": exceptions,
+                "numbering_sequence": numbering,
+            },
         )
 
     def preview_post(self, run_id: str, request: SubledgerPostingRunActionRequest) -> dict[str, Any]:
@@ -697,8 +712,14 @@ class SubledgerPostingService:
 
     def _preview_create_payload(self, request: SubledgerPostingRunCreateRequest) -> dict[str, Any]:
         self.ensure_posting_files()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.posting_run_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="General Ledger",
+            document_type="Subledger Posting Run",
+        )
         request_summary = {
-            "posting_run_number": request.posting_run_number.strip(),
+            "posting_run_number": numbering["document_number"],
             "fiscal_year": request.fiscal_year.strip(),
             "period_id": request.period_id.strip(),
             "posting_date": request.posting_date.strip(),
@@ -762,6 +783,7 @@ class SubledgerPostingService:
             "lines": lines,
             "exceptions": exceptions,
             "journal_previews": journal_previews,
+            "numbering_sequence": numbering["numbering_sequence"],
             "validation_errors": validation_errors,
         }
 
@@ -870,6 +892,7 @@ class SubledgerPostingService:
             hard_errors = [item for item in accounting["exceptions"] if item["severity"] == HARD_ERROR]
             posting_status = self._posting_status_for_accounting(accounting)
             diagnostic_codes = [item.get("diagnostic_check_code", "") for item in accounting["exceptions"] if item.get("diagnostic_check_code")]
+            posting_rule_lookup = self._posting_rule_lookup_for_document(document)
             documents.append(
                 {
                     **document,
@@ -880,6 +903,10 @@ class SubledgerPostingService:
                     "exception_count": len(accounting["exceptions"]),
                     "exception_summary": "; ".join(item["exception_summary"] for item in accounting["exceptions"]),
                     "diagnostic_check_codes": ", ".join(diagnostic_codes),
+                    "posting_rule_resolver": posting_rule_lookup,
+                    "posting_rule_status": (
+                        "Configured" if posting_rule_lookup.get("configured") else "Not Configured"
+                    ),
                     "remediation_template_available": str(any(self._remediation_template_available(code) for code in diagnostic_codes)).lower(),
                     "remediation_status": "Template Available" if any(self._remediation_template_available(code) for code in diagnostic_codes) else "No Template",
                 }
@@ -1727,6 +1754,89 @@ class SubledgerPostingService:
                 return rule
         return None
 
+    def _posting_rule_lookup_for_document(self, document: dict[str, Any]) -> dict[str, Any]:
+        context = self._posting_rule_lookup_context(document)
+        return self.config_resolver_service.posting_rule_lookup(**context)
+
+    def _posting_rule_lookup_context(self, document: dict[str, Any]) -> dict[str, str]:
+        doc_type = document.get("source_document_type", "")
+        raw = document.get("raw", {})
+        if doc_type == "AP Invoice":
+            return self._posting_lookup("Accounts Payable", "AP Invoice", doc_type, "AP Invoice Liability")
+        if doc_type == "AP Payment Run":
+            return self._posting_lookup(
+                "Accounts Payable",
+                "AP Payment Run",
+                doc_type,
+                "AP Payment Cash Disbursement",
+            )
+        if doc_type == "AR Invoice":
+            return self._posting_lookup(
+                "Accounts Receivable",
+                "AR Invoice",
+                doc_type,
+                "AR Invoice Receivable",
+            )
+        if doc_type == "Cash Receipt":
+            return self._posting_lookup("Accounts Receivable", "Cash Receipt", doc_type, "Cash Receipt")
+        if doc_type == "Cash Ledger Entry":
+            direction = raw.get("direction", "")
+            event = {
+                "Inflow": "Cash Ledger Receipt",
+                "Outflow": "Cash Ledger Disbursement",
+            }.get(direction, "Cash Ledger Adjustment")
+            return self._posting_lookup("Cash Management", "Cash Ledger", doc_type, event)
+        if doc_type == "Fixed Asset Depreciation Schedule":
+            return self._posting_lookup(
+                "Fixed Assets",
+                "Depreciation Schedule",
+                doc_type,
+                "Depreciation Expense",
+            )
+        if doc_type == "Inventory Transaction":
+            transaction_type = raw.get("transaction_type", "")
+            direction = raw.get("movement_direction", "") or raw.get("direction", "")
+            if transaction_type == "Receipt":
+                return self._posting_lookup("Inventory", "Inventory Receipt", doc_type, "Inventory Receipt")
+            if transaction_type in {"Issue", "Transfer"}:
+                return self._posting_lookup("Inventory", "Inventory Issue", doc_type, "Inventory Issue")
+            if transaction_type == "Adjustment" and direction == "Increase":
+                return self._posting_lookup(
+                    "Inventory",
+                    "Inventory Adjustment Increase",
+                    doc_type,
+                    "Inventory Adjustment Gain",
+                )
+            if transaction_type == "Adjustment":
+                return self._posting_lookup(
+                    "Inventory",
+                    "Inventory Adjustment Decrease",
+                    doc_type,
+                    "Inventory Adjustment Loss",
+                )
+        if doc_type == "Fixed Asset Disposal":
+            return self._posting_lookup("Fixed Assets", "Asset Disposals", doc_type, "Disposal Gain")
+        return self._posting_lookup(
+            document.get("source_domain", ""),
+            document.get("source_workflow", ""),
+            doc_type,
+            "",
+        )
+
+    @staticmethod
+    def _posting_lookup(
+        module: str,
+        workflow: str,
+        source_document_type: str,
+        accounting_event: str,
+    ) -> dict[str, str]:
+        return {
+            "module": module,
+            "workflow": workflow,
+            "source_document_type": source_document_type,
+            "accounting_event": accounting_event,
+        }
+
     def _stamp_records_for_create(
         self,
         run: dict[str, Any],
@@ -1799,6 +1909,23 @@ class SubledgerPostingService:
                 for link in links
             ],
         }
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
+        )
 
     def _read_source_rows(self, path: Path, fields: list[str]) -> list[dict[str, Any]]:
         return [{field: row.get(field, "") for field in fields} for row in read_erp_csv(path)]

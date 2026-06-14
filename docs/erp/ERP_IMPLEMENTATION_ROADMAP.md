@@ -62,6 +62,7 @@ Already present:
 - ERP-11-02 Bank Reconciliation workflow with Bank Statements, Bank Reconciliations, exact/manual matching, approval/post/reopen controls, Bank Reconciliation Status report, RBAC permissions, audit append, and Cash Management UI.
 - ERP-14-01 Accounting Configuration Diagnostics with posting rule metadata extension, setup coverage, posting-rule resolver, persisted diagnostic evidence, Subledger Posting diagnostic references, Financial Close blockers/warnings, RBAC, analytics taxonomy, and ERP Administration UI.
 - ERP-14-02 Accounting Configuration Guided Remediation with posting-rule templates, remediation run/action persistence, generate/apply/skip/cancel preview and commit workflows, safe posting-rule updates, RBAC, analytics taxonomy, and ERP Administration wizard UI.
+- ERP-15-01 Enterprise Configuration Integration Phase 1 with shared configuration resolver helpers, read-only resolver endpoints, safe document-number previews, confirmed-commit sequence consumption, Active configuration validation, approval-rule metadata, posting-rule resolver visibility, ERP Administration diagnostics panel, and analytics taxonomy coverage.
 
 Not present yet:
 
@@ -1492,9 +1493,35 @@ Explicitly not implemented in ERP-14-02:
 - External integrations, database persistence, or analytics warehouse integration.
 - Direct mutation of source workflow documents from remediation actions.
 
+## ERP-15-01 Enterprise Configuration Integration
+
+ERP-15-01 implemented:
+
+- `app/backend/erp_config_resolver.py` as a shared read-only resolver over ERP Administration configuration.
+- Resolver GET endpoints for Active currencies, payment terms, tax codes, reason codes, numbering sequences, next-number preview, approval rule lookup, posting rule lookup, and module setting lookup.
+- Numbering sequence integration for GL Journal Entries, AP Invoices, AR Invoices, Purchase Orders, Cash Ledger Entries, Budget Versions, Forecast Versions, and Subledger Posting Runs.
+- Commit-time sequence consumption only after successful parent record creation, with parent audit `result_summary` metadata.
+- Active currency, payment terms, and reason-code validation where practical while retaining manual behavior when no Active configuration exists.
+- Approval-rule metadata in selected workflow previews without replacing existing approval lifecycles.
+- Posting-rule resolver visibility in Subledger Posting, Accounting Configuration Diagnostics, and the ERP Administration resolver panel.
+- Analytics taxonomy version `ERP-15-01` with Administration / Configuration Resolvers coverage.
+
+ERP-15-01 validation:
+
+- Focused resolver and workflow integration tests pass for read-only resolver endpoints, Active-only filtering, non-mutating next-number preview, approval/posting lookup, numbering preview/commit/manual/failure behavior, and configured currency/payment-term validation.
+- Existing manually supplied document numbers remain supported and duplicate-number checks still run.
+- Resolver endpoints do not append workflow audit events.
+
+Explicitly not implemented in ERP-15-01:
+
+- Full workflow rewrites or external integration.
+- Automatic source workflow posting.
+- Analytics warehouse or BI integration.
+- New RBAC permissions beyond the existing local-header role model.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 1, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_inventory import InventoryItemsService, WarehousesService
 from app.backend.erp_inventory_transactions import (
     InventoryTransactionActionRequest,
@@ -174,10 +175,15 @@ class CycleCountsService:
         items_service: InventoryItemsService | None = None,
         warehouses_service: WarehousesService | None = None,
         inventory_transactions_service: InventoryTransactionsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.cycle_counts_path = cycle_counts_path
         self.cycle_count_lines_path = cycle_count_lines_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=cycle_counts_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.items_service = items_service or InventoryItemsService(
             workflow_operations_path=workflow_operations_path
         )
@@ -187,6 +193,7 @@ class CycleCountsService:
         self.inventory_transactions_service = inventory_transactions_service or InventoryTransactionsService(
             items_service=self.items_service,
             warehouses_service=self.warehouses_service,
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
@@ -1114,11 +1121,30 @@ class CycleCountsService:
                     message="Rejection reason is required.",
                 )
             )
+        errors.extend(
+            self.config_resolver_service.validate_active_reason_code(
+                request.reason,
+                module="Inventory",
+                workflow=WORKFLOW_NAME,
+                reason_type="Reject",
+                field="reason",
+            )
+        )
         errors.extend(self._validate_count(record, require_counted=True))
         return errors
 
     def _validate_cancel(self, record: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
         errors = self._validate_transition(current["status"], "Canceled", field="status")
+        if record.get("cancel_reason"):
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    record["cancel_reason"],
+                    module="Inventory",
+                    workflow=WORKFLOW_NAME,
+                    reason_type="Cancel",
+                    field="reason",
+                )
+            )
         errors.extend(self._validate_count(record))
         return errors
 
@@ -1384,6 +1410,16 @@ class CycleCountsService:
                         field=f"{line_prefix}.variance_reason_code",
                         code="variance_reason_required",
                         message="Variance reason code is required when variance quantity is not zero.",
+                    )
+                )
+            if expected_variance != ZERO_QUANTITY:
+                errors.extend(
+                    self.config_resolver_service.validate_active_reason_code(
+                        line["variance_reason_code"],
+                        module="Inventory",
+                        workflow="Cycle Count Variances",
+                        reason_type="Variance",
+                        field=f"{line_prefix}.variance_reason_code",
                     )
                 )
         return errors

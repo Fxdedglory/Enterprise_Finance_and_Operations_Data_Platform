@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_customers import CustomerManagementService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_workflow import (
@@ -111,6 +112,7 @@ AR_INVOICE_DISTRIBUTION_FIELDS = [
 ]
 
 SOURCE_WORKFLOW = "AR Invoices"
+NUMBERING_SEQUENCE_CODE = "AR_INVOICE"
 DEFAULT_ACTOR = "ar.user@example.com"
 ZERO_MONEY = Decimal("0.00")
 ZERO_QUANTITY = Decimal("0")
@@ -135,7 +137,7 @@ class ARInvoiceLineRequest(BaseModel):
 
 
 class ARInvoiceCreateRequest(BaseModel):
-    invoice_number: str
+    invoice_number: str = ""
     customer_id: str
     invoice_date: str
     due_date: str
@@ -190,6 +192,7 @@ class ARInvoicesService:
         customer_management_service: CustomerManagementService | None = None,
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.invoices_path = invoices_path
@@ -203,6 +206,11 @@ class ARInvoicesService:
         )
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService(
             workflow_operations_path=workflow_operations_path
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=invoices_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
 
@@ -377,6 +385,7 @@ class ARInvoicesService:
         preview_lines = preview["preview"]["lines"]
         preview_distributions = preview["preview"]["distributions"]
         context = self._context("CREATE_AR_INVOICE", preview["record_id"])
+        result_summary = self._result_summary(invoice)
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -385,7 +394,7 @@ class ARInvoicesService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(invoice),
+            result_summary=result_summary,
             timestamp=timestamp,
         )
         record = self._stamp_invoice(
@@ -412,6 +421,9 @@ class ARInvoicesService:
         self._write_invoices([*invoices, record])
         self._write_lines([*lines, *stamped_lines])
         self._write_distributions([*distributions, *stamped_distributions])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
@@ -420,6 +432,7 @@ class ARInvoicesService:
                 "ar_invoice": record,
                 "lines": stamped_lines,
                 "distributions": stamped_distributions,
+                "numbering_sequence": numbering,
             },
         )
 
@@ -644,7 +657,13 @@ class ARInvoicesService:
         self._write_distributions([*existing, *replacement_distributions])
 
     def _new_invoice(self, request: ARInvoiceCreateRequest) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        invoice_number = request.invoice_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.invoice_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Accounts Receivable",
+            document_type="AR Invoice",
+        )
+        invoice_number = numbering["document_number"]
         ar_invoice_id = self._invoice_id(invoice_number)
         customer = self._find_customer(request.customer_id.strip())
         lines = self._build_lines(ar_invoice_id, request.lines)
@@ -690,7 +709,9 @@ class ARInvoicesService:
             "source_workflow": SOURCE_WORKFLOW,
             "source_operation_id": "",
         }
-        return self._record_with_totals(record, lines), lines
+        record = self._record_with_totals(record, lines)
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record, lines
 
     def _updated_invoice(
         self,
@@ -949,6 +970,7 @@ class ARInvoicesService:
         errors.extend(self._validate_status_fields(record))
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record.get("currency", "")))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record.get("payment_terms", "")))
         errors.extend(self._validate_customer(record.get("customer_id", "")))
         errors.extend(self._validate_amounts(record, lines))
         errors.extend(self._validate_lines(lines))
@@ -1039,16 +1061,16 @@ class ARInvoicesService:
         return errors
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="currency",
-                code="invalid_currency",
-                message="Currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="currency",
+                    code="invalid_currency",
+                    message="Currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_customer(self, customer_id: str) -> list[dict[str, Any]]:
         if not customer_id:
@@ -1252,6 +1274,16 @@ class ARInvoicesService:
                     message="Reason is required for reject and void actions.",
                 )
             )
+        if action in {"REJECT_AR_INVOICE", "VOID_AR_INVOICE"}:
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reason,
+                    module="Accounts Receivable",
+                    workflow=SOURCE_WORKFLOW,
+                    reason_type="Reject" if action == "REJECT_AR_INVOICE" else "Void",
+                    field="reason",
+                )
+            )
         if action == "POST_AR_INVOICE":
             errors.extend(self._validate_posting(record, request))
         errors.extend(self._validate_amounts(record, lines))
@@ -1354,6 +1386,13 @@ class ARInvoicesService:
                 "status_after": record["status"],
                 "accounting_impact": self._accounting_impact(record, distributions),
                 "open_balance_after_commit": record["open_amount"] if record["status"] == "Posted" else "0.00",
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Accounts Receivable",
+                    workflow=SOURCE_WORKFLOW,
+                    amount=record.get("total_amount", "0.00"),
+                    currency=record.get("currency", ""),
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) + len(distributions) if not validation_errors else 0,
@@ -1391,6 +1430,23 @@ class ARInvoicesService:
                 if (self._parse_decimal(distribution.get("credit_amount", "")) or ZERO_MONEY) > ZERO_MONEY
             ],
         }
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
+        )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:
         if preview["validation"]["valid"]:

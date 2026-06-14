@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_purchase_orders import PurchaseOrdersService
 from app.backend.erp_receiving import ReceivingService
@@ -122,6 +123,7 @@ AP_INVOICE_MATCH_FIELDS = [
 ]
 
 SOURCE_WORKFLOW = "AP Invoices"
+NUMBERING_SEQUENCE_CODE = "AP_INVOICE"
 DEFAULT_ACTOR = "ap.user@example.com"
 ZERO_MONEY = Decimal("0.00")
 ZERO_QUANTITY = Decimal("0")
@@ -160,7 +162,7 @@ class APInvoiceLineRequest(BaseModel):
 
 
 class APInvoiceCreateRequest(BaseModel):
-    invoice_number: str
+    invoice_number: str = ""
     vendor_id: str
     vendor_invoice_number: str
     invoice_type: str
@@ -217,6 +219,7 @@ class APInvoicesService:
         receiving_service: ReceivingService | None = None,
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.invoices_path = invoices_path
@@ -238,6 +241,11 @@ class APInvoicesService:
         )
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService(
             workflow_operations_path=workflow_operations_path
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=invoices_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
 
@@ -403,6 +411,7 @@ class APInvoicesService:
         preview_lines = preview["preview"]["lines"]
         preview_matches = preview["preview"]["matches"]
         context = self._context("CREATE_AP_INVOICE", preview["record_id"])
+        result_summary = self._result_summary(invoice)
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -411,7 +420,7 @@ class APInvoicesService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary=self._result_summary(invoice),
+            result_summary=result_summary,
             timestamp=timestamp,
         )
         record = self._stamp_invoice(
@@ -443,11 +452,19 @@ class APInvoicesService:
         self._write_invoices([*invoices, record])
         self._write_lines([*lines, *stamped_lines])
         self._write_matches([*matches, *stamped_matches])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"ap_invoice": record, "lines": stamped_lines, "matches": stamped_matches},
+            result_summary={
+                "ap_invoice": record,
+                "lines": stamped_lines,
+                "matches": stamped_matches,
+                "numbering_sequence": numbering,
+            },
         )
 
     def preview_update(self, ap_invoice_id: str, request: APInvoiceUpdateRequest) -> dict[str, Any]:
@@ -685,7 +702,13 @@ class APInvoicesService:
         self._write_matches([*existing, *replacement_matches])
 
     def _new_invoice(self, request: APInvoiceCreateRequest) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        invoice_number = request.invoice_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.invoice_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Accounts Payable",
+            document_type="AP Invoice",
+        )
+        invoice_number = numbering["document_number"]
         ap_invoice_id = self._invoice_id(invoice_number)
         invoice_type = request.invoice_type.strip()
         match_status = "Pending Match" if invoice_type == "PO-Backed" else "Not Required"
@@ -732,7 +755,9 @@ class APInvoicesService:
             "source_workflow": SOURCE_WORKFLOW,
             "source_operation_id": "",
         }
-        return self._record_with_totals(record, lines), lines
+        record = self._record_with_totals(record, lines)
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record, lines
 
     def _updated_invoice(
         self,
@@ -1066,6 +1091,7 @@ class APInvoicesService:
         errors.extend(self._validate_status_fields(record))
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record.get("currency", "")))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record.get("payment_terms", "")))
         errors.extend(self._validate_vendor(record.get("vendor_id", "")))
         errors.extend(self._validate_amounts(record, lines))
         errors.extend(self._validate_lines(record, lines))
@@ -1179,7 +1205,7 @@ class APInvoicesService:
                     value=currency,
                 )
             ]
-        return []
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_vendor(self, vendor_id: str) -> list[dict[str, Any]]:
         if not vendor_id:
@@ -1479,6 +1505,16 @@ class APInvoicesService:
                     message="Reason is required for reject and void actions.",
                 )
             )
+        if action in {"REJECT_AP_INVOICE", "VOID_AP_INVOICE"}:
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reason,
+                    module="Accounts Payable",
+                    workflow=SOURCE_WORKFLOW,
+                    reason_type="Reject" if action == "REJECT_AP_INVOICE" else "Void",
+                    field="reason",
+                )
+            )
         if action == "APPROVE_AP_INVOICE" and current["match_status"] == "Match Exception":
             errors.append(
                 validation_error(
@@ -1559,6 +1595,13 @@ class APInvoicesService:
                 "status_before": status_before,
                 "status_after": record["status"],
                 "accounting_impact": self._accounting_impact(record, lines),
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Accounts Payable",
+                    workflow=SOURCE_WORKFLOW,
+                    amount=record.get("total_amount", "0.00"),
+                    currency=record.get("currency", ""),
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) + len(matches) if not validation_errors else 0,
@@ -1594,6 +1637,23 @@ class APInvoicesService:
             },
             "journal_creation": "not_implemented",
         }
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
+        )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:
         if preview["validation"]["valid"]:

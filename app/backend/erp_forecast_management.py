@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from app.backend.erp_budget_management import BudgetManagementService
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -142,6 +143,7 @@ FORECAST_VERSIONS_WORKFLOW = "Forecast Versions"
 FORECAST_LINES_WORKFLOW = "Forecast Lines"
 FORECAST_ASSUMPTIONS_WORKFLOW = "Forecast Assumptions"
 FORECAST_DOMAIN = "Planning & Analytics"
+FORECAST_VERSION_SEQUENCE_CODE = "FORECAST_VERSION"
 
 
 class ForecastVersionCreateRequest(BaseModel):
@@ -257,6 +259,7 @@ class ForecastManagementService:
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
         budget_management_service: BudgetManagementService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.versions_path = versions_path
@@ -270,9 +273,15 @@ class ForecastManagementService:
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService(
             workflow_operations_path=workflow_operations_path
         )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=versions_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.budget_management_service = budget_management_service or BudgetManagementService(
             accounts_service=self.accounts_service,
             fiscal_periods_service=self.fiscal_periods_service,
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
@@ -483,8 +492,15 @@ class ForecastManagementService:
             created=True,
         )
         self._write_versions([*self._read_versions_without_mutation(), record])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
-        return build_commit_response(context=context, audit_event=audit_event, result_summary={"forecast_version": record})
+        return build_commit_response(
+            context=context,
+            audit_event=audit_event,
+            result_summary={"forecast_version": record, "numbering_sequence": numbering},
+        )
 
     def preview_update_version(self, forecast_version_id: str, request: ForecastVersionUpdateRequest) -> dict[str, Any]:
         versions = self._read_versions_without_mutation()
@@ -1081,8 +1097,14 @@ class ForecastManagementService:
         }
 
     def _new_version(self, request: ForecastVersionCreateRequest) -> dict[str, Any]:
-        code = request.forecast_version_code.strip()
-        return {
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.forecast_version_code,
+            sequence_code=FORECAST_VERSION_SEQUENCE_CODE,
+            module="Planning & Analytics",
+            document_type="Forecast Version",
+        )
+        code = numbering["document_number"]
+        record = {
             "forecast_version_id": self._forecast_version_id(code),
             "forecast_version_code": code,
             "forecast_version_name": request.forecast_version_name.strip(),
@@ -1118,6 +1140,8 @@ class ForecastManagementService:
             "source_workflow": FORECAST_VERSIONS_WORKFLOW,
             "source_operation_id": "",
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record
 
     def _new_line(self, request: ForecastLineCreateRequest, version: dict[str, Any] | None) -> dict[str, Any]:
         account = self._find_account(request.account_code)
@@ -1450,6 +1474,13 @@ class ForecastManagementService:
                 "forecast_version": record,
                 "status_before": status_before,
                 "status_after": record["status"],
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Planning & Analytics",
+                    workflow=FORECAST_VERSIONS_WORKFLOW,
+                    amount=record.get("total_forecast_amount", "0.00"),
+                    currency=record.get("currency", ""),
+                ),
             },
             impact_summary=self._version_result_summary(record, action.lower()),
             validation_errors=validation_errors,
@@ -1533,6 +1564,23 @@ class ForecastManagementService:
                 "validation": preview["validation"],
                 "preview_hash": preview["preview_hash"],
             },
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", FORECAST_VERSION_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=FORECAST_VERSIONS_WORKFLOW,
         )
 
     def _with_version_totals(
@@ -2324,7 +2372,7 @@ class ForecastManagementService:
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
         if not currency or not CURRENCY_PATTERN.match(currency):
             return [validation_error(field="currency", code="invalid_currency", message="Currency must be a three-letter uppercase code.", value=currency)]
-        return []
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _parse_optional_decimal(self, value: Any) -> Decimal | None:
         if value in (None, ""):

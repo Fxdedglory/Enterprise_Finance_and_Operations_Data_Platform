@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_ap_invoices import APInvoicesService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_vendors import VendorManagementService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -149,14 +150,21 @@ class PaymentRunsService:
         lines_path: Path = ERP_DATA_ROOT / "payment_run_lines.csv",
         ap_invoices_service: APInvoicesService | None = None,
         vendor_management_service: VendorManagementService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.runs_path = runs_path
         self.lines_path = lines_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=runs_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.ap_invoices_service = ap_invoices_service or APInvoicesService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.vendor_management_service = vendor_management_service or VendorManagementService(
+            config_resolver_service=self.config_resolver_service,
             workflow_operations_path=workflow_operations_path
         )
         self.workflow_operations_path = workflow_operations_path
@@ -755,7 +763,7 @@ class PaymentRunsService:
                     value=currency,
                 )
             ]
-        return []
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_payment_date(self, payment_date: str) -> list[dict[str, Any]]:
         if payment_date and not self._parse_date(payment_date):
@@ -984,6 +992,21 @@ class PaymentRunsService:
                     message="Reason is required for reject, cancel, and void actions.",
                 )
             )
+        reason_types = {
+            "REJECT_PAYMENT_RUN": "Reject",
+            "CANCEL_PAYMENT_RUN": "Cancel",
+            "VOID_PAYMENT_RUN": "Void",
+        }
+        if action in reason_types:
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reason,
+                    module="Accounts Payable",
+                    workflow=SOURCE_WORKFLOW,
+                    reason_type=reason_types[action],
+                    field="reason",
+                )
+            )
         if action == "SCHEDULE_PAYMENT_RUN":
             errors.extend(
                 self._validate_lines(
@@ -1074,6 +1097,12 @@ class PaymentRunsService:
                 "status_after": run["status"],
                 "payment_status_updates": payment_status_updates,
                 "cash_impact": self._cash_impact(run, lines),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Accounts Payable",
+                    workflow=SOURCE_WORKFLOW,
+                    amount=run.get("total_payment_amount", "0.00"),
+                    currency=run.get("currency", ""),
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) if not validation_errors else 0,

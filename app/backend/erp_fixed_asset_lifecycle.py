@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_depreciation import FixedAssetsDepreciationService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_fixed_assets import FixedAssetsService
@@ -212,9 +213,14 @@ class FixedAssetTransfersService:
         *,
         transfers_path: Path = ERP_DATA_ROOT / "fixed_asset_transfers.csv",
         fixed_assets_service: FixedAssetsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.transfers_path = transfers_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=transfers_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.fixed_assets_service = fixed_assets_service or FixedAssetsService(
             workflow_operations_path=workflow_operations_path
         )
@@ -668,6 +674,16 @@ class FixedAssetTransfersService:
                     message="A reason is required for reject and void actions.",
                 )
             )
+        if action_key in {"reject", "void"}:
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reason,
+                    module="Fixed Assets",
+                    workflow=TRANSFER_WORKFLOW,
+                    reason_type="Reject" if action_key == "reject" else "Void",
+                    field="reason",
+                )
+            )
         if action_key == "post":
             errors.extend(self._validate_asset(asset, require_identifier=True))
         return errors
@@ -693,6 +709,15 @@ class FixedAssetTransfersService:
                 )
             )
         errors.extend(self._validate_asset(asset, require_identifier=bool(record["asset_id"] or record["asset_number"])))
+        errors.extend(
+            self.config_resolver_service.validate_active_reason_code(
+                record["reason_code"],
+                module="Fixed Assets",
+                workflow=TRANSFER_WORKFLOW,
+                reason_type="Transfer",
+                field="reason_code",
+            )
+        )
         if not any(
             [
                 record["from_location"] != record["to_location"],
@@ -975,9 +1000,14 @@ class FixedAssetDisposalsService:
         depreciation_service: FixedAssetsDepreciationService | None = None,
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.disposals_path = disposals_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=disposals_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.fixed_assets_service = fixed_assets_service or FixedAssetsService(
             workflow_operations_path=workflow_operations_path
         )
@@ -1578,6 +1608,16 @@ class FixedAssetDisposalsService:
                     field="reason",
                     code="required",
                     message="A reason is required for reject and void actions.",
+                )
+            )
+        if action_key in {"reject", "void"}:
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.reason,
+                    module="Fixed Assets",
+                    workflow=DISPOSAL_WORKFLOW,
+                    reason_type="Reject" if action_key == "reject" else "Void",
+                    field="reason",
                 )
             )
         if action_key == "post":

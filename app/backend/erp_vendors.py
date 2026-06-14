@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel
 
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
     WORKFLOW_OPERATIONS_PATH,
@@ -116,9 +117,14 @@ class VendorManagementService:
         self,
         *,
         vendors_path: Path = ERP_DATA_ROOT / "vendors.csv",
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.vendors_path = vendors_path
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=vendors_path.parent,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.workflow_operations_path = workflow_operations_path
 
     def ensure_vendors_file(self) -> None:
@@ -414,6 +420,7 @@ class VendorManagementService:
         errors = self._validate_required_fields(record)
         errors.extend(self._validate_status(record["status"]))
         errors.extend(self._validate_currency(record["default_currency"]))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
         errors.extend(self._validate_email(record["contact_email"]))
         if record["vendor_number"] and self._find_by_number(vendors, record["vendor_number"]):
             errors.append(
@@ -429,6 +436,7 @@ class VendorManagementService:
     def _validate_update(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         errors = self._validate_required_fields(record)
         errors.extend(self._validate_currency(record["default_currency"]))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
         errors.extend(self._validate_email(record["contact_email"]))
         return errors
 
@@ -458,16 +466,16 @@ class VendorManagementService:
         return []
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="default_currency",
-                code="invalid_currency",
-                message="Default currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="default_currency",
+                    code="invalid_currency",
+                    message="Default currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency, field="default_currency")
 
     def _validate_email(self, email: str) -> list[dict[str, Any]]:
         if not email or EMAIL_PATTERN.match(email):

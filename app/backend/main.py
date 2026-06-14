@@ -91,6 +91,7 @@ from app.backend.erp_chart_of_accounts import (
     ChartAccountUpdateRequest,
     ChartOfAccountsService,
 )
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_customers import (
     CustomerCreateRequest,
     CustomerManagementService,
@@ -630,27 +631,31 @@ def _domain_snapshot() -> dict[str, Any]:
 app = FastAPI(title=APP_TITLE, version=get_settings().app_version)
 chart_accounts_service = ChartOfAccountsService()
 fiscal_periods_service = FiscalPeriodsService()
+admin_config_service = AdminConfigService()
+config_resolver_service = ERPConfigurationResolverService(admin_config_service=admin_config_service)
 journal_entries_service = JournalEntriesService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 trial_balance_service = TrialBalanceService()
 gl_reports_service = GLReportsService()
 financial_statements_service = FinancialStatementsService()
-admin_config_service = AdminConfigService()
 accounting_configuration_service = AccountingConfigurationService(
     admin_config_service=admin_config_service,
     accounts_service=chart_accounts_service,
 )
-vendor_management_service = VendorManagementService()
+vendor_management_service = VendorManagementService(config_resolver_service=config_resolver_service)
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
     vendor_management_service=vendor_management_service,
+    config_resolver_service=config_resolver_service,
 )
 purchase_orders_service = PurchaseOrdersService(
     accounts_service=chart_accounts_service,
     vendor_management_service=vendor_management_service,
     purchase_requisitions_service=purchase_requisitions_service,
+    config_resolver_service=config_resolver_service,
 )
 receiving_service = ReceivingService(purchase_orders_service=purchase_orders_service)
 ap_invoices_service = APInvoicesService(
@@ -659,44 +664,52 @@ ap_invoices_service = APInvoicesService(
     receiving_service=receiving_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 payment_runs_service = PaymentRunsService(
     ap_invoices_service=ap_invoices_service,
     vendor_management_service=vendor_management_service,
+    config_resolver_service=config_resolver_service,
 )
 ap_reports_service = APReportsService(
     vendor_management_service=vendor_management_service,
     ap_invoices_service=ap_invoices_service,
     payment_runs_service=payment_runs_service,
 )
-customer_management_service = CustomerManagementService()
+customer_management_service = CustomerManagementService(config_resolver_service=config_resolver_service)
 ar_invoices_service = ARInvoicesService(
     customer_management_service=customer_management_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 cash_receipts_service = CashReceiptsService(
     customer_management_service=customer_management_service,
     ar_invoices_service=ar_invoices_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 cash_management_service = CashManagementService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
     payment_runs_service=payment_runs_service,
     cash_receipts_service=cash_receipts_service,
+    config_resolver_service=config_resolver_service,
 )
 bank_reconciliation_service = BankReconciliationService(
     cash_management_service=cash_management_service,
+    config_resolver_service=config_resolver_service,
 )
 budget_management_service = BudgetManagementService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 forecast_management_service = ForecastManagementService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
     budget_management_service=budget_management_service,
+    config_resolver_service=config_resolver_service,
 )
 ar_reports_service = ARReportsService(
     customer_management_service=customer_management_service,
@@ -708,12 +721,14 @@ warehouses_service = WarehousesService()
 inventory_transactions_service = InventoryTransactionsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
+    config_resolver_service=config_resolver_service,
 )
 inventory_valuation_service = InventoryValuationService()
 cycle_counts_service = CycleCountsService(
     items_service=inventory_items_service,
     warehouses_service=warehouses_service,
     inventory_transactions_service=inventory_transactions_service,
+    config_resolver_service=config_resolver_service,
 )
 fixed_assets_service = FixedAssetsService(
     accounts_service=chart_accounts_service,
@@ -726,12 +741,14 @@ fixed_assets_depreciation_service = FixedAssetsDepreciationService(
 )
 fixed_asset_transfers_service = FixedAssetTransfersService(
     fixed_assets_service=fixed_assets_service,
+    config_resolver_service=config_resolver_service,
 )
 fixed_asset_disposals_service = FixedAssetDisposalsService(
     fixed_assets_service=fixed_assets_service,
     depreciation_service=fixed_assets_depreciation_service,
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+    config_resolver_service=config_resolver_service,
 )
 fixed_asset_reports_service = FixedAssetReportsService(
     fixed_assets_service=fixed_assets_service,
@@ -743,6 +760,7 @@ subledger_posting_service = SubledgerPostingService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
     admin_config_service=admin_config_service,
+    config_resolver_service=config_resolver_service,
 )
 financial_close_service = FinancialCloseService(
     fiscal_periods_service=fiscal_periods_service,
@@ -2142,6 +2160,104 @@ def admin_accounting_configuration_posting_rule_resolver(
         source_document_type=source_document_type,
         accounting_event=accounting_event,
     )
+
+
+@app.get("/api/erp/admin/config-resolvers/currencies")
+def admin_config_resolver_currencies() -> dict[str, Any]:
+    currencies = config_resolver_service.get_active_currencies()
+    return {"status": "ok", "currencies": currencies, "count": len(currencies)}
+
+
+@app.get("/api/erp/admin/config-resolvers/payment-terms")
+def admin_config_resolver_payment_terms() -> dict[str, Any]:
+    payment_terms = config_resolver_service.get_active_payment_terms()
+    return {"status": "ok", "payment_terms": payment_terms, "count": len(payment_terms)}
+
+
+@app.get("/api/erp/admin/config-resolvers/tax-codes")
+def admin_config_resolver_tax_codes() -> dict[str, Any]:
+    tax_codes = config_resolver_service.get_active_tax_codes()
+    return {"status": "ok", "tax_codes": tax_codes, "count": len(tax_codes)}
+
+
+@app.get("/api/erp/admin/config-resolvers/reason-codes")
+def admin_config_resolver_reason_codes(
+    module: str = "",
+    workflow: str = "",
+    reason_type: str = "",
+) -> dict[str, Any]:
+    reason_codes = config_resolver_service.get_active_reason_codes(
+        module=module,
+        workflow=workflow,
+        reason_type=reason_type,
+    )
+    return {"status": "ok", "reason_codes": reason_codes, "count": len(reason_codes)}
+
+
+@app.get("/api/erp/admin/config-resolvers/numbering-sequences")
+def admin_config_resolver_numbering_sequences(
+    sequence_code: str = "",
+    module: str = "",
+    document_type: str = "",
+) -> dict[str, Any]:
+    if any([sequence_code, module, document_type]):
+        sequence = config_resolver_service.get_active_numbering_sequence(
+            sequence_code=sequence_code,
+            module=module,
+            document_type=document_type,
+        )
+        sequences = [sequence] if sequence else []
+    else:
+        sequences = admin_config_service.list_records("numbering-sequences")["records"]
+        sequences = [record for record in sequences if record.get("status") == "Active"]
+    return {"status": "ok", "numbering_sequences": sequences, "count": len(sequences)}
+
+
+@app.get("/api/erp/admin/config-resolvers/next-number")
+def admin_config_resolver_next_number(
+    sequence_code: str = "",
+    module: str = "",
+    document_type: str = "",
+) -> dict[str, Any]:
+    preview = config_resolver_service.preview_next_document_number(
+        sequence_code=sequence_code,
+        module=module,
+        document_type=document_type,
+    )
+    return {"status": "ok", "next_number": preview}
+
+
+@app.get("/api/erp/admin/config-resolvers/approval-rule")
+def admin_config_resolver_approval_rule(
+    module: str,
+    workflow: str,
+    amount: str = "0.00",
+    currency: str = "",
+) -> dict[str, Any]:
+    return {"status": "ok", "approval_rule_applied": config_resolver_service.approval_rule_applied(module=module, workflow=workflow, amount=amount, currency=currency)}
+
+
+@app.get("/api/erp/admin/config-resolvers/posting-rule")
+def admin_config_resolver_posting_rule(
+    module: str,
+    workflow: str,
+    source_document_type: str = "",
+    accounting_event: str = "",
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "posting_rule_resolver": config_resolver_service.posting_rule_lookup(
+            module=module,
+            workflow=workflow,
+            source_document_type=source_document_type,
+            accounting_event=accounting_event,
+        ),
+    }
+
+
+@app.get("/api/erp/admin/config-resolvers/module-setting")
+def admin_config_resolver_module_setting(module: str, setting_key: str) -> dict[str, Any]:
+    return {"status": "ok", "module_setting": config_resolver_service.module_setting_lookup(module, setting_key)}
 
 
 @app.post("/api/erp/admin/accounting-configuration/diagnostics/preview")

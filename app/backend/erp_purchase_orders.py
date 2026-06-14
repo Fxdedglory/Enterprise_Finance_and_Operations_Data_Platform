@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_purchase_requisitions import PurchaseRequisitionsService
 from app.backend.erp_vendors import VendorManagementService
 from app.backend.erp_workflow import (
@@ -124,6 +125,7 @@ STATUS_ACTIONS = {
 }
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Purchase Orders"
+NUMBERING_SEQUENCE_CODE = "PURCHASE_ORDER"
 ZERO_MONEY = Decimal("0.00")
 ZERO_QUANTITY = Decimal("0")
 CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
@@ -208,6 +210,7 @@ class PurchaseOrdersService:
         accounts_service: ChartOfAccountsService | None = None,
         vendor_management_service: VendorManagementService | None = None,
         purchase_requisitions_service: PurchaseRequisitionsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.orders_path = orders_path
@@ -217,6 +220,11 @@ class PurchaseOrdersService:
         self.purchase_requisitions_service = purchase_requisitions_service or PurchaseRequisitionsService(
             accounts_service=self.accounts_service,
             vendor_management_service=self.vendor_management_service,
+            workflow_operations_path=workflow_operations_path,
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=orders_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
             workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
@@ -377,11 +385,14 @@ class PurchaseOrdersService:
         ]
         self._write_orders([*self._read_orders_without_mutation(), record])
         self._write_lines([*self._read_lines_without_mutation(), *lines])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"purchase_order": record, "lines": lines},
+            result_summary={"purchase_order": record, "lines": lines, "numbering_sequence": numbering},
         )
 
     def preview_create_from_requisition(
@@ -459,11 +470,14 @@ class PurchaseOrdersService:
             timestamp=timestamp,
             operation_id=audit_event["operation_id"],
         )
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"purchase_order": record, "lines": lines},
+            result_summary={"purchase_order": record, "lines": lines, "numbering_sequence": numbering},
         )
 
     def preview_update(self, po_id: str, request: PurchaseOrderUpdateRequest) -> dict[str, Any]:
@@ -642,7 +656,13 @@ class PurchaseOrdersService:
         self,
         request: PurchaseOrderCreateRequest,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        po_number = request.po_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.po_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Procurement",
+            document_type="Purchase Order",
+        )
+        po_number = numbering["document_number"]
         po_id = self._purchase_order_id(po_number)
         lines = self._build_lines(po_id, request.lines)
         subtotal = self._line_total(lines)
@@ -671,6 +691,7 @@ class PurchaseOrdersService:
         )
         record["_tax_amount_valid"] = tax_amount is not None
         record["_shipping_amount_valid"] = shipping_amount is not None
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
     def _updated_purchase_order(
@@ -708,7 +729,13 @@ class PurchaseOrdersService:
         request: PurchaseOrderFromRequisitionRequest,
         source_requisition: dict[str, Any] | None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        po_number = request.po_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.po_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="Procurement",
+            document_type="Purchase Order",
+        )
+        po_number = numbering["document_number"]
         po_id = self._purchase_order_id(po_number)
         requisition_lines = source_requisition.get("lines", []) if source_requisition else []
         line_requests = [
@@ -761,6 +788,7 @@ class PurchaseOrdersService:
         )
         record["_tax_amount_valid"] = tax_amount is not None
         record["_shipping_amount_valid"] = shipping_amount is not None
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
     def _blank_purchase_order(
@@ -1017,6 +1045,7 @@ class PurchaseOrdersService:
         errors.extend(self._validate_status(record["status"]))
         errors.extend(self._validate_dates(record))
         errors.extend(self._validate_currency(record["currency"]))
+        errors.extend(self.config_resolver_service.validate_active_payment_terms(record["payment_terms"]))
         errors.extend(self._validate_vendor(record["vendor_id"]))
         errors.extend(self._validate_source_requisition(record["source_requisition_id"]))
         errors.extend(self._validate_amounts(record, lines))
@@ -1078,16 +1107,16 @@ class PurchaseOrdersService:
         return errors
 
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
-        if currency and CURRENCY_PATTERN.match(currency):
-            return []
-        return [
-            validation_error(
-                field="currency",
-                code="invalid_currency",
-                message="Currency must be a three-letter ISO currency code.",
-                value=currency,
-            )
-        ]
+        if not currency or not CURRENCY_PATTERN.match(currency):
+            return [
+                validation_error(
+                    field="currency",
+                    code="invalid_currency",
+                    message="Currency must be a three-letter ISO currency code.",
+                    value=currency,
+                )
+            ]
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_vendor(self, vendor_id: str) -> list[dict[str, Any]]:
         lookup = vendor_id.strip()
@@ -1364,13 +1393,37 @@ class PurchaseOrdersService:
                 "status_after": public_order["status"],
                 "receiving_eligible_after_commit": self._is_receiving_eligible_record(public_order),
                 "invoice_matching_eligible_after_commit": self._is_invoice_matching_eligible_record(public_order),
+                "numbering_sequence": record.get("_numbering_sequence", {}),
+                "approval_rule_applied": self.config_resolver_service.approval_rule_applied(
+                    module="Procurement",
+                    workflow=SOURCE_WORKFLOW,
+                    amount=public_order.get("total_amount", "0.00"),
+                    currency=public_order.get("currency", ""),
+                ),
             },
             impact_summary={
                 "records_to_write": 1 + len(public_lines) if not validation_errors else 0,
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
-                "approval_rule": "static_scaffold_pending_erp_admin_configuration",
+                "approval_rule": "resolver_metadata_available",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

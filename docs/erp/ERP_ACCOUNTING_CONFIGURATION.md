@@ -2,7 +2,7 @@
 
 Date: 2026-06-14
 
-ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledger Posting readiness. ERP-14-02 adds guided remediation and a Posting Rule Setup Wizard so diagnostic findings can become controlled preview/commit posting-rule setup actions. The feature validates setup across GL, AP, AR, Cash Management, Inventory, and Fixed Assets without changing source workflow posting behavior.
+ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledger Posting readiness. ERP-14-02 adds guided remediation and a Posting Rule Setup Wizard so diagnostic findings can become controlled preview/commit posting-rule setup actions. ERP-15-01 adds Enterprise Configuration Resolver visibility over the same Administration configuration catalogs without changing source workflow posting behavior.
 
 ## Implemented Scope
 
@@ -16,6 +16,7 @@ ERP-14-01 adds Accounting Configuration Integration and Diagnostics for Subledge
 - Analytics readiness includes Administration / Accounting Configuration Diagnostics taxonomy coverage.
 - ERP-14-02 adds `data/erp/accounting_remediation_runs.csv`, `data/erp/accounting_remediation_actions.csv`, and `data/erp/posting_rule_templates.json`.
 - ERP Administration includes a Remediation Plan section and Posting Rule Templates section with generate, apply, skip, and cancel controls.
+- ERP Administration includes an Enterprise Configuration Resolver panel that reads Active currencies, payment terms, tax codes, reason codes, numbering previews, approval rule lookups, posting rule lookups, and module settings without appending audit events.
 
 ## Data Files
 
@@ -109,6 +110,7 @@ Every configured posting account is validated against Chart of Accounts. Missing
 - Financial Close readiness surfaces open Accounting Configuration remediation actions as warnings; close blockers clear only after diagnostics pass.
 - Analytics readiness treats `accounting_configuration_diagnostic` as an Administration workflow record type.
 - Analytics readiness treats `accounting_remediation_run` and `accounting_remediation_action` as Administration workflow record types.
+- Analytics readiness treats Enterprise Configuration Resolver metadata as Administration / Configuration Resolvers coverage and tracks document numbering and approval-rule metadata semantics.
 - RBAC allows System Admin and ERP Admin full remediation access, allows Controller to generate plans, and keeps remediation apply/skip/cancel plus posting-rule mapping commits restricted to ERP Admin/System Admin.
 
 ## Audit Behavior

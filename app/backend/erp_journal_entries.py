@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -93,6 +94,7 @@ STATUS_ACTIONS = {
 }
 DEFAULT_ACTOR = "erp.user@example.com"
 SOURCE_WORKFLOW = "Journal Entries"
+NUMBERING_SEQUENCE_CODE = "GL_JOURNAL_ENTRY"
 ZERO = Decimal("0.00")
 
 
@@ -139,12 +141,18 @@ class JournalEntriesService:
         lines_path: Path = ERP_DATA_ROOT / "journal_entry_lines.csv",
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.entries_path = entries_path
         self.lines_path = lines_path
         self.accounts_service = accounts_service or ChartOfAccountsService()
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService()
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=entries_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
+        )
         self.workflow_operations_path = workflow_operations_path
 
     def ensure_journal_files(self) -> None:
@@ -194,6 +202,11 @@ class JournalEntriesService:
         timestamp = normalize_timestamp()
         actor = request.actor or DEFAULT_ACTOR
         context = self._context("CREATE_JOURNAL", preview["record_id"])
+        result_summary = {
+            "journal_number": preview["preview"]["journal"]["journal_number"],
+            "operation": "created",
+            "line_count": len(preview["preview"]["lines"]),
+        }
         audit_event = create_audit_event(
             context=context,
             actor=actor,
@@ -202,11 +215,7 @@ class JournalEntriesService:
             confirm_generation=confirmed,
             preview_hash=preview["preview_hash"],
             request_summary=preview["request_summary"],
-            result_summary={
-                "journal_number": preview["preview"]["journal"]["journal_number"],
-                "operation": "created",
-                "line_count": len(preview["preview"]["lines"]),
-            },
+            result_summary=result_summary,
             timestamp=timestamp,
         )
         record = self._stamp_journal(
@@ -228,11 +237,14 @@ class JournalEntriesService:
         ]
         self._write_journals([*self._read_journals_without_mutation(), record])
         self._write_lines([*self._read_lines_without_mutation(), *lines])
+        numbering = self._consume_numbering_sequence(preview, actor, audit_event["operation_id"])
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
         return build_commit_response(
             context=context,
             audit_event=audit_event,
-            result_summary={"journal": record, "lines": lines},
+            result_summary={"journal": record, "lines": lines, "numbering_sequence": numbering},
         )
 
     def preview_update(self, journal_id: str, request: JournalEntryUpdateRequest) -> dict[str, Any]:
@@ -430,7 +442,13 @@ class JournalEntriesService:
         self,
         request: JournalEntryCreateRequest,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        journal_number = request.journal_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.journal_number,
+            sequence_code=NUMBERING_SEQUENCE_CODE,
+            module="General Ledger",
+            document_type="Journal Entry",
+        )
+        journal_number = numbering["document_number"]
         journal_id = self._journal_id(journal_number)
         lines = self._build_lines(journal_id, request.lines)
         total_debit, total_credit = self._line_totals(lines)
@@ -446,6 +464,7 @@ class JournalEntriesService:
             total_debit=self._format_money(total_debit),
             total_credit=self._format_money(total_credit),
         )
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
         return record, lines
 
     def _updated_journal(
@@ -864,12 +883,25 @@ class JournalEntriesService:
                 "status_before": status_before,
                 "status_after": record["status"],
                 "balanced_after_commit": total_debit == total_credit and total_debit > ZERO,
+                "numbering_sequence": record.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "records_to_write": 1 + len(lines) if not validation_errors else 0,
                 "audit_event": "will_append_on_commit" if not validation_errors else "not_applicable",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(self, preview: dict[str, Any], actor: str, operation_id: str) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", NUMBERING_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=SOURCE_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

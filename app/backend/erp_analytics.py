@@ -475,9 +475,28 @@ def default_taxonomy() -> dict[str, Any]:
             "analytics_subject_area": "Reporting",
         }
     )
+    entries.append(
+        {
+            "module": "ERP",
+            "domain": "Administration",
+            "workflow": "Configuration Resolvers",
+            "action": "resolver_read",
+            "record_type": "configuration_resolver_result",
+            "record_id_field_expectations": "not_persisted",
+            "lifecycle_status_semantics": ["read_only", "configured", "not_configured"],
+            "source_workflow_semantics": "Resolver reads expose active admin configuration without mutating source records.",
+            "source_operation_id_semantics": "Resolver reads do not append workflow operation events.",
+            "analytics_category": "configuration_visibility",
+            "analytics_subject_area": "Administration",
+            "metadata_semantics": [
+                "document numbering consumption appears in parent workflow audit result_summary when a configured sequence is consumed.",
+                "approval_rule_applied preview metadata identifies matched threshold rules without bypassing approval workflows.",
+            ],
+        }
+    )
     return {
         "status": "ok",
-        "version": "ERP-14-02",
+        "version": "ERP-15-01",
         "subject_areas": subject_areas,
         "entries": entries,
     }

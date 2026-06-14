@@ -36,7 +36,7 @@ Planning & Analytics
 
 Each taxonomy entry maps a module/domain/workflow/action/record type to lifecycle status semantics, source workflow expectations, source operation expectations, and an analytics subject area.
 
-ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics. ERP-12-02 adds Planning & Analytics coverage for `forecast_version`, `forecast_line`, `forecast_assumption`, and read-only Forecast vs Budget/Actual report semantics. ERP-13 adds General Ledger coverage for `subledger_posting_run`, `subledger_posting_run_line`, `subledger_gl_link`, and `subledger_posting_exception` records so lineage can connect AP, AR, Cash, Inventory, and Fixed Asset source documents to posting runs, source-linked Posted GL journals, GL links, and audit operations. ERP-14 updates taxonomy version `ERP-14-02` and adds Administration coverage for `accounting_configuration_diagnostic`, `accounting_remediation_run`, and `accounting_remediation_action` records. Rolling forecasts, workforce planning integration, external forecasting engines, ML forecasting, and external BI/warehouse integration remain out of scope.
+ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics. ERP-12-02 adds Planning & Analytics coverage for `forecast_version`, `forecast_line`, `forecast_assumption`, and read-only Forecast vs Budget/Actual report semantics. ERP-13 adds General Ledger coverage for `subledger_posting_run`, `subledger_posting_run_line`, `subledger_gl_link`, and `subledger_posting_exception` records so lineage can connect AP, AR, Cash, Inventory, and Fixed Asset source documents to posting runs, source-linked Posted GL journals, GL links, and audit operations. ERP-14 updates taxonomy version `ERP-14-02` and adds Administration coverage for `accounting_configuration_diagnostic`, `accounting_remediation_run`, and `accounting_remediation_action` records. ERP-15 updates taxonomy version `ERP-15-01` and adds Administration / Configuration Resolvers coverage for read-only resolver outputs, document numbering consumption metadata, and approval-rule preview metadata. Rolling forecasts, workforce planning integration, external forecasting engines, ML forecasting, and external BI/warehouse integration remain out of scope.
 
 ## APIs
 
@@ -125,6 +125,7 @@ The ERP Administration page now includes an Analytics Readiness section with:
 - Record lineage lookup, including ERP-13 Subledger Posting records and their source operation hints.
 - Accounting Configuration Diagnostic records under Administration module coverage when evidence has been committed.
 - Accounting Configuration Remediation run/action records under Administration module coverage when plans are committed.
+- Administration / Configuration Resolvers coverage, including resolver-read semantics and numbering/approval metadata expectations.
 
 The UI does not expose raw JSON to normal users.
 
@@ -144,3 +145,4 @@ ERP-10-03 tests cover:
 - Auditor read access and RBAC denial for an unknown role.
 - ERP-13 Subledger Posting taxonomy coverage for General Ledger and lineage-ready source document, posting run, GL link, Posted journal, and audit operation records.
 - ERP-14 Accounting Configuration Diagnostics and Remediation taxonomy coverage and module-readiness inclusion.
+- ERP-15 Administration / Configuration Resolvers taxonomy coverage and document-numbering metadata semantics.

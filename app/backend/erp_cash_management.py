@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from app.backend.erp_cash_receipts import CashReceiptsService
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_fiscal_periods import FiscalPeriodsService
 from app.backend.erp_payment_runs import PaymentRunsService
 from app.backend.erp_workflow import (
@@ -106,6 +107,7 @@ DEFAULT_ACTOR = "cash.manager@example.com"
 ZERO_MONEY = Decimal("0.00")
 BANK_ACCOUNTS_WORKFLOW = "Bank Accounts"
 CASH_LEDGER_WORKFLOW = "Cash Ledger"
+CASH_LEDGER_SEQUENCE_CODE = "CASH_LEDGER_ENTRY"
 
 
 class BankAccountCreateRequest(BaseModel):
@@ -193,6 +195,7 @@ class CashManagementService:
         fiscal_periods_service: FiscalPeriodsService | None = None,
         payment_runs_service: PaymentRunsService | None = None,
         cash_receipts_service: CashReceiptsService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.bank_accounts_path = bank_accounts_path
@@ -208,6 +211,11 @@ class CashManagementService:
         )
         self.cash_receipts_service = cash_receipts_service or CashReceiptsService(
             workflow_operations_path=workflow_operations_path
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=ledger_entries_path.parent,
+            accounts_path=self.accounts_service.accounts_path,
+            workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
 
@@ -631,8 +639,19 @@ class CashManagementService:
             "source_operation_id": audit_event["operation_id"],
         }
         self._write_ledger_entries([*entries, record])
+        numbering = self._consume_numbering_sequence(
+            preview,
+            request.actor or DEFAULT_ACTOR,
+            audit_event["operation_id"],
+        )
+        if numbering.get("consumed"):
+            audit_event["result_summary"]["numbering_sequence_consumed"] = numbering
         append_audit_event(audit_event, workflow_operations_path=self.workflow_operations_path)
-        return build_commit_response(context=context, audit_event=audit_event, result_summary={"cash_ledger_entry": record})
+        return build_commit_response(
+            context=context,
+            audit_event=audit_event,
+            result_summary={"cash_ledger_entry": record, "numbering_sequence": numbering},
+        )
 
     def preview_cash_ledger_action(
         self,
@@ -800,9 +819,15 @@ class CashManagementService:
         accounts: list[dict[str, Any]],
     ) -> dict[str, Any]:
         bank_account = self._resolve_bank_account(accounts, request.bank_account_id, request.bank_account_code)
-        cash_entry_number = request.cash_entry_number.strip()
+        numbering = self.config_resolver_service.resolve_document_number(
+            request.cash_entry_number,
+            sequence_code=CASH_LEDGER_SEQUENCE_CODE,
+            module="Cash Management",
+            document_type="Cash Ledger Entry",
+        )
+        cash_entry_number = numbering["document_number"]
         currency = request.currency.strip().upper()
-        return {
+        record = {
             "cash_ledger_entry_id": self._cash_ledger_entry_id(cash_entry_number),
             "cash_entry_number": cash_entry_number,
             "bank_account_id": bank_account.get("bank_account_id", request.bank_account_id.strip()) if bank_account else request.bank_account_id.strip(),
@@ -836,6 +861,8 @@ class CashManagementService:
             "source_workflow": CASH_LEDGER_WORKFLOW,
             "source_operation_id": "",
         }
+        record["_numbering_sequence"] = numbering["numbering_sequence"]
+        return record
 
     def _resolve_bank_account(
         self,
@@ -950,6 +977,15 @@ class CashManagementService:
                 errors.append(validation_error(field="status", code="not_posted", message="Only Posted cash ledger entries may be voided.", value=current["status"]))
             if not request.void_reason.strip():
                 errors.append(validation_error(field="void_reason", code="required", message="Void reason is required."))
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    request.void_reason,
+                    module="Cash Management",
+                    workflow=CASH_LEDGER_WORKFLOW,
+                    reason_type="Void",
+                    field="void_reason",
+                )
+            )
             return errors
         return [validation_error(field="action", code="unsupported_action", message="Cash ledger action is not supported.", value=action)]
 
@@ -1026,7 +1062,7 @@ class CashManagementService:
     def _validate_currency(self, currency: str) -> list[dict[str, Any]]:
         if not currency or not CURRENCY_PATTERN.match(currency):
             return [validation_error(field="currency", code="invalid_currency", message="Currency must be a three-letter uppercase code.", value=currency)]
-        return []
+        return self.config_resolver_service.validate_active_currency(currency)
 
     def _validate_active_posting_account(self, account_code: str, field: str) -> list[dict[str, Any]]:
         account = next(
@@ -1091,6 +1127,7 @@ class CashManagementService:
                 "status_before": status_before,
                 "status_after": entry["status"],
                 "cash_effect": self._entry_cash_effect(entry) if entry["status"] == "Posted" else "0.00",
+                "numbering_sequence": entry.get("_numbering_sequence", {}),
             },
             impact_summary={
                 "records_to_write": 1 if not validation_errors else 0,
@@ -1098,6 +1135,23 @@ class CashManagementService:
                 "cash_position": "will_update_on_post_or_void" if not validation_errors else "not_applicable",
             },
             validation_errors=validation_errors,
+        )
+
+    def _consume_numbering_sequence(
+        self,
+        preview: dict[str, Any],
+        actor: str,
+        operation_id: str,
+    ) -> dict[str, Any]:
+        numbering = preview["preview"].get("numbering_sequence", {})
+        if numbering.get("source") != "sequence":
+            return {"consumed": False, "source": numbering.get("source", "manual")}
+        return self.config_resolver_service.consume_next_document_number_on_commit(
+            sequence_code=numbering.get("sequence_code", CASH_LEDGER_SEQUENCE_CODE),
+            expected_document_number=numbering.get("document_number", ""),
+            actor=actor,
+            operation_id=operation_id,
+            source_workflow=CASH_LEDGER_WORKFLOW,
         )
 
     def _raise_for_invalid_preview(self, preview: dict[str, Any]) -> None:

@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from app.backend.erp_config_resolver import ERPConfigurationResolverService
 from app.backend.erp_inventory import InventoryItemsService, WarehousesService
 from app.backend.erp_workflow import (
     ERP_DATA_ROOT,
@@ -133,6 +134,7 @@ class InventoryTransactionsService:
         transaction_lines_path: Path = ERP_DATA_ROOT / "inventory_transaction_lines.csv",
         items_service: InventoryItemsService | None = None,
         warehouses_service: WarehousesService | None = None,
+        config_resolver_service: ERPConfigurationResolverService | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.transactions_path = transactions_path
@@ -142,6 +144,10 @@ class InventoryTransactionsService:
         )
         self.warehouses_service = warehouses_service or WarehousesService(
             workflow_operations_path=workflow_operations_path
+        )
+        self.config_resolver_service = config_resolver_service or ERPConfigurationResolverService(
+            data_root=transactions_path.parent,
+            workflow_operations_path=workflow_operations_path,
         )
         self.workflow_operations_path = workflow_operations_path
 
@@ -890,6 +896,16 @@ class InventoryTransactionsService:
                     message="Adjustment transactions require a reason code.",
                 )
             )
+        if header["transaction_type"] == "Adjustment":
+            errors.extend(
+                self.config_resolver_service.validate_active_reason_code(
+                    header["reason_code"],
+                    module="Inventory",
+                    workflow=WORKFLOW_NAME,
+                    reason_type="Adjustment",
+                    field="reason_code",
+                )
+            )
         for line in lines:
             errors.extend(self._validate_line(header, line))
         if not errors:
@@ -1193,6 +1209,15 @@ class InventoryTransactionsService:
                     message="Void reason is required.",
                 )
             )
+        errors.extend(
+            self.config_resolver_service.validate_active_reason_code(
+                request.void_reason,
+                module="Inventory",
+                workflow=WORKFLOW_NAME,
+                reason_type="Void",
+                field="void_reason",
+            )
+        )
         return errors
 
     def _preview(

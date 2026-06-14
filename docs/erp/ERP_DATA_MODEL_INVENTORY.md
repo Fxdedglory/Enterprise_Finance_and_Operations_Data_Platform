@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, the ERP-13 Subledger Posting operational files, and the ERP-14 Accounting Configuration diagnostic evidence file, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, the ERP-13 Subledger Posting operational files, and the ERP-14 Accounting Configuration diagnostic evidence file, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file. ERP-15 resolver endpoints do not add new operational files; they read existing Administration configuration files and selected commits update `data/erp/numbering_sequences.csv` after parent record persistence succeeds.
 
 ## NetSuite-Like Source Tables
 
@@ -2612,6 +2612,27 @@ Validation contract:
 - Helper surfaces return Active records only and exclude Retired configuration records.
 
 ERP-10-01 intentionally did not retrofit existing domain workflows to consume these helpers. RBAC enforcement was added later in ERP-10-02.
+
+## ERP-15-01 Configuration Resolver Data Behavior
+
+`app/backend/erp_config_resolver.py` reads the ERP Administration configuration files created in ERP-10 and exposes Active-only resolver helpers. The resolver does not create new data files and GET endpoints do not append workflow audit events.
+
+Resolver inputs:
+
+```text
+data/erp/approval_rules.csv
+data/erp/payment_terms.csv
+data/erp/tax_codes.csv
+data/erp/numbering_sequences.csv
+data/erp/reason_codes.csv
+data/erp/posting_rules.csv
+data/erp/currencies.csv
+data/erp/module_settings.json
+```
+
+Selected workflow commits may update `data/erp/numbering_sequences.csv` by incrementing `next_number` only after the parent document has been persisted successfully. Preview calls compute the same candidate number without mutation. Parent workflow audit events record practical numbering consumption details in `result_summary`; resolver GET calls remain non-auditing.
+
+Active currency, payment terms, reason-code, approval-rule, posting-rule, and module-setting lookups are derived from existing configuration rows. Inactive and Retired records are excluded from Active resolver results.
 
 ## ERP-10-02 RBAC and Audit Log Files
 
