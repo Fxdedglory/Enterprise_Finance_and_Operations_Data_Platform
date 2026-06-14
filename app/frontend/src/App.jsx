@@ -27,6 +27,15 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  BankAccountModal,
+  BankReconciliationModal,
+  BankReconciliationStatusTable,
+  BankReconciliationsTable,
+  BankStatementModal,
+  BankStatementsTable,
+  CashLedgerEntryModal,
+} from "./BankReconciliationWorkflow.jsx";
 
 function detectAppBasePath() {
   if (typeof window === "undefined") return "";
@@ -399,6 +408,9 @@ const bankAccountStatuses = ["Draft", "Active", "Inactive", "Closed"];
 const cashTransactionTypes = ["Receipt", "Disbursement", "Transfer", "Adjustment", "Opening Balance"];
 const cashLedgerStatuses = ["Draft", "Posted", "Voided"];
 const cashDirections = ["Inflow", "Outflow"];
+const bankStatementStatuses = ["Draft", "Submitted", "Voided"];
+const bankReconciliationStatuses = ["Draft", "Matching", "Pending Approval", "Approved", "Posted", "Rejected", "Reopened", "Voided"];
+const bankReconciliationMatchTypes = ["Exact", "Manual", "Reference Match", "Amount Match", "Date Amount Match"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const apPaymentStatuses = ["Not Scheduled", "Payment Scheduled", "Paid"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
@@ -978,6 +990,74 @@ function defaultCashPositionFilters(filters = {}) {
   };
 }
 
+function defaultBankStatementLine(line = {}, index = 0, bankAccount = null) {
+  return {
+    line_number: line.line_number ?? String(index + 1),
+    transaction_date: line.transaction_date || todayIso(),
+    description: line.description ?? "",
+    reference_number: line.reference_number ?? "",
+    direction: line.direction ?? "Inflow",
+    amount: line.amount ?? "0.00",
+    currency: line.currency ?? bankAccount?.currency ?? "USD",
+    running_balance: line.running_balance ?? "",
+    memo: line.memo ?? "",
+  };
+}
+
+function defaultBankStatementForm(statement = {}, bankAccount = null) {
+  const selectedBank = bankAccount ?? statement;
+  const sourceLines = Array.isArray(statement.lines) && statement.lines.length
+    ? statement.lines
+    : Array.isArray(statement.bank_statement_lines) && statement.bank_statement_lines.length
+      ? statement.bank_statement_lines
+      : [];
+  return {
+    statement_number: statement.statement_number ?? "",
+    bank_account_id: statement.bank_account_id ?? selectedBank?.bank_account_id ?? "",
+    bank_account_code: statement.bank_account_code ?? selectedBank?.bank_account_code ?? "",
+    statement_start_date: statement.statement_start_date || todayIso(),
+    statement_end_date: statement.statement_end_date || todayIso(),
+    opening_balance: statement.opening_balance ?? selectedBank?.current_balance ?? "0.00",
+    closing_balance: statement.closing_balance ?? selectedBank?.current_balance ?? "0.00",
+    currency: statement.currency ?? selectedBank?.currency ?? "USD",
+    source_type: statement.source_type ?? "Manual",
+    notes: statement.notes ?? "",
+    actor: statement.updated_by || statement.created_by || "cash.reconciliation@example.com",
+    void_reason: "",
+    lines: sourceLines.length
+      ? sourceLines.map((line, index) => defaultBankStatementLine(line, index, selectedBank))
+      : [defaultBankStatementLine({}, 0, selectedBank)],
+  };
+}
+
+function defaultBankReconciliationForm(reconciliation = {}, bankAccount = null, statement = null) {
+  const selectedBank = bankAccount ?? reconciliation;
+  const selectedStatement = statement ?? reconciliation;
+  return {
+    reconciliation_number: reconciliation.reconciliation_number ?? "",
+    bank_account_id: reconciliation.bank_account_id ?? selectedBank?.bank_account_id ?? "",
+    bank_account_code: reconciliation.bank_account_code ?? selectedBank?.bank_account_code ?? "",
+    bank_statement_id: reconciliation.bank_statement_id ?? selectedStatement?.bank_statement_id ?? "",
+    reconciliation_date: reconciliation.reconciliation_date || selectedStatement?.statement_end_date || todayIso(),
+    actor: reconciliation.updated_by || reconciliation.created_by || "cash.reconciliation@example.com",
+    rejection_reason: "",
+    reopen_reason: "",
+    void_reason: "",
+    use_suggestions: true,
+    matches: [],
+  };
+}
+
+function defaultBankReconciliationStatusFilters(filters = {}) {
+  return {
+    as_of_date: filters.as_of_date ?? todayIso(),
+    bank_account_code: filters.bank_account_code ?? "",
+    currency: filters.currency ?? "",
+    status: filters.status ?? "",
+    include_zero_activity: filters.include_zero_activity ?? true,
+  };
+}
+
 function defaultApInvoiceLine(line = {}) {
   const quantity = line.quantity_invoiced ?? line.quantity_received ?? "1";
   const unitPrice = line.unit_price ?? "0.00";
@@ -1506,6 +1586,21 @@ const emptyCashPositionReport = {
     ap_payment_obligations: [],
     ar_unapplied_cash: { unapplied_cash_amount: "0.00", receipts: [], count: 0 },
   },
+};
+
+const emptyBankReconciliationStatusReport = {
+  status: "ok",
+  generated_at: "",
+  as_of_date: "",
+  account_count: 0,
+  reconciled_account_count: 0,
+  unreconciled_account_count: 0,
+  total_book_balance: "0.00",
+  total_statement_balance: "0.00",
+  total_reconciliation_difference: "0.00",
+  filters_applied: {},
+  report_basis: "Read-only status over Active bank accounts, Submitted statements, Posted cash ledger entries, and committed reconciliation matches.",
+  rows: [],
 };
 
 const emptyInventoryValuationReport = {
@@ -2365,6 +2460,121 @@ function cashLedgerEntryWorkflowPath(modal, phase) {
 }
 
 function cashPositionQuery(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (typeof value === "boolean") {
+      if (value) params.set(key, "true");
+      return;
+    }
+    if (value !== "") params.set(key, value);
+  });
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+function bankStatementRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      void_reason: form.void_reason,
+    };
+  }
+  const common = {
+    bank_account_id: form.bank_account_id,
+    bank_account_code: form.bank_account_code,
+    statement_start_date: form.statement_start_date,
+    statement_end_date: form.statement_end_date,
+    opening_balance: form.opening_balance,
+    closing_balance: form.closing_balance,
+    currency: form.currency,
+    source_type: form.source_type,
+    notes: form.notes,
+    actor: form.actor,
+    lines: form.lines.map((line) => ({
+      line_number: line.line_number,
+      transaction_date: line.transaction_date,
+      description: line.description,
+      reference_number: line.reference_number,
+      direction: line.direction,
+      amount: line.amount,
+      currency: line.currency,
+      running_balance: line.running_balance,
+      memo: line.memo,
+    })),
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    statement_number: form.statement_number,
+    ...common,
+  };
+}
+
+function bankStatementWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/cash/bank-statements";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.statement.bank_statement_id}/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.statement.bank_statement_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function bankReconciliationRequestBody(form, modal) {
+  if (modal?.mode === "match") {
+    return {
+      actor: form.actor,
+      use_suggestions: form.use_suggestions,
+      matches: form.matches.map((match) => ({
+        bank_statement_line_id: match.bank_statement_line_id,
+        cash_ledger_entry_id: match.cash_ledger_entry_id,
+        match_type: match.match_type,
+        memo: match.memo,
+      })),
+    };
+  }
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      rejection_reason: form.rejection_reason,
+      reopen_reason: form.reopen_reason,
+      void_reason: form.void_reason,
+    };
+  }
+  const common = {
+    bank_account_id: form.bank_account_id,
+    bank_account_code: form.bank_account_code,
+    bank_statement_id: form.bank_statement_id,
+    reconciliation_date: form.reconciliation_date,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") {
+    return {
+      reconciliation_date: form.reconciliation_date,
+      actor: form.actor,
+    };
+  }
+  return {
+    reconciliation_number: form.reconciliation_number,
+    ...common,
+  };
+}
+
+function bankReconciliationWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/cash/bank-reconciliations";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.reconciliation.bank_reconciliation_id}/${phase}`;
+  }
+  if (modal?.mode === "match") {
+    return `${basePath}/${modal.reconciliation.bank_reconciliation_id}/match/${phase}`;
+  }
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.reconciliation.bank_reconciliation_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function bankReconciliationStatusQuery(filters) {
   const params = new URLSearchParams();
   Object.entries(filters).forEach(([key, value]) => {
     if (typeof value === "boolean") {
@@ -3396,6 +3606,20 @@ function App() {
   const [cashLedgerEntryForm, setCashLedgerEntryForm] = useState(() => defaultCashLedgerEntryForm());
   const [cashLedgerEntryPreview, setCashLedgerEntryPreview] = useState(null);
   const [cashLedgerEntryErrors, setCashLedgerEntryErrors] = useState([]);
+  const [bankStatements, setBankStatements] = useState([]);
+  const [bankStatementsLoading, setBankStatementsLoading] = useState(false);
+  const [bankStatementBusy, setBankStatementBusy] = useState(false);
+  const [bankStatementModal, setBankStatementModal] = useState(null);
+  const [bankStatementForm, setBankStatementForm] = useState(() => defaultBankStatementForm());
+  const [bankStatementPreview, setBankStatementPreview] = useState(null);
+  const [bankStatementErrors, setBankStatementErrors] = useState([]);
+  const [bankReconciliations, setBankReconciliations] = useState([]);
+  const [bankReconciliationsLoading, setBankReconciliationsLoading] = useState(false);
+  const [bankReconciliationBusy, setBankReconciliationBusy] = useState(false);
+  const [bankReconciliationModal, setBankReconciliationModal] = useState(null);
+  const [bankReconciliationForm, setBankReconciliationForm] = useState(() => defaultBankReconciliationForm());
+  const [bankReconciliationPreview, setBankReconciliationPreview] = useState(null);
+  const [bankReconciliationErrors, setBankReconciliationErrors] = useState([]);
   const [apInvoices, setApInvoices] = useState([]);
   const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
   const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
@@ -3539,6 +3763,10 @@ function App() {
   const [cashPositionFilters, setCashPositionFilters] = useState(() => defaultCashPositionFilters());
   const [cashPositionLoading, setCashPositionLoading] = useState(false);
   const [cashPositionError, setCashPositionError] = useState("");
+  const [bankReconciliationStatusReport, setBankReconciliationStatusReport] = useState(emptyBankReconciliationStatusReport);
+  const [bankReconciliationStatusFilters, setBankReconciliationStatusFilters] = useState(() => defaultBankReconciliationStatusFilters());
+  const [bankReconciliationStatusLoading, setBankReconciliationStatusLoading] = useState(false);
+  const [bankReconciliationStatusError, setBankReconciliationStatusError] = useState("");
   const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
@@ -3776,6 +4004,36 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCashLedgerEntriesLoading(false);
+    }
+  }, []);
+
+  const loadBankStatements = useCallback(async () => {
+    setBankStatementsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/cash/bank-statements");
+      setBankStatements(payload.bank_statements ?? []);
+      setBankStatementErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Bank Statements unavailable";
+      setBankStatementErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setBankStatementsLoading(false);
+    }
+  }, []);
+
+  const loadBankReconciliations = useCallback(async () => {
+    setBankReconciliationsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/cash/bank-reconciliations");
+      setBankReconciliations(payload.bank_reconciliations ?? []);
+      setBankReconciliationErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Bank Reconciliations unavailable";
+      setBankReconciliationErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setBankReconciliationsLoading(false);
     }
   }, []);
 
@@ -4192,6 +4450,23 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCashPositionLoading(false);
+    }
+  }, []);
+
+  const fetchBankReconciliationStatusReport = useCallback(async (filters) => {
+    setBankReconciliationStatusLoading(true);
+    setBankReconciliationStatusError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/bank-reconciliation-status${bankReconciliationStatusQuery(filters)}`);
+      setBankReconciliationStatusReport(payload);
+      setMessage(`Bank Reconciliation Status refreshed for ${formatNumber(payload.account_count ?? 0)} accounts`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Bank Reconciliation Status unavailable";
+      setBankReconciliationStatusReport(emptyBankReconciliationStatusReport);
+      setBankReconciliationStatusError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setBankReconciliationStatusLoading(false);
     }
   }, []);
 
@@ -5048,6 +5323,145 @@ function App() {
       setMessage(fallback);
     } finally {
       setCashLedgerEntryBusy(false);
+    }
+  }
+
+  async function postBankStatementWorkflow(phase, { confirm = false } = {}) {
+    if (!bankStatementModal) return null;
+    const response = await fetch(apiUrl(bankStatementWorkflowPath(bankStatementModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...erpAuthHeaders(),
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(bankStatementRequestBody(bankStatementForm, bankStatementModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewBankStatementWorkflow() {
+    if (!bankStatementModal) return;
+    setBankStatementBusy(true);
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+    try {
+      const payload = await postBankStatementWorkflow("preview");
+      setBankStatementPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setBankStatementErrors(errors);
+      setMessage(errors.length ? "Bank Statement validation needs attention" : "Bank Statement preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setBankStatementErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankStatementBusy(false);
+    }
+  }
+
+  async function commitBankStatementWorkflow() {
+    if (!bankStatementModal || !bankStatementPreview?.validation?.valid) return;
+    setBankStatementBusy(true);
+    setBankStatementErrors([]);
+    try {
+      await postBankStatementWorkflow("commit", { confirm: true });
+      setMessage(bankStatementModal.mode === "action" ? "Bank Statement action committed" : "Bank Statement committed");
+      setBankStatementModal(null);
+      setBankStatementPreview(null);
+      setBankStatementForm(defaultBankStatementForm());
+      await Promise.all([
+        loadBankStatements(),
+        fetchBankReconciliationStatusReport(bankReconciliationStatusFilters),
+      ]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setBankStatementErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankStatementBusy(false);
+    }
+  }
+
+  async function postBankReconciliationWorkflow(phase, { confirm = false } = {}) {
+    if (!bankReconciliationModal) return null;
+    const response = await fetch(apiUrl(bankReconciliationWorkflowPath(bankReconciliationModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...erpAuthHeaders(),
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(bankReconciliationRequestBody(bankReconciliationForm, bankReconciliationModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewBankReconciliationWorkflow() {
+    if (!bankReconciliationModal) return;
+    setBankReconciliationBusy(true);
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+    try {
+      const payload = await postBankReconciliationWorkflow("preview");
+      setBankReconciliationPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setBankReconciliationErrors(errors);
+      setMessage(errors.length ? "Bank Reconciliation validation needs attention" : "Bank Reconciliation preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setBankReconciliationErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankReconciliationBusy(false);
+    }
+  }
+
+  async function commitBankReconciliationWorkflow() {
+    if (!bankReconciliationModal || !bankReconciliationPreview?.validation?.valid) return;
+    setBankReconciliationBusy(true);
+    setBankReconciliationErrors([]);
+    try {
+      await postBankReconciliationWorkflow("commit", { confirm: true });
+      setMessage(bankReconciliationModal.mode === "action" ? "Bank Reconciliation action committed" : "Bank Reconciliation committed");
+      setBankReconciliationModal(null);
+      setBankReconciliationPreview(null);
+      setBankReconciliationForm(defaultBankReconciliationForm());
+      await Promise.all([
+        loadBankReconciliations(),
+        loadBankStatements(),
+        loadCashLedgerEntries(),
+        fetchCashPositionReport(cashPositionFilters),
+        fetchBankReconciliationStatusReport(bankReconciliationStatusFilters),
+      ]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setBankReconciliationErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankReconciliationBusy(false);
     }
   }
 
@@ -6021,17 +6435,23 @@ function App() {
       Promise.all([
         loadBankAccounts(),
         loadCashLedgerEntries(),
+        loadBankStatements(),
+        loadBankReconciliations(),
         loadChartAccounts(),
         loadFiscalPeriods(),
         fetchCashPositionReport(cashPositionFilters),
+        fetchBankReconciliationStatusReport(bankReconciliationStatusFilters),
       ]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Cash Management data unavailable");
       });
     }
   }, [
     active,
+    fetchBankReconciliationStatusReport,
     fetchCashPositionReport,
     loadBankAccounts,
+    loadBankReconciliations,
+    loadBankStatements,
     loadCashLedgerEntries,
     loadChartAccounts,
     loadFiscalPeriods,
@@ -6250,6 +6670,191 @@ function App() {
     const nextFilters = defaultCashPositionFilters();
     setCashPositionFilters(nextFilters);
     fetchCashPositionReport(nextFilters);
+  }
+
+  function resetBankStatementModal() {
+    setBankStatementModal(null);
+    setBankStatementForm(defaultBankStatementForm());
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function openBankStatementCreate() {
+    const activeBank = bankAccounts.find((account) => account.status === "Active") ?? bankAccounts[0] ?? null;
+    setBankStatementModal({ mode: "create", title: "Create Bank Statement" });
+    setBankStatementForm(defaultBankStatementForm({}, activeBank));
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function openBankStatementEdit(statement) {
+    setBankStatementModal({ mode: "edit", title: "Edit Bank Statement", statement });
+    setBankStatementForm(defaultBankStatementForm(statement));
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function openBankStatementAction(statement, action) {
+    setBankStatementModal({
+      mode: "action",
+      title: action === "void" ? "Void Bank Statement" : "Submit Bank Statement",
+      statement,
+      action,
+    });
+    setBankStatementForm(defaultBankStatementForm(statement));
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function updateBankStatementForm(field, value) {
+    setBankStatementForm((current) => {
+      if (field === "bank_account_id") {
+        const bankAccount = bankAccounts.find((account) => account.bank_account_id === value);
+        return {
+          ...current,
+          bank_account_id: value,
+          bank_account_code: bankAccount?.bank_account_code ?? "",
+          currency: bankAccount?.currency ?? current.currency,
+          lines: current.lines.map((line) => ({ ...line, currency: bankAccount?.currency ?? line.currency })),
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function updateBankStatementLine(index, field, value) {
+    setBankStatementForm((current) => ({
+      ...current,
+      lines: current.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, [field]: value } : line)),
+    }));
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function addBankStatementLine() {
+    setBankStatementForm((current) => ({
+      ...current,
+      lines: [...current.lines, defaultBankStatementLine({}, current.lines.length, { currency: current.currency })],
+    }));
+    setBankStatementPreview(null);
+  }
+
+  function removeBankStatementLine(index) {
+    setBankStatementForm((current) => ({
+      ...current,
+      lines: current.lines.filter((_, lineIndex) => lineIndex !== index),
+    }));
+    setBankStatementPreview(null);
+    setBankStatementErrors([]);
+  }
+
+  function resetBankReconciliationModal() {
+    setBankReconciliationModal(null);
+    setBankReconciliationForm(defaultBankReconciliationForm());
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function openBankReconciliationCreate() {
+    const statement = bankStatements.find((item) => item.status === "Submitted") ?? bankStatements[0] ?? null;
+    const bankAccount = bankAccounts.find((account) => account.bank_account_id === statement?.bank_account_id) ?? null;
+    setBankReconciliationModal({ mode: "create", title: "Create Bank Reconciliation" });
+    setBankReconciliationForm(defaultBankReconciliationForm({}, bankAccount, statement));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function openBankReconciliationEdit(reconciliation) {
+    setBankReconciliationModal({ mode: "edit", title: "Edit Bank Reconciliation", reconciliation });
+    setBankReconciliationForm(defaultBankReconciliationForm(reconciliation));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function openBankReconciliationMatch(reconciliation) {
+    setBankReconciliationModal({ mode: "match", title: "Match Reconciliation Lines", reconciliation });
+    setBankReconciliationForm(defaultBankReconciliationForm(reconciliation));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function openBankReconciliationAction(reconciliation, action) {
+    const label = action.charAt(0).toUpperCase() + action.slice(1);
+    setBankReconciliationModal({
+      mode: "action",
+      title: `${label} Bank Reconciliation`,
+      reconciliation,
+      action,
+    });
+    setBankReconciliationForm(defaultBankReconciliationForm(reconciliation));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function updateBankReconciliationForm(field, value) {
+    setBankReconciliationForm((current) => {
+      if (field === "bank_statement_id") {
+        const statement = bankStatements.find((item) => item.bank_statement_id === value);
+        const bankAccount = bankAccounts.find((account) => account.bank_account_id === statement?.bank_account_id);
+        return {
+          ...current,
+          bank_statement_id: value,
+          bank_account_id: bankAccount?.bank_account_id ?? current.bank_account_id,
+          bank_account_code: bankAccount?.bank_account_code ?? current.bank_account_code,
+          reconciliation_date: statement?.statement_end_date ?? current.reconciliation_date,
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function updateBankReconciliationMatch(index, field, value) {
+    setBankReconciliationForm((current) => ({
+      ...current,
+      matches: current.matches.map((match, matchIndex) => (matchIndex === index ? { ...match, [field]: value } : match)),
+    }));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function addBankReconciliationMatch() {
+    setBankReconciliationForm((current) => ({
+      ...current,
+      matches: [
+        ...current.matches,
+        {
+          bank_statement_line_id: "",
+          cash_ledger_entry_id: "",
+          match_type: "Manual",
+          memo: "",
+        },
+      ],
+      use_suggestions: false,
+    }));
+    setBankReconciliationPreview(null);
+  }
+
+  function removeBankReconciliationMatch(index) {
+    setBankReconciliationForm((current) => ({
+      ...current,
+      matches: current.matches.filter((_, matchIndex) => matchIndex !== index),
+    }));
+    setBankReconciliationPreview(null);
+    setBankReconciliationErrors([]);
+  }
+
+  function updateBankReconciliationStatusFilter(field, value) {
+    setBankReconciliationStatusFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetBankReconciliationStatusFilters() {
+    const nextFilters = defaultBankReconciliationStatusFilters();
+    setBankReconciliationStatusFilters(nextFilters);
+    fetchBankReconciliationStatusReport(nextFilters);
   }
 
   function resetChartAccountModal() {
@@ -8429,6 +9034,24 @@ function App() {
             cashLedgerEntryLoading={cashLedgerEntriesLoading}
             cashLedgerEntryModal={cashLedgerEntryModal}
             cashLedgerEntryPreview={cashLedgerEntryPreview}
+            bankStatements={bankStatements}
+            bankStatementBusy={bankStatementBusy}
+            bankStatementErrors={bankStatementErrors}
+            bankStatementForm={bankStatementForm}
+            bankStatementLoading={bankStatementsLoading}
+            bankStatementModal={bankStatementModal}
+            bankStatementPreview={bankStatementPreview}
+            bankReconciliations={bankReconciliations}
+            bankReconciliationBusy={bankReconciliationBusy}
+            bankReconciliationErrors={bankReconciliationErrors}
+            bankReconciliationForm={bankReconciliationForm}
+            bankReconciliationLoading={bankReconciliationsLoading}
+            bankReconciliationModal={bankReconciliationModal}
+            bankReconciliationPreview={bankReconciliationPreview}
+            bankReconciliationStatusError={bankReconciliationStatusError}
+            bankReconciliationStatusFilters={bankReconciliationStatusFilters}
+            bankReconciliationStatusLoading={bankReconciliationStatusLoading}
+            bankReconciliationStatusReport={bankReconciliationStatusReport}
             cashPositionError={cashPositionError}
             cashPositionFilters={cashPositionFilters}
             cashPositionLoading={cashPositionLoading}
@@ -8438,19 +9061,45 @@ function App() {
             onBankAccountStatusChange={openBankAccountStatus}
             onCashLedgerEntryAction={openCashLedgerEntryAction}
             onCashLedgerEntryFormChange={updateCashLedgerEntryForm}
+            onBankStatementAction={openBankStatementAction}
+            onBankStatementFormChange={updateBankStatementForm}
+            onBankStatementLineAdd={addBankStatementLine}
+            onBankStatementLineChange={updateBankStatementLine}
+            onBankStatementLineRemove={removeBankStatementLine}
+            onBankReconciliationAction={openBankReconciliationAction}
+            onBankReconciliationFormChange={updateBankReconciliationForm}
+            onBankReconciliationMatch={openBankReconciliationMatch}
+            onBankReconciliationMatchAdd={addBankReconciliationMatch}
+            onBankReconciliationMatchChange={updateBankReconciliationMatch}
+            onBankReconciliationMatchRemove={removeBankReconciliationMatch}
+            onBankReconciliationStatusFilterChange={updateBankReconciliationStatusFilter}
+            onBankReconciliationStatusRefresh={() => fetchBankReconciliationStatusReport(bankReconciliationStatusFilters)}
+            onBankReconciliationStatusReset={resetBankReconciliationStatusFilters}
             onCashPositionFilterChange={updateCashPositionFilter}
             onCashPositionRefresh={() => fetchCashPositionReport(cashPositionFilters)}
             onCashPositionReset={resetCashPositionFilters}
             onCloseBankAccountModal={resetBankAccountModal}
+            onCloseBankStatementModal={resetBankStatementModal}
+            onCloseBankReconciliationModal={resetBankReconciliationModal}
             onCloseCashLedgerEntryModal={resetCashLedgerEntryModal}
             onCommitBankAccount={commitBankAccountWorkflow}
+            onCommitBankStatement={commitBankStatementWorkflow}
+            onCommitBankReconciliation={commitBankReconciliationWorkflow}
             onCommitCashLedgerEntry={commitCashLedgerEntryWorkflow}
             onCreateBankAccount={openBankAccountCreate}
+            onCreateBankStatement={openBankStatementCreate}
+            onCreateBankReconciliation={openBankReconciliationCreate}
             onCreateCashLedgerEntry={openCashLedgerEntryCreate}
             onEditBankAccount={openBankAccountEdit}
+            onEditBankStatement={openBankStatementEdit}
+            onEditBankReconciliation={openBankReconciliationEdit}
             onPreviewBankAccount={previewBankAccountWorkflow}
+            onPreviewBankStatement={previewBankStatementWorkflow}
+            onPreviewBankReconciliation={previewBankReconciliationWorkflow}
             onPreviewCashLedgerEntry={previewCashLedgerEntryWorkflow}
             onRefreshBankAccounts={loadBankAccounts}
+            onRefreshBankStatements={loadBankStatements}
+            onRefreshBankReconciliations={loadBankReconciliations}
             onRefreshCashLedgerEntries={loadCashLedgerEntries}
             onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
           />
@@ -9353,6 +10002,24 @@ function CashManagementPage({
   cashLedgerEntryLoading,
   cashLedgerEntryModal,
   cashLedgerEntryPreview,
+  bankStatements,
+  bankStatementBusy,
+  bankStatementErrors,
+  bankStatementForm,
+  bankStatementLoading,
+  bankStatementModal,
+  bankStatementPreview,
+  bankReconciliations,
+  bankReconciliationBusy,
+  bankReconciliationErrors,
+  bankReconciliationForm,
+  bankReconciliationLoading,
+  bankReconciliationModal,
+  bankReconciliationPreview,
+  bankReconciliationStatusError,
+  bankReconciliationStatusFilters,
+  bankReconciliationStatusLoading,
+  bankReconciliationStatusReport,
   cashPositionError,
   cashPositionFilters,
   cashPositionLoading,
@@ -9360,21 +10027,47 @@ function CashManagementPage({
   fiscalPeriods,
   onBankAccountFormChange,
   onBankAccountStatusChange,
+  onBankStatementAction,
+  onBankStatementFormChange,
+  onBankStatementLineAdd,
+  onBankStatementLineChange,
+  onBankStatementLineRemove,
+  onBankReconciliationAction,
+  onBankReconciliationFormChange,
+  onBankReconciliationMatch,
+  onBankReconciliationMatchAdd,
+  onBankReconciliationMatchChange,
+  onBankReconciliationMatchRemove,
+  onBankReconciliationStatusFilterChange,
+  onBankReconciliationStatusRefresh,
+  onBankReconciliationStatusReset,
   onCashLedgerEntryAction,
   onCashLedgerEntryFormChange,
   onCashPositionFilterChange,
   onCashPositionRefresh,
   onCashPositionReset,
   onCloseBankAccountModal,
+  onCloseBankStatementModal,
+  onCloseBankReconciliationModal,
   onCloseCashLedgerEntryModal,
   onCommitBankAccount,
+  onCommitBankStatement,
+  onCommitBankReconciliation,
   onCommitCashLedgerEntry,
   onCreateBankAccount,
+  onCreateBankStatement,
+  onCreateBankReconciliation,
   onCreateCashLedgerEntry,
   onEditBankAccount,
+  onEditBankStatement,
+  onEditBankReconciliation,
   onPreviewBankAccount,
+  onPreviewBankStatement,
+  onPreviewBankReconciliation,
   onPreviewCashLedgerEntry,
   onRefreshBankAccounts,
+  onRefreshBankStatements,
+  onRefreshBankReconciliations,
   onRefreshCashLedgerEntries,
   onOpenFinancialReporting,
 }) {
@@ -9385,6 +10078,19 @@ function CashManagementPage({
     String(right.transaction_date).localeCompare(String(left.transaction_date)) ||
     String(right.cash_entry_number).localeCompare(String(left.cash_entry_number)),
   );
+  const sortedBankStatements = [...bankStatements].sort((left, right) =>
+    String(right.statement_end_date).localeCompare(String(left.statement_end_date)) ||
+    String(right.statement_number).localeCompare(String(left.statement_number)),
+  );
+  const sortedBankReconciliations = [...bankReconciliations].sort((left, right) =>
+    String(right.reconciliation_date).localeCompare(String(left.reconciliation_date)) ||
+    String(right.reconciliation_number).localeCompare(String(left.reconciliation_number)),
+  );
+  const submittedStatementCount = bankStatements.filter((statement) => statement.status === "Submitted").length;
+  const postedReconciliationCount = bankReconciliations.filter((reconciliation) => reconciliation.status === "Posted").length;
+  const pendingReconciliationCount = bankReconciliations.filter((reconciliation) =>
+    ["Draft", "Matching", "Pending Approval", "Approved", "Reopened"].includes(reconciliation.status),
+  ).length;
   const activeBankCount = bankAccounts.filter((account) => account.status === "Active").length;
   const draftLedgerCount = cashLedgerEntries.filter((entry) => entry.status === "Draft").length;
   const postedLedgerCount = cashLedgerEntries.filter((entry) => entry.status === "Posted").length;
@@ -9402,6 +10108,10 @@ function CashManagementPage({
         <Metric label="Draft entries" value={formatNumber(draftLedgerCount)} tone="amber" />
         <Metric label="Posted entries" value={formatNumber(postedLedgerCount)} tone="green" />
         <Metric label="Unreconciled" value={formatNumber(unreconciledCount)} tone="violet" />
+        <Metric label="Statements" value={formatNumber(bankStatements.length)} tone="teal" />
+        <Metric label="Submitted" value={formatNumber(submittedStatementCount)} tone="green" />
+        <Metric label="Reconciliations" value={formatNumber(bankReconciliations.length)} tone="violet" />
+        <Metric label="Posted recs" value={formatNumber(postedReconciliationCount)} tone="green" />
         <Metric label="Book cash" value={formatMoney(currentBalance)} tone="green" />
       </section>
 
@@ -9445,7 +10155,7 @@ function CashManagementPage({
               ["Preview", "Active", "Bank account and cash ledger actions validate before CSV writes."],
               ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before audit append."],
               ["GL Mapping", "Required", "Active bank accounts must reference Active posting Chart of Accounts records."],
-              ["Reconciliation", "Deferred", "External bank feeds and reconciliation are explicitly left for later sprints."],
+              ["Reconciliation", "Active", "Manual statement entry, exact/manual matching, approval, posting, and evidence capture are enabled."],
             ]}
           />
           <div className="status-detail">
@@ -9628,6 +10338,201 @@ function CashManagementPage({
               No cash position rows match the current filters. Active bank accounts with opening balance or Posted ledger activity will appear here.
             </div>
           )}
+          <div className="status-detail">
+            <strong>Bank Reconciliation Status below compares this book cash to submitted bank statement balances and unmatched activity.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Bank Statements" meta={bankStatementLoading ? "loading" : `${bankStatements.length} statements`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Enter controlled bank statement headers and lines for manual reconciliation. Submitted statements become eligible for reconciliation matching.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={bankStatementBusy} onClick={onRefreshBankStatements} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={bankStatementBusy || activeBankCount === 0}
+                onClick={onCreateBankStatement}
+                type="button"
+              >
+                <ClipboardList size={16} />
+                <span>Create Statement</span>
+              </button>
+            </div>
+          </div>
+
+          {bankStatementErrors.length > 0 && !bankStatementModal && <ValidationErrors errors={bankStatementErrors} />}
+
+          {sortedBankStatements.length ? (
+            <BankStatementsTable
+              busy={bankStatementBusy}
+              statements={sortedBankStatements}
+              onAction={onBankStatementAction}
+              onEdit={onEditBankStatement}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No bank statements exist yet. Create and submit a statement before starting Bank Reconciliation.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Statement Controls" meta="manual intake">
+          <ReadinessCards
+            cards={[
+              ["Draft", "Editable", "Draft statements may be updated before submission."],
+              ["Submitted", "Locked", "Submitted statements are eligible for reconciliation and no longer editable."],
+              ["External Feeds", "Future", "Imported bank feeds remain outside this sprint."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>{formatNumber(submittedStatementCount)} submitted statements are available for reconciliation.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Bank Reconciliations" meta={bankReconciliationLoading ? "loading" : `${bankReconciliations.length} reconciliations`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Match Submitted bank statement lines to Posted Unreconciled cash ledger entries, then submit, approve, and post reconciliation evidence.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={bankReconciliationBusy} onClick={onRefreshBankReconciliations} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={bankReconciliationBusy || submittedStatementCount === 0}
+                onClick={onCreateBankReconciliation}
+                type="button"
+              >
+                <ShieldCheck size={16} />
+                <span>Create Reconciliation</span>
+              </button>
+            </div>
+          </div>
+
+          {bankReconciliationErrors.length > 0 && !bankReconciliationModal && <ValidationErrors errors={bankReconciliationErrors} />}
+
+          {sortedBankReconciliations.length ? (
+            <BankReconciliationsTable
+              busy={bankReconciliationBusy}
+              reconciliations={sortedBankReconciliations}
+              onAction={onBankReconciliationAction}
+              onEdit={onEditBankReconciliation}
+              onMatch={onBankReconciliationMatch}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No bank reconciliations exist yet. Create one from a Submitted statement to preview exact matches and commit evidence.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Reconciliation Controls" meta="cash close">
+          <ReadinessCards
+            cards={[
+              ["Matching", "Controlled", "Match commits update statement lines but leave cash ledger entries Unreconciled until posting."],
+              ["Approval", "Required", "Posting requires an Approved reconciliation with zero difference."],
+              ["Reopen", "Supported", "Posted reconciliations can be reopened with a reason when safe reversal is needed."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>{formatNumber(pendingReconciliationCount)} reconciliations are still open for close review.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Bank Reconciliation Status" meta={bankReconciliationStatusLoading ? "loading" : `${bankReconciliationStatusReport.account_count ?? 0} accounts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Read-only reconciliation status compares book cash, latest Submitted bank statement balance, unmatched statement lines, and Posted Unreconciled ledger activity.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={bankReconciliationStatusLoading} onClick={onBankReconciliationStatusReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={bankReconciliationStatusLoading} onClick={onBankReconciliationStatusRefresh} type="button">
+                <ClipboardCheck size={16} />
+                <span>Run Status</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="filter-bar">
+            <label>
+              <span>As of</span>
+              <input
+                onChange={(event) => onBankReconciliationStatusFilterChange("as_of_date", event.target.value)}
+                type="date"
+                value={bankReconciliationStatusFilters.as_of_date}
+              />
+            </label>
+            <label>
+              <span>Bank</span>
+              <select
+                onChange={(event) => onBankReconciliationStatusFilterChange("bank_account_code", event.target.value)}
+                value={bankReconciliationStatusFilters.bank_account_code}
+              >
+                <option value="">All banks</option>
+                {bankAccounts.map((account) => (
+                  <option key={account.bank_account_id} value={account.bank_account_code}>
+                    {account.bank_account_code} - {account.bank_account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select
+                onChange={(event) => onBankReconciliationStatusFilterChange("status", event.target.value)}
+                value={bankReconciliationStatusFilters.status}
+              >
+                <option value="">All</option>
+                {bankReconciliationStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={bankReconciliationStatusFilters.include_zero_activity}
+                onChange={(event) => onBankReconciliationStatusFilterChange("include_zero_activity", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Zero activity</span>
+            </label>
+          </div>
+
+          {bankReconciliationStatusError && <ValidationErrors errors={[{ field: "bank_reconciliation_status", code: "load_failed", message: bankReconciliationStatusError }]} />}
+
+          <div className="status-strip compact" aria-label="Bank Reconciliation Status totals">
+            <Metric label="Book balance" value={formatMoney(bankReconciliationStatusReport.total_book_balance)} tone="green" />
+            <Metric label="Statement balance" value={formatMoney(bankReconciliationStatusReport.total_statement_balance)} tone="teal" />
+            <Metric label="Difference" value={formatMoney(bankReconciliationStatusReport.total_reconciliation_difference)} tone={Number(bankReconciliationStatusReport.total_reconciliation_difference || 0) === 0 ? "green" : "red"} />
+            <Metric label="Reconciled" value={formatNumber(bankReconciliationStatusReport.reconciled_account_count)} tone="green" />
+            <Metric label="Unreconciled" value={formatNumber(bankReconciliationStatusReport.unreconciled_account_count)} tone="amber" />
+          </div>
+
+          {bankReconciliationStatusReport.rows?.length ? (
+            <BankReconciliationStatusTable rows={bankReconciliationStatusReport.rows} />
+          ) : (
+            <div className="empty-state tall">
+              No reconciliation status rows match the current filters. Active bank accounts with statement or cash activity will appear here.
+            </div>
+          )}
         </Panel>
       </section>
 
@@ -9659,6 +10564,42 @@ function CashManagementPage({
           onFormChange={onCashLedgerEntryFormChange}
           onPreview={onPreviewCashLedgerEntry}
           preview={cashLedgerEntryPreview}
+        />
+      )}
+      {bankStatementModal && (
+        <BankStatementModal
+          bankAccounts={bankAccounts}
+          busy={bankStatementBusy}
+          errors={bankStatementErrors}
+          form={bankStatementForm}
+          modal={bankStatementModal}
+          onClose={onCloseBankStatementModal}
+          onCommit={onCommitBankStatement}
+          onFormChange={onBankStatementFormChange}
+          onLineAdd={onBankStatementLineAdd}
+          onLineChange={onBankStatementLineChange}
+          onLineRemove={onBankStatementLineRemove}
+          onPreview={onPreviewBankStatement}
+          preview={bankStatementPreview}
+        />
+      )}
+      {bankReconciliationModal && (
+        <BankReconciliationModal
+          bankAccounts={bankAccounts}
+          bankStatements={bankStatements}
+          busy={bankReconciliationBusy}
+          cashLedgerEntries={cashLedgerEntries}
+          errors={bankReconciliationErrors}
+          form={bankReconciliationForm}
+          modal={bankReconciliationModal}
+          onClose={onCloseBankReconciliationModal}
+          onCommit={onCommitBankReconciliation}
+          onFormChange={onBankReconciliationFormChange}
+          onMatchAdd={onBankReconciliationMatchAdd}
+          onMatchChange={onBankReconciliationMatchChange}
+          onMatchRemove={onBankReconciliationMatchRemove}
+          onPreview={onPreviewBankReconciliation}
+          preview={bankReconciliationPreview}
         />
       )}
     </>
@@ -9862,424 +10803,6 @@ function CashPositionTable({ rows }) {
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function BankAccountModal({ accounts, busy, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview }) {
-  const canCommit = Boolean(preview?.validation?.valid);
-  const previewAccount = preview?.preview?.bank_account;
-  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
-
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <section className="workflow-modal" aria-modal="true" role="dialog">
-        <div className="modal-heading">
-          <div>
-            <span>Cash Management</span>
-            <h2>{modal.title}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} title="Close" type="button">
-            <X size={17} />
-          </button>
-        </div>
-
-        {modal.mode === "status" ? (
-          <div className="status-change-summary">
-            <span>Requested transition</span>
-            <strong>
-              {modal.bankAccount.bank_account_code} from {modal.bankAccount.status} to {modal.targetStatus}
-            </strong>
-            <p>Bank account status changes are previewed before confirmed commit and workflow audit append.</p>
-            <label className="form-field">
-              <span>Actor</span>
-              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
-            </label>
-          </div>
-        ) : (
-          <div className="form-grid">
-            <label className="form-field">
-              <span>Bank account code</span>
-              <input
-                disabled={modal.mode === "edit"}
-                onChange={(event) => onFormChange("bank_account_code", event.target.value)}
-                value={form.bank_account_code}
-              />
-            </label>
-            <label className="form-field">
-              <span>Name</span>
-              <input onChange={(event) => onFormChange("bank_account_name", event.target.value)} value={form.bank_account_name} />
-            </label>
-            <label className="form-field">
-              <span>Bank name</span>
-              <input onChange={(event) => onFormChange("bank_name", event.target.value)} value={form.bank_name} />
-            </label>
-            <label className="form-field">
-              <span>Type</span>
-              <select onChange={(event) => onFormChange("account_type", event.target.value)} value={form.account_type}>
-                {bankAccountTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Currency</span>
-              <select onChange={(event) => onFormChange("currency", event.target.value)} value={form.currency}>
-                {vendorCurrencies.map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>GL cash account</span>
-              <select onChange={(event) => onFormChange("gl_account_code", event.target.value)} value={form.gl_account_code}>
-                <option value="">Select account</option>
-                {postingAccounts.map((account) => (
-                  <option key={account.account_id} value={account.account_code}>
-                    {account.account_code} - {account.account_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Status</span>
-              <select
-                disabled={modal.mode === "edit"}
-                onChange={(event) => onFormChange("status", event.target.value)}
-                value={form.status}
-              >
-                {bankAccountStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Opening balance</span>
-              <input min="0" onChange={(event) => onFormChange("opening_balance", event.target.value)} step="0.01" type="number" value={form.opening_balance} />
-            </label>
-            <label className="form-field">
-              <span>Opening date</span>
-              <input onChange={(event) => onFormChange("opening_balance_date", event.target.value)} type="date" value={form.opening_balance_date} />
-            </label>
-            <label className="form-field">
-              <span>Masked account</span>
-              <input onChange={(event) => onFormChange("masked_account_number", event.target.value)} value={form.masked_account_number} />
-            </label>
-            <label className="form-field">
-              <span>Routing reference</span>
-              <input onChange={(event) => onFormChange("routing_reference", event.target.value)} value={form.routing_reference} />
-            </label>
-            <label className="form-field">
-              <span>Actor</span>
-              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
-            </label>
-            <label className="form-field span-2">
-              <span>Notes</span>
-              <input onChange={(event) => onFormChange("notes", event.target.value)} value={form.notes} />
-            </label>
-          </div>
-        )}
-
-        <ValidationErrors errors={errors} />
-
-        {previewAccount && (
-          <div className="preview-summary">
-            <div>
-              <span>Account</span>
-              <strong>{previewAccount.bank_account_code}</strong>
-            </div>
-            <div>
-              <span>Status</span>
-              <strong>
-                {preview.preview.status_before
-                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
-                  : preview.preview.status_after}
-              </strong>
-            </div>
-            <div>
-              <span>Opening</span>
-              <strong>{formatMoney(previewAccount.opening_balance)}</strong>
-            </div>
-            <div>
-              <span>GL account</span>
-              <strong>{previewAccount.gl_account_code || "Not mapped"}</strong>
-            </div>
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
-            <X size={16} />
-            <span>Cancel</span>
-          </button>
-          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
-            <Eye size={16} />
-            <span>Preview</span>
-          </button>
-          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
-            <Save size={16} />
-            <span>Commit</span>
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function CashLedgerEntryModal({
-  accounts,
-  bankAccounts,
-  busy,
-  errors,
-  fiscalPeriods,
-  form,
-  modal,
-  onClose,
-  onCommit,
-  onFormChange,
-  onPreview,
-  preview,
-}) {
-  const canCommit = Boolean(preview?.validation?.valid);
-  const previewEntry = preview?.preview?.cash_ledger_entry;
-  const activeBanks = bankAccounts.filter((account) => account.status === "Active");
-  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
-  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
-
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
-        <div className="modal-heading">
-          <div>
-            <span>Cash Ledger</span>
-            <h2>{modal.title}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} title="Close" type="button">
-            <X size={17} />
-          </button>
-        </div>
-
-        {modal.mode === "action" ? (
-          <div className="status-change-summary">
-            <span>Requested action</span>
-            <strong>
-              {modal.entry.cash_entry_number} {modal.action === "void" ? "void" : "post"}
-            </strong>
-            <p>Cash ledger actions are previewed before confirmed commit and audit append.</p>
-            <label className="form-field">
-              <span>Actor</span>
-              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
-            </label>
-            {modal.action === "post" ? (
-              <div className="form-grid">
-                <label className="form-field">
-                  <span>Posting date</span>
-                  <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
-                </label>
-                <label className="form-field">
-                  <span>Fiscal period</span>
-                  <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
-                    <option value="">Select period</option>
-                    {openPeriods.map((period) => (
-                      <option key={period.period_id} value={period.period_id}>
-                        {period.period_name || period.period_id}
-                      </option>
-                    ))}
-                    {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
-                      <option value={form.period_id}>{form.period_id}</option>
-                    )}
-                  </select>
-                </label>
-              </div>
-            ) : (
-              <label className="form-field">
-                <span>Void reason</span>
-                <input onChange={(event) => onFormChange("void_reason", event.target.value)} value={form.void_reason} />
-              </label>
-            )}
-          </div>
-        ) : (
-          <div className="form-grid">
-            <label className="form-field">
-              <span>Entry number</span>
-              <input onChange={(event) => onFormChange("cash_entry_number", event.target.value)} value={form.cash_entry_number} />
-            </label>
-            <label className="form-field">
-              <span>Bank account</span>
-              <select onChange={(event) => onFormChange("bank_account_id", event.target.value)} value={form.bank_account_id}>
-                <option value="">Select bank account</option>
-                {activeBanks.map((account) => (
-                  <option key={account.bank_account_id} value={account.bank_account_id}>
-                    {account.bank_account_code} - {account.bank_account_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Transaction date</span>
-              <input onChange={(event) => onFormChange("transaction_date", event.target.value)} type="date" value={form.transaction_date} />
-            </label>
-            <label className="form-field">
-              <span>Posting date</span>
-              <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
-            </label>
-            <label className="form-field">
-              <span>Period</span>
-              <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
-                <option value="">Optional until post</option>
-                {openPeriods.map((period) => (
-                  <option key={period.period_id} value={period.period_id}>
-                    {period.period_name || period.period_id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Transaction type</span>
-              <select onChange={(event) => onFormChange("transaction_type", event.target.value)} value={form.transaction_type}>
-                {cashTransactionTypes.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Direction</span>
-              <select onChange={(event) => onFormChange("direction", event.target.value)} value={form.direction}>
-                {cashDirections.map((direction) => (
-                  <option key={direction} value={direction}>
-                    {direction}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Currency</span>
-              <select onChange={(event) => onFormChange("currency", event.target.value)} value={form.currency}>
-                {vendorCurrencies.map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Amount</span>
-              <input min="0" onChange={(event) => onFormChange("amount", event.target.value)} step="0.01" type="number" value={form.amount} />
-            </label>
-            <label className="form-field">
-              <span>Debit account</span>
-              <select onChange={(event) => onFormChange("debit_account_code", event.target.value)} value={form.debit_account_code}>
-                <option value="">Optional</option>
-                {postingAccounts.map((account) => (
-                  <option key={account.account_id} value={account.account_code}>
-                    {account.account_code} - {account.account_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Credit account</span>
-              <select onChange={(event) => onFormChange("credit_account_code", event.target.value)} value={form.credit_account_code}>
-                <option value="">Optional</option>
-                {postingAccounts.map((account) => (
-                  <option key={account.account_id} value={account.account_code}>
-                    {account.account_code} - {account.account_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Payment method</span>
-              <select onChange={(event) => onFormChange("payment_method", event.target.value)} value={form.payment_method}>
-                <option value="">None</option>
-                {paymentMethods.map((method) => (
-                  <option key={method} value={method}>
-                    {method}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Payment reference</span>
-              <input onChange={(event) => onFormChange("payment_reference", event.target.value)} value={form.payment_reference} />
-            </label>
-            <label className="form-field">
-              <span>Source module</span>
-              <input onChange={(event) => onFormChange("source_module", event.target.value)} value={form.source_module} />
-            </label>
-            <label className="form-field">
-              <span>Source document type</span>
-              <input onChange={(event) => onFormChange("source_document_type", event.target.value)} value={form.source_document_type} />
-            </label>
-            <label className="form-field">
-              <span>Source document ID</span>
-              <input onChange={(event) => onFormChange("source_document_id", event.target.value)} value={form.source_document_id} />
-            </label>
-            <label className="form-field">
-              <span>Actor</span>
-              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
-            </label>
-            <label className="form-field span-2">
-              <span>Memo</span>
-              <input onChange={(event) => onFormChange("memo", event.target.value)} value={form.memo} />
-            </label>
-          </div>
-        )}
-
-        <ValidationErrors errors={errors} />
-
-        {previewEntry && (
-          <div className="preview-summary">
-            <div>
-              <span>Entry</span>
-              <strong>{previewEntry.cash_entry_number}</strong>
-            </div>
-            <div>
-              <span>Status</span>
-              <strong>
-                {preview.preview.status_before
-                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
-                  : preview.preview.status_after}
-              </strong>
-            </div>
-            <div>
-              <span>Amount</span>
-              <strong>{formatMoney(previewEntry.amount)}</strong>
-            </div>
-            <div>
-              <span>Cash effect</span>
-              <strong>{formatMoney(preview.preview.cash_effect)}</strong>
-            </div>
-            <div>
-              <span>Bank</span>
-              <strong>{previewEntry.bank_account_code}</strong>
-            </div>
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
-            <X size={16} />
-            <span>Cancel</span>
-          </button>
-          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
-            <Eye size={16} />
-            <span>Preview</span>
-          </button>
-          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
-            <Save size={16} />
-            <span>Commit</span>
-          </button>
-        </div>
-      </section>
     </div>
   );
 }
@@ -19432,7 +19955,7 @@ function FinancialReportingPage({
         <Panel title="Cash Position" meta={cashPositionLoading ? "loading" : cashPositionReport?.generated_at || "not run"} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Reads Cash Management bank accounts and Posted cash ledger entries to show book cash by bank account. Bank feeds and reconciliation remain future workflows.
+              Reads Cash Management bank accounts and Posted cash ledger entries to show book cash by bank account. Bank Reconciliation Status is maintained in Cash Management.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={cashPositionLoading} onClick={onCashPositionReset} type="button">
@@ -19530,6 +20053,13 @@ function FinancialReportingPage({
               No Cash Management bank-account activity matches the current filters. Create bank accounts or post cash ledger entries to populate this report.
             </div>
           )}
+          <div className="status-detail">
+            <strong>Use Cash Management to compare this book cash to submitted bank statement balances and posted reconciliation evidence.</strong>
+            <button className="control-button compact" onClick={onOpenCashManagement} type="button">
+              <ShieldCheck size={16} />
+              <span>Open Reconciliation</span>
+            </button>
+          </div>
         </Panel>
 
         <Panel title="Trial Balance" meta={trialBalanceLoading ? "loading" : trialBalanceReport?.generated_at || "not run"} wide>
@@ -20110,7 +20640,7 @@ function FinancialCloseDashboardPanel({
     <>
       <div className="module-intro module-intro-actions">
         <p>
-          Coordinate fiscal period close readiness across General Ledger, Cash Management, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
+          Coordinate fiscal period close readiness across General Ledger, Cash Management bank reconciliation evidence, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
         </p>
         <div className="table-actions">
           <button className="control-button compact" onClick={onOpenCashManagement} type="button">

@@ -1,0 +1,1 @@
+bank_statement_id,statement_number,bank_account_id,bank_account_code,statement_start_date,statement_end_date,opening_balance,closing_balance,currency,status,line_count,total_debits,total_credits,source_type,notes,submitted_at,submitted_by,voided_at,voided_by,void_reason,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

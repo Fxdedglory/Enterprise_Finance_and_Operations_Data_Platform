@@ -20,8 +20,8 @@ When either header is missing, the backend defaults to `system.local` and `Syste
 | Role | Baseline access |
 | --- | --- |
 | System Admin | Full access to all ERP permissions |
-| ERP Admin | ERP Administration configuration commits, Cash Management configuration commits, module/report reads, previews, and audit-log read |
-| Controller | General Ledger workflow commits, Cash Management create/post/void, approvals, posting, void/reverse, financial close, reports, and audit-log read |
+| ERP Admin | ERP Administration configuration commits, Cash Management configuration/reconciliation commits, module/report reads, previews, and audit-log read |
+| Controller | General Ledger workflow commits, Cash Management create/approve/post/void/reopen actions, financial close, reports, and audit-log read |
 | Accountant | General Ledger and Cash Management draft workflow commits, previews, module reads, and reports; no admin configuration |
 | AP Specialist | Accounts Payable vendor, invoice, payment run, AP actions, Cash Management read, module reads, and reports |
 | AR Specialist | Accounts Receivable customer, invoice, cash receipt, AR actions, Cash Management read, module reads, and reports |
@@ -42,7 +42,7 @@ Minimum enforced surfaces:
 - GL journal submit/update/create commits require `gl.workflow.commit`; approve requires `gl.approve`; post requires `gl.post`; void/reject requires `gl.void.reverse`.
 - AP invoice, vendor, and payment run commits/actions require AP-scoped commit/approve/post/void permissions.
 - AR invoice, customer, and cash receipt commits/actions require AR-scoped commit/approve/post/void permissions.
-- Cash Management bank account and cash ledger create/update/status commits require `cash.workflow.commit`; cash ledger posting requires `cash.post`; cash ledger voiding requires `cash.void.reverse`.
+- Cash Management bank account, cash ledger draft, bank statement, reconciliation create/update/submit/match commits require `cash.workflow.commit`; reconciliation approval requires `cash.approve`; cash ledger and reconciliation posting require `cash.post`; cash ledger voiding plus reconciliation reject/reopen/void require `cash.void.reverse`.
 - Procurement requisition, PO, conversion, and receiving commits/actions require Procurement-scoped commit/approve/void permissions.
 - Inventory item, warehouse, transaction, and cycle count commits/actions require Inventory-scoped commit/approve/post/void permissions.
 - Fixed Asset asset, depreciation, transfer, and disposal commits/actions require Fixed Asset-scoped commit/approve/post/void permissions.

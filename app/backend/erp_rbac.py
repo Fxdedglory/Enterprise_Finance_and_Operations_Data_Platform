@@ -57,6 +57,10 @@ PERMISSIONS = [
         "description": "Commit Cash Management bank account and draft cash ledger workflows.",
     },
     {
+        "permission": "cash.approve",
+        "description": "Approve Cash Management bank reconciliations.",
+    },
+    {
         "permission": "cash.post",
         "description": "Post Cash Management ledger entries.",
     },
@@ -82,6 +86,7 @@ ROLES: list[dict[str, Any]] = [
         "permissions": [
             "admin.configuration",
             "audit_log.read",
+            "cash.approve",
             "cash.post",
             "cash.void.reverse",
             "cash.workflow.commit",
@@ -95,6 +100,7 @@ ROLES: list[dict[str, Any]] = [
         "description": "General Ledger approval, posting, financial close, and reporting owner.",
         "permissions": [
             "audit_log.read",
+            "cash.approve",
             "cash.post",
             "cash.void.reverse",
             "cash.workflow.commit",
@@ -215,6 +221,7 @@ ACTION_PERMISSIONS = {
     "post": "post",
     "post-adjustments": "post",
     "reject": "void.reverse",
+    "reopen": "void.reverse",
     "return-draft": "workflow.commit",
     "soft-close": "financial_close.commit",
     "start": "workflow.commit",

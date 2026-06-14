@@ -309,6 +309,28 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         amount_fields=("amount",),
     ),
     ERPRecordDataset(
+        "bank_statements.csv",
+        "bank_statement",
+        "bank_statement_id",
+        ("statement_number",),
+        "Cash Management",
+        "Cash Management",
+        "Bank Statements",
+        valid_statuses=_statuses("Draft", "Submitted", "Voided"),
+        amount_fields=("opening_balance", "closing_balance", "total_debits", "total_credits"),
+    ),
+    ERPRecordDataset(
+        "bank_reconciliations.csv",
+        "bank_reconciliation",
+        "bank_reconciliation_id",
+        ("reconciliation_number",),
+        "Cash Management",
+        "Cash Management",
+        "Bank Reconciliation",
+        valid_statuses=_statuses("Draft", "Matching", "Pending Approval", "Approved", "Posted", "Rejected", "Reopened", "Voided"),
+        amount_fields=("book_balance", "statement_balance", "matched_book_amount", "matched_statement_amount", "unreconciled_book_amount", "unreconciled_statement_amount", "reconciliation_difference"),
+    ),
+    ERPRecordDataset(
         "module_settings.json",
         "module_setting",
         "setting_id",
@@ -331,6 +353,8 @@ CHILD_DATASETS: tuple[ERPRecordDataset, ...] = (
     ERPRecordDataset("ar_invoice_lines.csv", "ar_invoice_line", "ar_invoice_line_id", ("ar_invoice_id", "line_number"), "AR", "Accounts Receivable", "AR Invoice Lines", status_field="", amount_fields=("quantity", "unit_price", "line_amount"), parent_file_name="ar_invoices.csv", parent_id_field="ar_invoice_id", parent_record_type="ar_invoice"),
     ERPRecordDataset("cash_receipt_applications.csv", "cash_receipt_application", "cash_receipt_application_id", ("cash_receipt_id", "ar_invoice_id"), "AR", "Accounts Receivable", "Cash Receipt Applications", status_field="", amount_fields=("application_amount", "discount_taken", "writeoff_amount"), parent_file_name="cash_receipts.csv", parent_id_field="cash_receipt_id", parent_record_type="cash_receipt"),
     ERPRecordDataset("depreciation_schedule_lines.csv", "depreciation_schedule_line", "depreciation_schedule_line_id", ("depreciation_schedule_id", "period_number"), "Fixed Assets", "Fixed Assets", "Depreciation Schedule Lines", status_field="", amount_fields=("depreciation_amount", "accumulated_depreciation", "net_book_value"), parent_file_name="depreciation_schedules.csv", parent_id_field="depreciation_schedule_id", parent_record_type="depreciation_schedule"),
+    ERPRecordDataset("bank_statement_lines.csv", "bank_statement_line", "bank_statement_line_id", ("bank_statement_id", "line_number"), "Cash Management", "Cash Management", "Bank Statement Lines", status_field="matched_status", valid_statuses=_statuses("Unmatched", "Matched", "Exception"), amount_fields=("amount", "running_balance"), parent_file_name="bank_statements.csv", parent_id_field="bank_statement_id", parent_record_type="bank_statement"),
+    ERPRecordDataset("bank_reconciliation_matches.csv", "bank_reconciliation_match", "bank_reconciliation_match_id", ("bank_reconciliation_id", "bank_statement_line_id", "cash_ledger_entry_id"), "Cash Management", "Cash Management", "Bank Reconciliation Matches", status_field="match_status", valid_statuses=_statuses("Matched", "Reopened", "Voided"), amount_fields=("statement_amount", "ledger_amount", "difference_amount"), parent_file_name="bank_reconciliations.csv", parent_id_field="bank_reconciliation_id", parent_record_type="bank_reconciliation"),
 )
 
 ALL_DATASETS = DATASETS + CHILD_DATASETS

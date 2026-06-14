@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-10-03",
+  "version": "ERP-11-02",
   "subject_areas": [
     "GL",
     "AP",
@@ -155,6 +155,32 @@
       "source_workflow_semantics": "Cash ledger entries retain the workflow source for creation, posting, or voiding.",
       "source_operation_id_semantics": "source_operation_id links each cash ledger state to the committing audit event.",
       "analytics_category": "cash_transaction",
+      "analytics_subject_area": "Cash Management"
+    },
+    {
+      "module": "ERP",
+      "domain": "Cash Management",
+      "workflow": "Bank Statements",
+      "action": "workflow_commit",
+      "record_type": "bank_statement",
+      "record_id_field_expectations": "bank_statement_id",
+      "lifecycle_status_semantics": ["Draft", "Submitted", "Voided"],
+      "source_workflow_semantics": "Bank statement headers and lines retain statement workflow source metadata.",
+      "source_operation_id_semantics": "source_operation_id links each statement version and line set to the committing workflow event.",
+      "analytics_category": "cash_reconciliation",
+      "analytics_subject_area": "Cash Management"
+    },
+    {
+      "module": "ERP",
+      "domain": "Cash Management",
+      "workflow": "Bank Reconciliation",
+      "action": "workflow_commit",
+      "record_type": "bank_reconciliation",
+      "record_id_field_expectations": "bank_reconciliation_id",
+      "lifecycle_status_semantics": ["Draft", "Matching", "Pending Approval", "Approved", "Posted", "Rejected", "Reopened", "Voided"],
+      "source_workflow_semantics": "Reconciliation headers, match evidence, statement-line match state, and posted ledger reconciliation status retain workflow source metadata.",
+      "source_operation_id_semantics": "source_operation_id links reconciliation evidence and cash ledger reconciled status changes to the committing workflow event.",
+      "analytics_category": "cash_reconciliation",
       "analytics_subject_area": "Cash Management"
     },
     {

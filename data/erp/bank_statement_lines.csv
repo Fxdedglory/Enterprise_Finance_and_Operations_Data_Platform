@@ -1,0 +1,1 @@
+bank_statement_line_id,bank_statement_id,line_number,transaction_date,description,reference_number,direction,amount,currency,running_balance,matched_status,matched_cash_ledger_entry_id,match_id,memo,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

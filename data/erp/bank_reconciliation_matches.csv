@@ -1,0 +1,1 @@
+bank_reconciliation_match_id,bank_reconciliation_id,bank_statement_line_id,cash_ledger_entry_id,match_type,match_status,statement_amount,ledger_amount,difference_amount,match_confidence,matched_at,matched_by,memo,created_at,created_by,source_workflow,source_operation_id

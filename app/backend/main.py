@@ -41,6 +41,17 @@ from app.backend.erp_ar_invoices import (
 )
 from app.backend.erp_ar_reports import ARReportFilters, ARReportsService
 from app.backend.erp_audit_log import AuditLogService
+from app.backend.erp_bank_reconciliation import (
+    BankReconciliationActionRequest,
+    BankReconciliationCreateRequest,
+    BankReconciliationMatchRequest,
+    BankReconciliationService,
+    BankReconciliationStatusFilters,
+    BankReconciliationUpdateRequest,
+    BankStatementActionRequest,
+    BankStatementCreateRequest,
+    BankStatementUpdateRequest,
+)
 from app.backend.erp_cash_management import (
     BankAccountCreateRequest,
     BankAccountStatusRequest,
@@ -637,6 +648,9 @@ cash_management_service = CashManagementService(
     fiscal_periods_service=fiscal_periods_service,
     payment_runs_service=payment_runs_service,
     cash_receipts_service=cash_receipts_service,
+)
+bank_reconciliation_service = BankReconciliationService(
+    cash_management_service=cash_management_service,
 )
 ar_reports_service = ARReportsService(
     customer_management_service=customer_management_service,
@@ -1621,6 +1635,27 @@ def cash_position_report(
             status=status.strip(),
             include_inactive=include_inactive,
             include_zero_balance=include_zero_balance,
+        )
+    )
+
+
+@app.get("/api/erp/reports/bank-reconciliation-status")
+def bank_reconciliation_status_report(
+    as_of_date: str = "",
+    bank_account_id: str = "",
+    bank_account_code: str = "",
+    currency: str = "",
+    status: str = "",
+    include_zero_activity: bool = False,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.bank_reconciliation_status(
+        BankReconciliationStatusFilters(
+            as_of_date=as_of_date.strip(),
+            bank_account_id=bank_account_id.strip(),
+            bank_account_code=bank_account_code.strip(),
+            currency=currency.strip().upper(),
+            status=status.strip(),
+            include_zero_activity=include_zero_activity,
         )
     )
 
@@ -2994,6 +3029,171 @@ def commit_cash_ledger_action(
 ) -> dict[str, Any]:
     return cash_management_service.commit_cash_ledger_action(
         cash_ledger_entry_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-statements")
+def list_bank_statements() -> dict[str, Any]:
+    bank_statements = bank_reconciliation_service.list_bank_statements()
+    return {"bank_statements": bank_statements, "count": len(bank_statements)}
+
+
+@app.post("/api/erp/cash/bank-statements/preview")
+def preview_create_bank_statement(request: BankStatementCreateRequest) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_create_bank_statement(request)
+
+
+@app.post("/api/erp/cash/bank-statements/commit")
+def commit_create_bank_statement(
+    request: BankStatementCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_create_bank_statement(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-statements/{bank_statement_id}")
+def get_bank_statement(bank_statement_id: str) -> dict[str, Any]:
+    return bank_reconciliation_service.get_bank_statement(bank_statement_id)
+
+
+@app.post("/api/erp/cash/bank-statements/{bank_statement_id}/preview")
+def preview_update_bank_statement(
+    bank_statement_id: str,
+    request: BankStatementUpdateRequest,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_update_bank_statement(bank_statement_id, request)
+
+
+@app.post("/api/erp/cash/bank-statements/{bank_statement_id}/commit")
+def commit_update_bank_statement(
+    bank_statement_id: str,
+    request: BankStatementUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_update_bank_statement(
+        bank_statement_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/cash/bank-statements/{bank_statement_id}/{action_key}/preview")
+def preview_bank_statement_action(
+    bank_statement_id: str,
+    action_key: str,
+    request: BankStatementActionRequest,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_bank_statement_action(bank_statement_id, action_key, request)
+
+
+@app.post("/api/erp/cash/bank-statements/{bank_statement_id}/{action_key}/commit")
+def commit_bank_statement_action(
+    bank_statement_id: str,
+    action_key: str,
+    request: BankStatementActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_bank_statement_action(
+        bank_statement_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-reconciliations")
+def list_bank_reconciliations() -> dict[str, Any]:
+    bank_reconciliations = bank_reconciliation_service.list_bank_reconciliations()
+    return {"bank_reconciliations": bank_reconciliations, "count": len(bank_reconciliations)}
+
+
+@app.post("/api/erp/cash/bank-reconciliations/preview")
+def preview_create_bank_reconciliation(request: BankReconciliationCreateRequest) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_create_reconciliation(request)
+
+
+@app.post("/api/erp/cash/bank-reconciliations/commit")
+def commit_create_bank_reconciliation(
+    request: BankReconciliationCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_create_reconciliation(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}")
+def get_bank_reconciliation(bank_reconciliation_id: str) -> dict[str, Any]:
+    return bank_reconciliation_service.get_bank_reconciliation(bank_reconciliation_id)
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/preview")
+def preview_update_bank_reconciliation(
+    bank_reconciliation_id: str,
+    request: BankReconciliationUpdateRequest,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_update_reconciliation(bank_reconciliation_id, request)
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/commit")
+def commit_update_bank_reconciliation(
+    bank_reconciliation_id: str,
+    request: BankReconciliationUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_update_reconciliation(
+        bank_reconciliation_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/match/preview")
+def preview_bank_reconciliation_match(
+    bank_reconciliation_id: str,
+    request: BankReconciliationMatchRequest,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_match_reconciliation_lines(bank_reconciliation_id, request)
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/match/commit")
+def commit_bank_reconciliation_match(
+    bank_reconciliation_id: str,
+    request: BankReconciliationMatchRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_match_reconciliation_lines(
+        bank_reconciliation_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/{action_key}/preview")
+def preview_bank_reconciliation_action(
+    bank_reconciliation_id: str,
+    action_key: str,
+    request: BankReconciliationActionRequest,
+) -> dict[str, Any]:
+    return bank_reconciliation_service.preview_reconciliation_action(bank_reconciliation_id, action_key, request)
+
+
+@app.post("/api/erp/cash/bank-reconciliations/{bank_reconciliation_id}/{action_key}/commit")
+def commit_bank_reconciliation_action(
+    bank_reconciliation_id: str,
+    action_key: str,
+    request: BankReconciliationActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return bank_reconciliation_service.commit_reconciliation_action(
+        bank_reconciliation_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

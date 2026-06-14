@@ -17,6 +17,7 @@
     "admin.configuration",
     "financial_close.commit",
     "cash.workflow.commit",
+    "cash.approve",
     "cash.post",
     "cash.void.reverse",
     "audit_log.read"
@@ -31,6 +32,7 @@
       "permissions": [
         "admin.configuration",
         "audit_log.read",
+        "cash.approve",
         "cash.post",
         "cash.void.reverse",
         "cash.workflow.commit",
@@ -43,6 +45,7 @@
       "role": "Controller",
       "permissions": [
         "audit_log.read",
+        "cash.approve",
         "cash.post",
         "cash.void.reverse",
         "cash.workflow.commit",

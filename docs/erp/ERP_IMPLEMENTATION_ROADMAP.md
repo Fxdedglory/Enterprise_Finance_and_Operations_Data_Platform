@@ -59,11 +59,12 @@ Already present:
 - ERP-10-02 Enterprise RBAC and Audit Log hardening with role definitions, `data/erp/rbac_matrix.json`, `X-ERP-User`/`X-ERP-Role` local headers, middleware enforcement for ERP commit/action routes and audit-log read, authorization metadata on future audit events, `GET /api/erp/admin/audit-log`, and filterable Audit Log UI.
 - ERP-10-03 Analytics Readiness foundation with `data/erp/analytics_event_taxonomy.json`, read-only analytics APIs, normalized workflow event reads, data-quality checks, record lineage lookup, module coverage scoring, and ERP Administration Analytics Readiness UI.
 - ERP-11-01 Cash Management foundation with Bank Accounts, Cash Ledger, Cash Position report, Chart of Accounts validation, Fiscal Period posting eligibility, AP/AR helper references, RBAC permissions, analytics taxonomy coverage, and Cash Management UI.
+- ERP-11-02 Bank Reconciliation workflow with Bank Statements, Bank Reconciliations, exact/manual matching, approval/post/reopen controls, Bank Reconciliation Status report, RBAC permissions, audit append, and Cash Management UI.
 
 Not present yet:
 
-- Vendor payment files, external bank feeds, check printing, automated AP/AR-to-cash-ledger posting, and bank reconciliation workflows.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, budget vs actual, and bank reconciliation workflows.
+- Vendor payment files, external bank feeds, check printing, and automated AP/AR-to-cash-ledger posting.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, and budget vs actual.
 
 ## Implementation Principles
 
@@ -475,7 +476,7 @@ ERP-05-02 validation:
 
 Explicitly not implemented in ERP-05-02:
 
-- Cash Management bank ledger posting and bank account master data, implemented later in ERP-11-01; bank reconciliation remains future work.
+- Cash Management bank ledger posting and bank account master data, implemented later in ERP-11-01; bank reconciliation implemented later in ERP-11-02.
 - Automated General Ledger journal entry creation for AP payments.
 - Vendor payment file generation, positive pay, and remittance advice output.
 - Paid payment reversal workflow.
@@ -969,12 +970,12 @@ Explicitly not implemented in ERP-08-04:
 - Impairment accounting.
 - Financial Close Dashboard, implemented later in ERP-09-03.
 - Enterprise RBAC hardening, implemented later in ERP-10-02.
-- Cash Management, implemented later in ERP-11-01, and bank reconciliation.
+- Cash Management, implemented later in ERP-11-01, and Bank Reconciliation, implemented later in ERP-11-02.
 - Source-linked General Ledger journal creation or posted lifecycle reversals.
 
 ## Sprint ERP-09: Accounts Payable and General Ledger Reporting
 
-Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Enterprise RBAC hardening was implemented later in ERP-10-02. Cash Management was implemented later in ERP-11-01. Payment files, bank reconciliation, automated payment journals, and budget vs actual remain unimplemented.
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement implemented as ERP-09-05. Enterprise RBAC hardening was implemented later in ERP-10-02. Cash Management was implemented later in ERP-11-01. Bank Reconciliation was implemented later in ERP-11-02. Payment files, automated payment journals, and budget vs actual remain unimplemented.
 
 ERP-09-01 implemented:
 
@@ -1129,7 +1130,7 @@ ERP-09-05 validation:
 
 Explicitly not implemented in ERP-09:
 
-- Cash Management, implemented later in ERP-11-01; payment files, bank reconciliation, and automated payment journals remain future work.
+- Cash Management, implemented later in ERP-11-01; bank reconciliation implemented later in ERP-11-02; payment files and automated payment journals remain future work.
 - Budget vs actual reporting.
 - Reopen period close workflow; this remains a future controlled workflow pending explicit reopen product rules.
 - Enterprise RBAC hardening, implemented later in ERP-10-02.
@@ -1216,7 +1217,7 @@ Explicitly not implemented in ERP-10:
 
 ## Sprint ERP-11: Cash Management
 
-Status: Cash Management foundation implemented as ERP-11-01.
+Status: Cash Management foundation implemented as ERP-11-01; Bank Reconciliation implemented as ERP-11-02.
 
 ERP-11-01 implemented:
 
@@ -1259,14 +1260,53 @@ Explicitly not implemented in ERP-11-01:
 - Budget vs Actual.
 - New analytics warehouse integration.
 
+ERP-11-02 implemented:
+
+- `app/backend/erp_bank_reconciliation.py` service.
+- `data/erp/bank_statements.csv`.
+- `data/erp/bank_statement_lines.csv`.
+- `data/erp/bank_reconciliations.csv`.
+- `data/erp/bank_reconciliation_matches.csv`.
+- Bank Statement preview and commit endpoints for create, update draft, submit, and void actions.
+- Bank Reconciliation preview and commit endpoints for create, update draft, match, submit, approve, reject, post, reopen, and void actions.
+- `GET /api/erp/reports/bank-reconciliation-status`.
+- Exact match suggestions and manual match records over Submitted statement lines and Posted Unreconciled cash ledger entries.
+- Reconciliation posting updates matched cash ledger entries to Reconciled; reopen releases them to Unreconciled where safe.
+- Cash close readiness helper enhancement for unmatched statement lines and pending reconciliations.
+- Cash Management page sections for Bank Statements, Bank Reconciliations, and Bank Reconciliation Status.
+- Lightweight reconciliation references from Cash Position, Financial Reporting, and Financial Close Dashboard.
+- RBAC permission `cash.approve` plus existing Cash Management commit/post/void-reverse gates for reconciliation actions.
+- Analytics readiness coverage for bank statement and bank reconciliation records.
+
+ERP-11-02 validation:
+
+- Statement and reconciliation previews do not mutate CSV files.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Statement commits write header/line records and append audit events.
+- Reconciliation commits write header/match records and append audit events.
+- Duplicate statements, invalid/inactive bank accounts, invalid statement date ranges, invalid line amounts, invalid statements, duplicate matches, and non-Posted/non-Unreconciled ledger matches are rejected.
+- Matching commits do not mark ledger entries Reconciled before reconciliation posting.
+- Reconciliation posting requires zero difference and updates matched ledger entries to Reconciled.
+- Bank Reconciliation Status is read-only and non-auditing.
+- Auditor can read reconciliation status while mutating reconciliation actions are denied; Controller can approve/post.
+
+Explicitly not implemented in ERP-11-02:
+
+- External bank feeds.
+- Payment file generation.
+- Check printing.
+- Automated AP/AR-to-cash-ledger posting.
+- Budget vs Actual.
+- New analytics warehouse integration.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, and Cash Management foundation are stable:
+After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, and Bank Reconciliation are stable:
 
 1. Posted journal reversal workflow.
-2. Vendor payment files, bank reconciliation, and AP payment reversals.
+2. Vendor payment files, external bank feeds, and AP payment reversals.
 3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
-4. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and automated AR-to-cash-ledger posting.
+4. Customer statements, collections, credit memos, posted AR invoice reversals, and automated AR-to-cash-ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
 6. Budget vs actual and close analytics beyond the Period Close dashboard.
 7. Operational dashboards, analytics exports, and cross-module governance reporting that consume the ERP-10-03 readiness foundation.

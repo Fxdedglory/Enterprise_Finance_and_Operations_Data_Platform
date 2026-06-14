@@ -35,7 +35,7 @@ Reporting
 
 Each taxonomy entry maps a module/domain/workflow/action/record type to lifecycle status semantics, source workflow expectations, source operation expectations, and an analytics subject area.
 
-ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations.
+ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks.
 
 ## APIs
 

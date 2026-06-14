@@ -292,6 +292,36 @@ class CashManagementService:
             entries.append(entry)
         return sorted(entries, key=lambda item: (item["posting_date"], item["cash_entry_number"]), reverse=True)
 
+    def set_cash_ledger_reconciled_status(
+        self,
+        cash_ledger_entry_ids: list[str],
+        reconciled_status: str,
+        *,
+        actor: str,
+        source_workflow: str,
+        source_operation_id: str,
+    ) -> list[dict[str, Any]]:
+        if reconciled_status not in RECONCILED_STATUSES:
+            raise ValueError(f"Unsupported reconciled status: {reconciled_status}")
+        lookup = {entry_id.strip().lower() for entry_id in cash_ledger_entry_ids if entry_id.strip()}
+        timestamp = normalize_timestamp()
+        updated_rows = []
+        next_entries = []
+        for entry in self._read_ledger_entries_without_mutation():
+            if entry["cash_ledger_entry_id"].lower() in lookup:
+                entry = {
+                    **entry,
+                    "reconciled_status": reconciled_status,
+                    "updated_at": timestamp,
+                    "updated_by": actor,
+                    "source_workflow": source_workflow,
+                    "source_operation_id": source_operation_id,
+                }
+                updated_rows.append(entry)
+            next_entries.append(entry)
+        self._write_ledger_entries(next_entries)
+        return updated_rows
+
     def cash_position(self, filters: CashPositionFilters | None = None) -> dict[str, Any]:
         return self.cash_position_report(filters or CashPositionFilters())
 

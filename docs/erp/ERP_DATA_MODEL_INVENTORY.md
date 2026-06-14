@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, and the ERP-11 Cash Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, and the ERP-11 Cash Management and Bank Reconciliation operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -1462,7 +1462,7 @@ Draft receipts persist receipt/application rows without mutating AR invoices. Po
 
 Cash Receipts validate unique required receipt number, Active customer, required receipt date, required payment method, payment reference for ACH/Check/Wire/Card/Electronic methods, uppercase three-letter currency, positive receipt amount, same-customer Posted AR invoices, positive application amounts within open invoice balance, nonnegative discounts/writeoffs, Open fiscal period on posting, Draft-only edits, Posted-only voids, and immutable Voided receipts.
 
-Helper surfaces include posted cash receipt history, unapplied cash, customer balance reporting with unapplied cash offset, adjusted AR aging inputs based on invoice open balances, and eligible AR invoice lookup for application selection. Automated GL journal creation, bank deposit matching, and bank reconciliation remain future work.
+Helper surfaces include posted cash receipt history, unapplied cash, customer balance reporting with unapplied cash offset, adjusted AR aging inputs based on invoice open balances, and eligible AR invoice lookup for application selection. Automated GL journal creation and bank deposit matching remain future work; Bank Reconciliation is implemented in Cash Management over posted cash ledger entries.
 
 ## ERP-07-04 AR Reporting Data Model
 
@@ -2521,6 +2521,10 @@ Some roadmap domain files are not present yet.
 | `data/erp/cash_receipt_applications.csv` | Present | None found |
 | `data/erp/bank_accounts.csv` | Present | Bank references in simulator payment/vendor data |
 | `data/erp/cash_ledger_entries.csv` | Present | `data/synthetic/netsuite/payments.csv`, transaction lines |
+| `data/erp/bank_statements.csv` | Present | Bank statement references in payment/source banking data |
+| `data/erp/bank_statement_lines.csv` | Present | Payment/reference/date/amount fields in source payment extracts |
+| `data/erp/bank_reconciliations.csv` | Present | Period close/cash reconciliation concepts |
+| `data/erp/bank_reconciliation_matches.csv` | Present | Payment reference and amount/date matching concepts |
 | `data/erp/requisitions.csv` | Present | None found |
 | `data/erp/requisition_lines.csv` | Present | None found |
 | `data/erp/purchase_orders.csv` | Present | `data/synthetic/netsuite/purchase_orders.csv` |
@@ -2636,6 +2640,141 @@ Voided
 ```
 
 The Cash Position report is derived and does not create a separate operational CSV. It reads opening balances plus Posted cash ledger activity.
+
+## ERP-11-02 Bank Reconciliation Operational Files
+
+`data/erp/bank_statements.csv` stores committed bank statement headers.
+
+Fields:
+
+```text
+bank_statement_id
+statement_number
+bank_account_id
+bank_account_code
+statement_start_date
+statement_end_date
+opening_balance
+closing_balance
+currency
+status
+line_count
+total_debits
+total_credits
+source_type
+notes
+submitted_at
+submitted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/bank_statement_lines.csv` stores committed bank statement detail lines.
+
+Fields:
+
+```text
+bank_statement_line_id
+bank_statement_id
+line_number
+transaction_date
+description
+reference_number
+direction
+amount
+currency
+running_balance
+matched_status
+matched_cash_ledger_entry_id
+match_id
+memo
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/bank_reconciliations.csv` stores reconciliation headers, balances, approval/posting lifecycle fields, and derived difference fields.
+
+Fields:
+
+```text
+bank_reconciliation_id
+reconciliation_number
+bank_account_id
+bank_account_code
+bank_statement_id
+statement_number
+reconciliation_date
+status
+approval_status
+book_balance
+statement_balance
+matched_book_amount
+matched_statement_amount
+unreconciled_book_amount
+unreconciled_statement_amount
+reconciliation_difference
+is_reconciled
+submitted_at
+submitted_by
+approved_at
+approved_by
+rejected_at
+rejected_by
+rejection_reason
+posted_at
+posted_by
+reopened_at
+reopened_by
+reopen_reason
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/bank_reconciliation_matches.csv` stores match evidence between bank statement lines and cash ledger entries.
+
+Fields:
+
+```text
+bank_reconciliation_match_id
+bank_reconciliation_id
+bank_statement_line_id
+cash_ledger_entry_id
+match_type
+match_status
+statement_amount
+ledger_amount
+difference_amount
+match_confidence
+matched_at
+matched_by
+memo
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported statement statuses are Draft, Submitted, and Voided. Supported reconciliation statuses are Draft, Matching, Pending Approval, Approved, Posted, Rejected, Reopened, and Voided. Posting a reconciliation updates matched `cash_ledger_entries.csv` rows to `reconciled_status=Reconciled`; reopening releases them back to Unreconciled where safe.
+
+The Bank Reconciliation Status report is derived and does not create a separate operational CSV.
 
 ## Data Model Recommendation
 
