@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, and the ERP-12 Budget Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, and the ERP-12 Budget Management and Forecast Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -2913,6 +2913,58 @@ Calculation contract:
 - Expense variance is favorable when actual is below budget; other account types are favorable when actual is above budget.
 - Budget rows are included by default; zero-budget actual rows are opt-in.
 - Report reads do not create missing CSV files, mutate budget or GL data, or append workflow audit events.
+
+## ERP-12-02 Forecast Management Operational Files
+
+`data/erp/forecast_versions.csv` stores committed forecast version headers, scenario/cycle metadata, optional baseline budget references, lifecycle status, totals, and audit source fields.
+
+`data/erp/forecast_lines.csv` stores forecast account, period, dimension, amount, currency, driver, assumption, status, memo, and audit source fields.
+
+`data/erp/forecast_assumptions.csv` stores governed forecast driver assumptions by forecast version.
+
+Supported forecast version statuses:
+
+```text
+Draft
+Pending Approval
+Approved
+Active
+Locked
+Rejected
+Archived
+```
+
+Supported forecast line statuses are Active and Voided. Supported forecast assumption statuses are Active and Inactive.
+
+Forecast version, line, and assumption writes are performed only by confirmed commit endpoints. Preview and report calls are non-mutating. Only one Active forecast version is allowed for the same fiscal year, scenario, forecast cycle, and currency. Locked and Archived versions are immutable.
+
+Forecast line validation requires an existing Draft forecast version, fiscal period alignment with the forecast fiscal year, an Active posting Chart of Accounts record, a numeric forecast amount, matching currency, optional Active assumption reference, and a unique combination of forecast version, account, period, department, and project among non-Voided lines. When driver value and driver rate are supplied, the forecast amount must match the driver calculation.
+
+The Forecast vs Budget/Actual report is derived and does not create a separate operational CSV. Inputs:
+
+```text
+data/erp/forecast_versions.csv
+data/erp/forecast_lines.csv
+data/erp/forecast_assumptions.csv
+data/erp/budget_versions.csv
+data/erp/budget_lines.csv
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+```
+
+Output row fields include forecast version, budget version, fiscal period, account, department, project, budget amount, forecast amount, actual amount, Forecast vs Budget amount/percent, Actual vs Forecast amount/percent, Actual vs Budget amount/percent, variance status, currency, actual activity count, and last actual posting date.
+
+Calculation contract:
+
+- Only Journal Entries with `status = Posted` are included in actuals.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded.
+- Selected budget versions take precedence, then forecast baseline budget references, then active budget fallback.
+- Selected forecast versions take precedence, then active forecast fallback.
+- Revenue, Liability, and Equity actuals use credit minus debit; Asset, Expense, and other account types use debit minus credit.
+- Variance percentages handle zero denominators safely.
+- Report reads do not mutate forecast, budget, or GL data, and do not append workflow audit events.
 
 ## Data Model Recommendation
 

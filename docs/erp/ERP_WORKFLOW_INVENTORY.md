@@ -1234,6 +1234,7 @@ Explicitly not implemented in ERP-11-01:
 - Payment files or check printing.
 - Automated AP/AR-to-cash-ledger posting.
 - Budget vs Actual, implemented later in ERP-12-01.
+- Forecast vs Budget/Actual, implemented in ERP-12-02.
 - New analytics warehouse integration.
 
 ## ERP-11-02 Bank Reconciliation Status
@@ -1289,18 +1290,41 @@ Implemented behavior:
 
 Explicitly not implemented in ERP-12-01:
 
-- Forecasting.
 - Rolling forecasts.
 - Workforce planning integration.
 - External BI integration.
 - New analytics warehouse integration.
 
+## ERP-12-02 Forecast Management
+
+ERP-12-02 added the Planning & Analytics Forecast Management foundation.
+
+Implemented behavior:
+
+- Forecast Management page renders Forecast Versions, Forecast Lines, Forecast Assumptions, and Forecast vs Budget/Actual sections with modal preview and confirmed commit controls.
+- Forecast Versions support create, update Draft, submit, approve, reject, activate, lock, and archive workflows.
+- Forecast Lines support create, update Draft, and void workflows with optional driver and assumption fields.
+- Forecast Assumptions support create and update workflows for governed planning drivers.
+- Forecast lines validate against Draft forecast versions, fiscal periods in the same fiscal year, Active posting Chart of Accounts records, matching currency, numeric amounts, driver value/rate calculations, Active assumptions, and duplicate version/account/period/department/project combinations.
+- Forecast vs Budget/Actual reads active or selected forecast versions, selected/baseline/active budget versions, and Posted General Ledger journal entries only.
+- Forecast vs Budget/Actual GET calls are read-only, non-mutating, and non-auditing.
+- RBAC gates Forecast Management commits, approvals, activation/locking, and reject/archive/void actions.
+- Analytics readiness includes Forecast Versions, Forecast Lines, Forecast Assumptions, and Forecast vs Budget/Actual taxonomy coverage.
+
+Explicitly not implemented in ERP-12-02:
+
+- Workforce planning integration.
+- External forecasting engines.
+- ML forecasting.
+- External BI or warehouse integration.
+- New analytics warehouse integration.
+
 ## Current Workflow Gaps
 
-- Modal form workflows beyond General Ledger, Cash Management, Budget Management, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
-- ERP domain preview and commit endpoints beyond GL, Cash Management, Budget Management, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
-- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `financial_close_runs.csv`, `financial_close_check_results.csv`, `budget_versions.csv`, `budget_lines.csv`, `bank_accounts.csv`, `cash_ledger_entries.csv`, `bank_statements.csv`, `bank_statement_lines.csv`, `bank_reconciliations.csv`, `bank_reconciliation_matches.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, `cycle_count_lines.csv`, `fixed_assets.csv`, `depreciation_schedules.csv`, `depreciation_schedule_lines.csv`, `fixed_asset_transfers.csv`, `fixed_asset_disposals.csv`, `approval_rules.csv`, `payment_terms.csv`, `tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, `currencies.csv`, and `module_settings.json`.
-- Broader reporting APIs beyond Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Budget vs Actual, Financial Close Dashboard, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register.
+- Modal form workflows beyond General Ledger, Cash Management, Budget Management, Forecast Management, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
+- ERP domain preview and commit endpoints beyond GL, Cash Management, Budget Management, Forecast Management, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
+- Domain record writes under `data/erp` beyond `chart_of_accounts.csv`, `fiscal_periods.csv`, `journal_entries.csv`, `journal_entry_lines.csv`, `financial_close_runs.csv`, `financial_close_check_results.csv`, `budget_versions.csv`, `budget_lines.csv`, `forecast_versions.csv`, `forecast_lines.csv`, `forecast_assumptions.csv`, `bank_accounts.csv`, `cash_ledger_entries.csv`, `bank_statements.csv`, `bank_statement_lines.csv`, `bank_reconciliations.csv`, `bank_reconciliation_matches.csv`, `vendors.csv`, `customers.csv`, `ar_invoices.csv`, `ar_invoice_lines.csv`, `ar_invoice_distributions.csv`, `cash_receipts.csv`, `cash_receipt_applications.csv`, `ap_invoices.csv`, `ap_invoice_lines.csv`, `ap_invoice_matches.csv`, `payment_runs.csv`, `payment_run_lines.csv`, `requisitions.csv`, `requisition_lines.csv`, `purchase_orders.csv`, `purchase_order_lines.csv`, `receipts.csv`, `receipt_lines.csv`, `items.csv`, `warehouses.csv`, `inventory_transactions.csv`, `inventory_transaction_lines.csv`, `cycle_counts.csv`, `cycle_count_lines.csv`, `fixed_assets.csv`, `depreciation_schedules.csv`, `depreciation_schedule_lines.csv`, `fixed_asset_transfers.csv`, `fixed_asset_disposals.csv`, `approval_rules.csv`, `payment_terms.csv`, `tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, `currencies.csv`, and `module_settings.json`.
+- Broader reporting APIs beyond Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Budget vs Actual, Forecast vs Budget/Actual, Financial Close Dashboard, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register.
 - No full identity-provider integration; ERP-10-02 uses local request headers for role context.
 - Analytics exports, operational dashboards, and cross-module governance reporting beyond the ERP-10-03 readiness foundation.
 
@@ -1329,6 +1353,10 @@ Explicitly not implemented in ERP-12-01:
 | BUD-01 Budget Versions | `data/erp/budget_versions.csv`, Budget Management modal UI, preview/commit/update/submit/approve/reject/activate/lock/archive endpoints, audit append | Implemented |
 | BUD-02 Budget Lines | `data/erp/budget_lines.csv`, Budget Management modal UI, preview/commit/update/void endpoints, Chart of Accounts and Fiscal Period validation, audit append | Implemented |
 | BUD-03 Budget vs Actual | `GET /api/erp/reports/budget-vs-actual`, Budget Management report UI, Financial Reporting link | Implemented as read-only report |
+| FCST-01 Forecast Versions | `data/erp/forecast_versions.csv`, Forecast Management modal UI, preview/commit/update/submit/approve/reject/activate/lock/archive endpoints, audit append | Implemented |
+| FCST-02 Forecast Lines | `data/erp/forecast_lines.csv`, Forecast Management modal UI, preview/commit/update/void endpoints, Chart of Accounts, Fiscal Period, driver, and assumption validation, audit append | Implemented |
+| FCST-03 Forecast Assumptions | `data/erp/forecast_assumptions.csv`, Forecast Management modal UI, preview/commit/update endpoints, audit append | Implemented |
+| FCST-04 Forecast vs Budget/Actual | `GET /api/erp/reports/forecast-vs-budget-actual`, Forecast Management report UI, Budget/GL/Financial Reporting links | Implemented as read-only report |
 | PR-01 Purchase Requisition | `data/erp/requisitions.csv`, `data/erp/requisition_lines.csv`, Procurement modal UI, preview/commit endpoints, approval scaffold, PO eligibility helper, audit append | Implemented |
 | PO-01 Purchase Order | `data/erp/purchase_orders.csv`, `data/erp/purchase_order_lines.csv`, Procurement modal UI, preview/commit endpoints, requisition conversion, issue transition, receiving/matching helpers, audit append | Implemented |
 | REC-01 Receiving | `data/erp/receipts.csv`, `data/erp/receipt_lines.csv`, Procurement Receiving UI, preview/commit/void endpoints, PO quantity updates, audit append | Implemented |
@@ -1343,7 +1371,7 @@ Explicitly not implemented in ERP-12-01:
 | CLOSE-01 Period Close Dashboard | `data/erp/financial_close_runs.csv`, `data/erp/financial_close_check_results.csv`, Financial Reporting close dashboard, preview/commit endpoints, readiness checks, Soft Close, Final Close, audit append | Implemented |
 | INV-05 Inventory Valuation | `GET /api/erp/reports/inventory-valuation`, Financial Reporting Inventory Valuation UI, Inventory page link | Implemented as read-only report |
 | AR-04 AR Aging and Customer Balances | `GET /api/erp/reports/ar-aging`, `GET /api/erp/reports/customer-balances`, Financial Reporting AR report UI, Accounts Receivable page report link | Implemented as read-only reports |
-| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/gl-detail`, `GET /api/erp/reports/journal-register`, `GET /api/erp/reports/income-statement`, `GET /api/erp/reports/balance-sheet`, `GET /api/erp/reports/cash-flow-statement`, `GET /api/erp/reports/cash-position`, `GET /api/erp/reports/bank-reconciliation-status`, `GET /api/erp/reports/budget-vs-actual`, `GET /api/erp/reports/inventory-valuation`, AP report endpoints, AR report endpoints, Fixed Asset report endpoints, Financial Reporting report UI | Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Budget vs Actual, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, and Fixed Asset reports implemented |
+| Financial Reporting | `GET /api/erp/reports/trial-balance`, `GET /api/erp/reports/gl-detail`, `GET /api/erp/reports/journal-register`, `GET /api/erp/reports/income-statement`, `GET /api/erp/reports/balance-sheet`, `GET /api/erp/reports/cash-flow-statement`, `GET /api/erp/reports/cash-position`, `GET /api/erp/reports/bank-reconciliation-status`, `GET /api/erp/reports/budget-vs-actual`, `GET /api/erp/reports/forecast-vs-budget-actual`, `GET /api/erp/reports/inventory-valuation`, AP report endpoints, AR report endpoints, Fixed Asset report endpoints, Financial Reporting report UI | Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Budget vs Actual, Forecast vs Budget/Actual, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, and Fixed Asset reports implemented |
 | ERP Administration | `data/erp/approval_rules.csv`, `payment_terms.csv`, `tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, `currencies.csv`, `module_settings.json`, Administration modal UI, preview/commit/status endpoints, helper surfaces, audit append | Implemented |
 | RBAC/Audit | `app/backend/erp_rbac.py`, `data/erp/rbac_matrix.json`, `GET /api/erp/admin/audit-log`, Audit Log UI, ERP Administration role matrix, authorization metadata on future audit events | Implemented local-header RBAC and read-only audit browsing |
 | Analytics Readiness | `app/backend/erp_analytics.py`, `data/erp/analytics_event_taxonomy.json`, `GET /api/erp/analytics/*`, ERP Administration Analytics Readiness UI | Implemented read-only readiness foundation; downstream dashboards/exports remain future work |

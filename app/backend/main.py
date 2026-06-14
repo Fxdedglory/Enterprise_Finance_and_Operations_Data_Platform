@@ -136,6 +136,17 @@ from app.backend.erp_fixed_assets import (
     FixedAssetStatusRequest,
     FixedAssetUpdateRequest,
 )
+from app.backend.erp_forecast_management import (
+    ForecastAssumptionRecordRequest,
+    ForecastLineActionRequest,
+    ForecastLineCreateRequest,
+    ForecastLineUpdateRequest,
+    ForecastManagementService,
+    ForecastVersionActionRequest,
+    ForecastVersionCreateRequest,
+    ForecastVersionUpdateRequest,
+    ForecastVsBudgetActualFilters,
+)
 from app.backend.erp_gl_reports import GLReportFilters, GLReportsService
 from app.backend.erp_inventory import (
     InventoryItemCreateRequest,
@@ -665,6 +676,11 @@ bank_reconciliation_service = BankReconciliationService(
 budget_management_service = BudgetManagementService(
     accounts_service=chart_accounts_service,
     fiscal_periods_service=fiscal_periods_service,
+)
+forecast_management_service = ForecastManagementService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+    budget_management_service=budget_management_service,
 )
 ar_reports_service = ARReportsService(
     customer_management_service=customer_management_service,
@@ -2092,6 +2108,49 @@ def customer_balance_report(
     )
 
 
+@app.get("/api/erp/reports/forecast-vs-budget-actual")
+def forecast_vs_budget_actual_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    forecast_version_id: str = "",
+    forecast_version_code: str = "",
+    budget_version_id: str = "",
+    budget_version_code: str = "",
+    scenario: str = "",
+    forecast_cycle: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    department: str = "",
+    project: str = "",
+    currency: str = "",
+    include_zero_budget: bool = False,
+    include_zero_forecast: bool = False,
+    include_zero_actual: bool = True,
+    variance_threshold_percent: str = "",
+) -> dict[str, Any]:
+    return forecast_management_service.forecast_vs_budget_actual_report(
+        ForecastVsBudgetActualFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            forecast_version_id=forecast_version_id.strip(),
+            forecast_version_code=forecast_version_code.strip(),
+            budget_version_id=budget_version_id.strip(),
+            budget_version_code=budget_version_code.strip(),
+            scenario=scenario.strip(),
+            forecast_cycle=forecast_cycle.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            currency=currency.strip().upper(),
+            include_zero_budget=include_zero_budget,
+            include_zero_forecast=include_zero_forecast,
+            include_zero_actual=include_zero_actual,
+            variance_threshold_percent=variance_threshold_percent.strip(),
+        )
+    )
+
+
 @app.get("/api/erp/reports/ap-aging")
 def ap_aging_report(
     as_of_date: str = "",
@@ -3394,6 +3453,210 @@ def commit_budget_line_action(
     return budget_management_service.commit_line_action(
         budget_line_id,
         action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/versions")
+def list_forecast_versions() -> dict[str, Any]:
+    versions = forecast_management_service.list_forecast_versions()
+    return {"forecast_versions": versions, "count": len(versions)}
+
+
+@app.post("/api/erp/forecast/versions/preview")
+def preview_create_forecast_version(request: ForecastVersionCreateRequest) -> dict[str, Any]:
+    return forecast_management_service.preview_create_version(request)
+
+
+@app.post("/api/erp/forecast/versions/commit")
+def commit_create_forecast_version(
+    request: ForecastVersionCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_create_version(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/versions/{forecast_version_id}")
+def get_forecast_version(forecast_version_id: str) -> dict[str, Any]:
+    return forecast_management_service.get_forecast_version(forecast_version_id)
+
+
+@app.post("/api/erp/forecast/versions/{forecast_version_id}/preview")
+def preview_update_forecast_version(
+    forecast_version_id: str,
+    request: ForecastVersionUpdateRequest,
+) -> dict[str, Any]:
+    return forecast_management_service.preview_update_version(forecast_version_id, request)
+
+
+@app.post("/api/erp/forecast/versions/{forecast_version_id}/commit")
+def commit_update_forecast_version(
+    forecast_version_id: str,
+    request: ForecastVersionUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_update_version(
+        forecast_version_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/forecast/versions/{forecast_version_id}/{action_key}/preview")
+def preview_forecast_version_action(
+    forecast_version_id: str,
+    action_key: str,
+    request: ForecastVersionActionRequest,
+) -> dict[str, Any]:
+    return forecast_management_service.preview_version_action(forecast_version_id, action_key, request)
+
+
+@app.post("/api/erp/forecast/versions/{forecast_version_id}/{action_key}/commit")
+def commit_forecast_version_action(
+    forecast_version_id: str,
+    action_key: str,
+    request: ForecastVersionActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_version_action(
+        forecast_version_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/lines")
+def list_forecast_lines(
+    forecast_version_id: str = "",
+    forecast_version_code: str = "",
+) -> dict[str, Any]:
+    lines = forecast_management_service.list_forecast_lines(
+        forecast_version_id=forecast_version_id.strip(),
+        forecast_version_code=forecast_version_code.strip(),
+    )
+    return {"forecast_lines": lines, "count": len(lines)}
+
+
+@app.post("/api/erp/forecast/lines/preview")
+def preview_create_forecast_line(request: ForecastLineCreateRequest) -> dict[str, Any]:
+    return forecast_management_service.preview_create_line(request)
+
+
+@app.post("/api/erp/forecast/lines/commit")
+def commit_create_forecast_line(
+    request: ForecastLineCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_create_line(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/lines/{forecast_line_id}")
+def get_forecast_line(forecast_line_id: str) -> dict[str, Any]:
+    return forecast_management_service.get_forecast_line(forecast_line_id)
+
+
+@app.post("/api/erp/forecast/lines/{forecast_line_id}/preview")
+def preview_update_forecast_line(
+    forecast_line_id: str,
+    request: ForecastLineUpdateRequest,
+) -> dict[str, Any]:
+    return forecast_management_service.preview_update_line(forecast_line_id, request)
+
+
+@app.post("/api/erp/forecast/lines/{forecast_line_id}/commit")
+def commit_update_forecast_line(
+    forecast_line_id: str,
+    request: ForecastLineUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_update_line(
+        forecast_line_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/forecast/lines/{forecast_line_id}/{action_key}/preview")
+def preview_forecast_line_action(
+    forecast_line_id: str,
+    action_key: str,
+    request: ForecastLineActionRequest,
+) -> dict[str, Any]:
+    return forecast_management_service.preview_line_action(forecast_line_id, action_key, request)
+
+
+@app.post("/api/erp/forecast/lines/{forecast_line_id}/{action_key}/commit")
+def commit_forecast_line_action(
+    forecast_line_id: str,
+    action_key: str,
+    request: ForecastLineActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_line_action(
+        forecast_line_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/assumptions")
+def list_forecast_assumptions(
+    forecast_version_id: str = "",
+    forecast_version_code: str = "",
+) -> dict[str, Any]:
+    assumptions = forecast_management_service.list_forecast_assumptions(
+        forecast_version_id=forecast_version_id.strip(),
+        forecast_version_code=forecast_version_code.strip(),
+    )
+    return {"forecast_assumptions": assumptions, "count": len(assumptions)}
+
+
+@app.post("/api/erp/forecast/assumptions/preview")
+def preview_create_forecast_assumption(request: ForecastAssumptionRecordRequest) -> dict[str, Any]:
+    return forecast_management_service.preview_create_assumption(request)
+
+
+@app.post("/api/erp/forecast/assumptions/commit")
+def commit_create_forecast_assumption(
+    request: ForecastAssumptionRecordRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_create_assumption(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/forecast/assumptions/{forecast_assumption_id}")
+def get_forecast_assumption(forecast_assumption_id: str) -> dict[str, Any]:
+    return forecast_management_service.get_forecast_assumption(forecast_assumption_id)
+
+
+@app.post("/api/erp/forecast/assumptions/{forecast_assumption_id}/preview")
+def preview_update_forecast_assumption(
+    forecast_assumption_id: str,
+    request: ForecastAssumptionRecordRequest,
+) -> dict[str, Any]:
+    return forecast_management_service.preview_update_assumption(forecast_assumption_id, request)
+
+
+@app.post("/api/erp/forecast/assumptions/{forecast_assumption_id}/commit")
+def commit_update_forecast_assumption(
+    forecast_assumption_id: str,
+    request: ForecastAssumptionRecordRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return forecast_management_service.commit_update_assumption(
+        forecast_assumption_id,
         request,
         confirmation_header=x_confirm_generation,
     )

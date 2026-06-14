@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-12-01",
+  "version": "ERP-12-02",
   "subject_areas": [
     "GL",
     "AP",
@@ -219,6 +219,58 @@
       "record_id_field_expectations": "not_persisted",
       "lifecycle_status_semantics": ["read_only"],
       "source_workflow_semantics": "Budget vs Actual reports do not create source workflow metadata.",
+      "source_operation_id_semantics": "Read-only report calls should not append workflow operation events.",
+      "analytics_category": "planning_reporting",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Forecast Versions",
+      "action": "workflow_commit",
+      "record_type": "forecast_version",
+      "record_id_field_expectations": "forecast_version_id",
+      "lifecycle_status_semantics": ["Draft", "Pending Approval", "Approved", "Active", "Locked", "Rejected", "Archived"],
+      "source_workflow_semantics": "Forecast versions retain the workflow source that created or last changed the forecast lifecycle state.",
+      "source_operation_id_semantics": "source_operation_id links forecast version state to the committing workflow audit event.",
+      "analytics_category": "planning_control",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Forecast Lines",
+      "action": "workflow_commit",
+      "record_type": "forecast_line",
+      "record_id_field_expectations": "forecast_line_id",
+      "lifecycle_status_semantics": ["Active", "Voided"],
+      "source_workflow_semantics": "Forecast lines retain line workflow source metadata and inherit forecast version fiscal, scenario, and cycle context.",
+      "source_operation_id_semantics": "source_operation_id links each forecast line change to the committing workflow audit event.",
+      "analytics_category": "planning_amount",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Forecast Assumptions",
+      "action": "workflow_commit",
+      "record_type": "forecast_assumption",
+      "record_id_field_expectations": "forecast_assumption_id",
+      "lifecycle_status_semantics": ["Active", "Inactive"],
+      "source_workflow_semantics": "Forecast assumptions retain source metadata for driver and assumption governance.",
+      "source_operation_id_semantics": "source_operation_id links each assumption change to the committing workflow audit event.",
+      "analytics_category": "planning_assumption",
+      "analytics_subject_area": "Planning & Analytics"
+    },
+    {
+      "module": "ERP",
+      "domain": "Planning & Analytics",
+      "workflow": "Forecast vs Budget/Actual",
+      "action": "report_read",
+      "record_type": "report_result",
+      "record_id_field_expectations": "not_persisted",
+      "lifecycle_status_semantics": ["read_only"],
+      "source_workflow_semantics": "Forecast vs Budget/Actual reports do not create source workflow metadata.",
       "source_operation_id_semantics": "Read-only report calls should not append workflow operation events.",
       "analytics_category": "planning_reporting",
       "analytics_subject_area": "Planning & Analytics"

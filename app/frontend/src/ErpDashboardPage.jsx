@@ -23,6 +23,13 @@ const erpDashboardModules = [
     icon: ClipboardList,
   },
   {
+    label: "Forecast Management",
+    description: "Forecast versions, assumptions, lifecycle controls, and Forecast vs Budget/Actual.",
+    status: "Forecasting live",
+    route: "Forecast Management",
+    icon: ClipboardList,
+  },
+  {
     label: "AP",
     description: "Vendor controls, invoice matching, liabilities, and payment runs.",
     status: "Workflows live",
@@ -120,13 +127,13 @@ export function ErpDashboardPage({ onNavigate }) {
               ["Preview", "Ready", "Standard preview response shape and hash helpers are available."],
               ["Commit", "Ready", "Commit helpers enforce X-Confirm-Generation: true before audit append."],
               ["Audit", "Ready", "Workflow events append to metadata/workflow_operations.json."],
-              ["Planning", "Active", "Budget Management now connects approved budgets to posted GL actuals."],
+              ["Planning", "Active", "Budget and Forecast Management now connect planning versions to posted GL actuals."],
             ]}
           />
         </Panel>
         <Panel title="Transactional Scope" meta="ERP platform">
           <div className="empty-state tall">
-            ERP module pages host modal-first workflows across GL, AP, AR, Procurement, Inventory, Fixed Assets, Cash Management, Administration, and Budget Management.
+            ERP module pages host modal-first workflows across GL, AP, AR, Procurement, Inventory, Fixed Assets, Cash Management, Administration, Budget Management, and Forecast Management.
           </div>
         </Panel>
       </section>

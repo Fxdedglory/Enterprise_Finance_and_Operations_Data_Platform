@@ -64,7 +64,7 @@ Already present:
 Not present yet:
 
 - Vendor payment files, external bank feeds, check printing, and automated AP/AR-to-cash-ledger posting.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, forecasting, rolling forecasts, workforce planning integration, and external BI/warehouse integration.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, rolling forecasts, workforce planning integration, and external BI/warehouse integration.
 
 ## Implementation Principles
 
@@ -1327,22 +1327,56 @@ ERP-12-01 validation:
 
 Explicitly not implemented in ERP-12-01:
 
-- Forecasting.
 - Rolling forecasts.
 - Workforce planning integration.
 - External BI integration.
 - New analytics warehouse integration.
 
+ERP-12-02 implemented:
+
+- `app/backend/erp_forecast_management.py` service.
+- `data/erp/forecast_versions.csv`.
+- `data/erp/forecast_lines.csv`.
+- `data/erp/forecast_assumptions.csv`.
+- Forecast Version preview and commit endpoints for create, update draft, submit, approve, reject, activate, lock, and archive actions.
+- Forecast Line preview and commit endpoints for create, update draft, and void actions.
+- Forecast Assumption preview and commit endpoints for create and update.
+- `GET /api/erp/reports/forecast-vs-budget-actual`.
+- Forecast helper surfaces for active version lookup, line lookup, amount by account/period, assumptions, report inputs, and planning close readiness.
+- Forecast Management page with versions, lines, assumptions, lifecycle actions, driver fields, baseline budget selection, and Forecast vs Budget/Actual reporting.
+- Lightweight Forecast Management references from ERP Dashboard, General Ledger, Budget Management, Financial Reporting, and Financial Close Dashboard.
+- RBAC permissions for forecast draft commits, approval, activation/locking, and reject/archive/void actions.
+- Analytics readiness coverage for Forecast Versions, Forecast Lines, Forecast Assumptions, and Forecast vs Budget/Actual.
+
+ERP-12-02 validation:
+
+- Forecast previews do not mutate CSV data.
+- Forecast commits require `X-Confirm-Generation: true`.
+- Forecast commits write CSV records and append audit events.
+- Duplicate forecast version codes, invalid currencies, invalid baseline budgets, unsupported/future scenarios, invalid periods, invalid accounts, non-posting accounts, duplicate line combinations, driver mismatches, inactive assumptions, and non-Draft line mutations are rejected.
+- Only one Active forecast version is allowed per fiscal year, scenario, forecast cycle, and currency.
+- Locked and Archived forecast versions are immutable.
+- Forecast vs Budget/Actual uses Posted journal entries only, excludes unposted/voided journals, calculates budget, forecast, actual, Forecast vs Budget, Actual vs Forecast, and Actual vs Budget metrics, and is read-only/non-auditing.
+- Controller can approve/activate/lock forecast versions; Auditor can read Forecast vs Budget/Actual but cannot commit forecast changes.
+
+Explicitly not implemented in ERP-12-02:
+
+- Workforce planning integration.
+- External forecasting engines.
+- ML forecasting.
+- External BI or warehouse integration.
+- New analytics warehouse integration.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, and Budget Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.
 3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 4. Customer statements, collections, credit memos, posted AR invoice reversals, and automated AR-to-cash-ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
-6. Forecasting, rolling forecasts, workforce planning integration, and close analytics beyond the Period Close dashboard.
+6. Rolling forecasts, workforce planning integration, external forecasting engines, and close analytics beyond the Period Close dashboard.
 7. Operational dashboards, analytics exports, and cross-module governance reporting that consume the ERP-10-03 readiness foundation.
 
 ## Guardrails

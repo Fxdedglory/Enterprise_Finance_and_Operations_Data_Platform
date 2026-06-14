@@ -36,7 +36,7 @@ Planning & Analytics
 
 Each taxonomy entry maps a module/domain/workflow/action/record type to lifecycle status semantics, source workflow expectations, source operation expectations, and an analytics subject area.
 
-ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics; forecasting, rolling forecasts, workforce planning integration, and external BI/warehouse integration remain out of scope.
+ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics. ERP-12-02 adds Planning & Analytics coverage for `forecast_version`, `forecast_line`, `forecast_assumption`, and read-only Forecast vs Budget/Actual report semantics; rolling forecasts, workforce planning integration, external forecasting engines, ML forecasting, and external BI/warehouse integration remain out of scope.
 
 ## APIs
 

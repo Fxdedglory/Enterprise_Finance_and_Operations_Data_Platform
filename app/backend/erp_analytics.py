@@ -342,6 +342,17 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         amount_fields=("total_budget_amount",),
     ),
     ERPRecordDataset(
+        "forecast_versions.csv",
+        "forecast_version",
+        "forecast_version_id",
+        ("forecast_version_code",),
+        "Planning & Analytics",
+        "Planning & Analytics",
+        "Forecast Versions",
+        valid_statuses=_statuses("Draft", "Pending Approval", "Approved", "Active", "Locked", "Rejected", "Archived"),
+        amount_fields=("total_forecast_amount",),
+    ),
+    ERPRecordDataset(
         "module_settings.json",
         "module_setting",
         "setting_id",
@@ -367,6 +378,8 @@ CHILD_DATASETS: tuple[ERPRecordDataset, ...] = (
     ERPRecordDataset("bank_statement_lines.csv", "bank_statement_line", "bank_statement_line_id", ("bank_statement_id", "line_number"), "Cash Management", "Cash Management", "Bank Statement Lines", status_field="matched_status", valid_statuses=_statuses("Unmatched", "Matched", "Exception"), amount_fields=("amount", "running_balance"), parent_file_name="bank_statements.csv", parent_id_field="bank_statement_id", parent_record_type="bank_statement"),
     ERPRecordDataset("bank_reconciliation_matches.csv", "bank_reconciliation_match", "bank_reconciliation_match_id", ("bank_reconciliation_id", "bank_statement_line_id", "cash_ledger_entry_id"), "Cash Management", "Cash Management", "Bank Reconciliation Matches", status_field="match_status", valid_statuses=_statuses("Matched", "Reopened", "Voided"), amount_fields=("statement_amount", "ledger_amount", "difference_amount"), parent_file_name="bank_reconciliations.csv", parent_id_field="bank_reconciliation_id", parent_record_type="bank_reconciliation"),
     ERPRecordDataset("budget_lines.csv", "budget_line", "budget_line_id", ("budget_version_id", "period_id", "account_code", "department", "project"), "Planning & Analytics", "Planning & Analytics", "Budget Lines", status_field="line_status", valid_statuses=_statuses("Active", "Voided"), amount_fields=("budget_amount",), parent_file_name="budget_versions.csv", parent_id_field="budget_version_id", parent_record_type="budget_version"),
+    ERPRecordDataset("forecast_lines.csv", "forecast_line", "forecast_line_id", ("forecast_version_id", "period_id", "account_code", "department", "project"), "Planning & Analytics", "Planning & Analytics", "Forecast Lines", status_field="line_status", valid_statuses=_statuses("Active", "Voided"), amount_fields=("forecast_amount", "driver_value", "driver_rate"), parent_file_name="forecast_versions.csv", parent_id_field="forecast_version_id", parent_record_type="forecast_version"),
+    ERPRecordDataset("forecast_assumptions.csv", "forecast_assumption", "forecast_assumption_id", ("forecast_version_id", "assumption_code"), "Planning & Analytics", "Planning & Analytics", "Forecast Assumptions", status_field="status", valid_statuses=_statuses("Active", "Inactive"), amount_fields=("assumption_value",), parent_file_name="forecast_versions.csv", parent_id_field="forecast_version_id", parent_record_type="forecast_version"),
 )
 
 ALL_DATASETS = DATASETS + CHILD_DATASETS
@@ -382,6 +395,7 @@ def default_taxonomy() -> dict[str, Any]:
         "Fixed Assets",
         "Financial Close",
         "Cash Management",
+        "Planning & Analytics",
         "Administration",
         "Reporting",
     ]

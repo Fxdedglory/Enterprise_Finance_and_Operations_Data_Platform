@@ -24,7 +24,7 @@ Validation:
 
 Explicitly not implemented:
 
-- Forecasting.
+- Forecast Management, implemented separately in ERP-12-02 and documented in `ERP_FORECAST_MANAGEMENT.md`.
 - Rolling forecasts.
 - Workforce planning integration.
 - External BI or analytics warehouse integration.

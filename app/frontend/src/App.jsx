@@ -38,6 +38,7 @@ import {
 } from "./BankReconciliationWorkflow.jsx";
 import { BudgetManagementPage } from "./BudgetManagementPage.jsx";
 import { ErpDashboardPage } from "./ErpDashboardPage.jsx";
+import { ForecastManagementPage } from "./ForecastManagementPage.jsx";
 
 function detectAppBasePath() {
   if (typeof window === "undefined") return "";
@@ -107,6 +108,7 @@ const sectionRoutes = {
   "Fixed Assets": "/finance/fixed-assets",
   "Financial Reporting": "/reporting",
   "Budget Management": "/planning/budget-management",
+  "Forecast Management": "/planning/forecast-management",
   "ERP Administration": "/administration",
   "Audit Log": "/administration/audit-log",
   "Simulator Dashboard": "/dashboard",
@@ -150,7 +152,7 @@ const navGroups = [
   },
   { label: "Procurement", items: [["Procurement", PackageSearch]] },
   { label: "Inventory", items: [["Inventory", Boxes]] },
-  { label: "Reporting", items: [["Financial Reporting", ClipboardList], ["Budget Management", ClipboardCheck]] },
+  { label: "Reporting", items: [["Financial Reporting", ClipboardList], ["Budget Management", ClipboardCheck], ["Forecast Management", ClipboardList]] },
   {
     label: "Administration",
     items: [
@@ -3448,7 +3450,7 @@ function domainSummaryKey(section) {
 }
 
 function isErpSection(section) {
-  return section === "ERP Dashboard" || section === "Audit Log" || Boolean(erpPageConfig[section]);
+  return section === "ERP Dashboard" || section === "Audit Log" || section === "Forecast Management" || Boolean(erpPageConfig[section]);
 }
 
 function sectionDescription(section) {
@@ -3458,6 +3460,7 @@ function sectionDescription(section) {
   if (section === "Audit Log") {
     return "Readiness view for workflow operation events captured by the ERP-01 audit foundation.";
   }
+  if (section === "Forecast Management") return "Forecast versions, lines, assumptions, and Forecast vs Budget/Actual.";
   if (erpPageConfig[section]) return erpPageConfig[section].description;
   return "Regenerative medicine manufacturing source system console";
 }
@@ -8956,6 +8959,7 @@ function App() {
             onJournalEntryLineRemove={removeJournalEntryLine}
             onJournalEntryLineAdd={addJournalEntryLine}
             onOpenBudgetManagement={() => navigateToSection("Budget Management")}
+            onOpenForecastManagement={() => navigateToSection("Forecast Management")}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
             onPreviewJournalEntry={previewJournalEntryWorkflow}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
@@ -9115,6 +9119,7 @@ function App() {
             cashPositionLoading={cashPositionLoading}
             cashPositionReport={cashPositionReport}
             onOpenBudgetManagement={() => navigateToSection("Budget Management")}
+            onOpenForecastManagement={() => navigateToSection("Forecast Management")}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -9514,6 +9519,15 @@ function App() {
           <BudgetManagementPage
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
+            onOpenForecastManagement={() => navigateToSection("Forecast Management")}
+            onOpenGeneralLedger={() => navigateToSection("General Ledger")}
+          />
+        )}
+
+        {active === "Forecast Management" && (
+          <ForecastManagementPage
+            onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
+            onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
             onOpenGeneralLedger={() => navigateToSection("General Ledger")}
           />
         )}
@@ -9557,7 +9571,7 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Cash Management" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "ERP Administration" && erpPageConfig[active] && (
+        {active !== "General Ledger" && active !== "Cash Management" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "Budget Management" && active !== "Forecast Management" && active !== "ERP Administration" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -9666,6 +9680,7 @@ function GeneralLedgerPage({
   onJournalEntryLineChange,
   onJournalEntryLineRemove,
   onOpenBudgetManagement,
+  onOpenForecastManagement,
   onOpenFinancialClose,
   onOpenTrialBalance,
   onPreview,
@@ -9715,6 +9730,10 @@ function GeneralLedgerPage({
               <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
                 <ClipboardList size={16} />
                 <span>Budgets</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenForecastManagement} type="button">
+                <ClipboardList size={16} />
+                <span>Forecasts</span>
               </button>
               <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
                 <RefreshCw size={16} />
@@ -19622,6 +19641,7 @@ function FinancialReportingPage({
   onCashPositionReset,
   onCashPositionRun,
   onOpenBudgetManagement,
+  onOpenForecastManagement,
   onOpenCashManagement,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
@@ -19732,6 +19752,7 @@ function FinancialReportingPage({
             onCommit={onFinancialCloseCommit}
             onFormChange={onFinancialCloseFormChange}
             onOpenBudgetManagement={onOpenBudgetManagement}
+            onOpenForecastManagement={onOpenForecastManagement}
             onOpenCashManagement={onOpenCashManagement}
             onPreview={onFinancialClosePreview}
             onRefresh={onFinancialCloseRefresh}
@@ -19763,6 +19784,10 @@ function FinancialReportingPage({
               <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
                 <ClipboardCheck size={16} />
                 <span>Budget vs Actual</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenForecastManagement} type="button">
+                <ClipboardList size={16} />
+                <span>Forecasts</span>
               </button>
               <button className="control-button compact" disabled={incomeStatementLoading} onClick={onIncomeStatementReset} type="button">
                 <RefreshCw size={16} />
@@ -20549,6 +20574,7 @@ function FinancialCloseDashboardPanel({
   onCommit,
   onFormChange,
   onOpenBudgetManagement,
+  onOpenForecastManagement,
   onOpenCashManagement,
   onPreview,
   onRefresh,
@@ -20575,6 +20601,10 @@ function FinancialCloseDashboardPanel({
           <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
             <ClipboardCheck size={16} />
             <span>Open Budget</span>
+          </button>
+          <button className="control-button compact" onClick={onOpenForecastManagement} type="button">
+            <ClipboardList size={16} />
+            <span>Open Forecast</span>
           </button>
           <button className="control-button compact" onClick={onOpenCashManagement} type="button">
             <CircleDollarSign size={16} />

@@ -173,7 +173,7 @@ function budgetVsActualQuery(filters) {
   return query ? `?${query}` : "";
 }
 
-export function BudgetManagementPage({ onOpenFinancialReporting, onOpenGeneralLedger, onOpenFinancialClose }) {
+export function BudgetManagementPage({ onOpenFinancialReporting, onOpenForecastManagement, onOpenGeneralLedger, onOpenFinancialClose }) {
   const [versions, setVersions] = useState([]);
   const [lines, setLines] = useState([]);
   const [accounts, setAccounts] = useState([]);
@@ -531,6 +531,10 @@ export function BudgetManagementPage({ onOpenFinancialReporting, onOpenGeneralLe
               <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
                 <ShieldCheck size={16} />
                 <span>Close View</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenForecastManagement} type="button">
+                <ClipboardList size={16} />
+                <span>Forecasts</span>
               </button>
               <button className="control-button compact primary" disabled={reportLoading} onClick={() => fetchReport(reportFilters)} type="button">
                 <Play size={16} />
