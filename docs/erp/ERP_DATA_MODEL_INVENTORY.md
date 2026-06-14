@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, and the ERP-13 Subledger Posting operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, the ERP-13 Subledger Posting operational files, and the ERP-14 Accounting Configuration diagnostic evidence file, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -427,6 +427,7 @@ source_document_type
 source_document_id
 source_document_number
 exception_code
+diagnostic_check_code
 severity
 exception_summary
 recommended_remediation
@@ -2552,6 +2553,38 @@ source_operation_id
 
 `data/erp/tax_codes.csv`, `numbering_sequences.csv`, `reason_codes.csv`, `posting_rules.csv`, and `currencies.csv` store compact ERP-wide configuration catalogs. Each file includes a generated id, a unique code, configuration-specific fields, `status`, and the standard created/updated/source workflow metadata.
 
+ERP-14 extends `data/erp/posting_rules.csv` with optional accounting setup columns while keeping older compact records compatible.
+
+Posting rule fields:
+
+```text
+posting_rule_id
+rule_code
+rule_name
+module
+workflow
+source_document_type
+accounting_event
+debit_account_code
+credit_account_code
+offset_account_code
+clearing_account_code
+control_account_code
+gain_account_code
+loss_account_code
+cash_account_code
+priority
+status
+effective_date
+retired_date
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
 `data/erp/module_settings.json` stores a JSON array of typed module settings with these fields:
 
 ```text
@@ -2575,7 +2608,7 @@ Validation contract:
 - Module settings are unique by `module` plus `setting_key`.
 - Currency values normalize to uppercase and must be three alphabetic characters.
 - Threshold, tax, discount, due-day, numbering, padding, and decimal-place values must be nonnegative numeric values.
-- Posting rules validate debit and credit account codes against Active posting Chart of Accounts records.
+- Posting rules validate supplied account-role columns against Active posting Chart of Accounts records.
 - Helper surfaces return Active records only and exclude Retired configuration records.
 
 ERP-10-01 intentionally did not retrofit existing domain workflows to consume these helpers. RBAC enforcement was added later in ERP-10-02.
@@ -2661,6 +2694,7 @@ Some roadmap domain files are not present yet.
 | `data/erp/depreciation_schedule_lines.csv` | Present | None found |
 | `data/erp/fixed_asset_transfers.csv` | Present | None found |
 | `data/erp/fixed_asset_disposals.csv` | Present | None found |
+| `data/erp/accounting_configuration_diagnostics.csv` | Present | None found |
 | `data/erp/approval_rules.csv` | Present | None found |
 | `data/erp/payment_terms.csv` | Present | Vendor/customer/payment terms fields in simulator records |
 | `data/erp/tax_codes.csv` | Present | Tax amount fields in invoice/order records |
@@ -3081,6 +3115,67 @@ Calculation contract:
 - Revenue, Liability, and Equity actuals use credit minus debit; Asset, Expense, and other account types use debit minus credit.
 - Variance percentages handle zero denominators safely.
 - Report reads do not mutate forecast, budget, or GL data, and do not append workflow audit events.
+
+## ERP-14-01 Accounting Configuration Diagnostics Files
+
+`data/erp/accounting_configuration_diagnostics.csv` stores committed setup diagnostic evidence. It is written only by the confirmed Accounting Configuration diagnostics commit endpoint. Live diagnostics, coverage, resolver, and preview calls do not persist rows.
+
+Fields:
+
+```text
+accounting_diagnostic_id
+diagnostic_run_number
+module
+domain
+workflow
+source_document_type
+accounting_event
+severity
+status
+check_code
+check_name
+required_account_role
+configured_account_code
+configured_account_name
+account_valid
+issue_summary
+recommended_remediation
+evidence_reference
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported diagnostic severities:
+
+```text
+Pass
+Warning
+Hard Blocker
+```
+
+Supported diagnostic statuses:
+
+```text
+Ready
+Needs Configuration
+Invalid Configuration
+Not Applicable
+```
+
+Diagnostic inputs:
+
+```text
+data/erp/posting_rules.csv
+data/erp/chart_of_accounts.csv
+data/erp/bank_accounts.csv
+data/erp/items.csv
+data/erp/fixed_assets.csv
+data/erp/fixed_asset_disposals.csv
+```
+
+Committed diagnostic rows include `source_workflow = Accounting Configuration Diagnostics` and the audit `source_operation_id` created for the commit. The analytics taxonomy reads this file as record type `accounting_configuration_diagnostic` under Administration / Accounting Configuration Diagnostics.
 
 ## Data Model Recommendation
 

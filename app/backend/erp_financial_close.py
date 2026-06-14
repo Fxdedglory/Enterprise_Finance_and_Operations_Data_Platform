@@ -148,6 +148,7 @@ class FinancialCloseService:
         inventory_valuation_service: InventoryValuationService | None = None,
         fixed_asset_reports_service: FixedAssetReportsService | None = None,
         subledger_posting_service: Any | None = None,
+        accounting_configuration_service: Any | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.runs_path = runs_path
@@ -168,6 +169,7 @@ class FinancialCloseService:
         self.inventory_valuation_service = inventory_valuation_service or InventoryValuationService()
         self.fixed_asset_reports_service = fixed_asset_reports_service
         self.subledger_posting_service = subledger_posting_service
+        self.accounting_configuration_service = accounting_configuration_service
         self.workflow_operations_path = workflow_operations_path
         self.ensure_close_files()
 
@@ -426,6 +428,7 @@ class FinancialCloseService:
         checks: list[dict[str, Any]] = []
         checks.extend(self._gl_checks(fiscal_year, period_id, period))
         checks.extend(self._subledger_posting_checks(fiscal_year, period_id))
+        checks.extend(self._accounting_configuration_checks())
         checks.extend(self._ap_checks(period))
         checks.extend(self._ar_checks(period))
         checks.extend(self._inventory_checks(period))
@@ -562,6 +565,39 @@ class FinancialCloseService:
                 hard_exception_count,
                 f"{hard_exception_count} hard Subledger Posting exception(s) require remediation.",
                 "data/erp/subledger_posting_exceptions.csv",
+            ),
+        ]
+
+    def _accounting_configuration_checks(self) -> list[dict[str, Any]]:
+        if self.accounting_configuration_service is None:
+            return []
+        try:
+            readiness = self.accounting_configuration_service.accounting_configuration_close_readiness_helper()
+        except HTTPException as exc:
+            return [self._exception_check("ACCTCFG_CLOSE_READINESS", "Administration", "Accounting Configuration", exc)]
+        hard_count = int(readiness.get("hard_blocker_count", 0))
+        warning_count = int(readiness.get("warning_count", 0))
+        modules = ", ".join(readiness.get("modules_checked", []))
+        return [
+            self._check(
+                "ACCTCFG_HARD_BLOCKERS",
+                "Administration",
+                "Accounting Configuration",
+                "No hard Accounting Configuration blockers",
+                "Hard Blocker" if hard_count else "Pass",
+                hard_count,
+                f"{hard_count} hard accounting configuration blocker(s) across {modules or 'configured modules'}.",
+                "GET /api/erp/admin/accounting-configuration/diagnostics",
+            ),
+            self._check(
+                "ACCTCFG_WARNINGS",
+                "Administration",
+                "Accounting Configuration",
+                "Accounting Configuration optional gaps reviewed",
+                "Warning" if warning_count else "Pass",
+                warning_count,
+                f"{warning_count} optional or future accounting configuration warning(s) remain.",
+                "GET /api/erp/admin/accounting-configuration/coverage",
             ),
         ]
 

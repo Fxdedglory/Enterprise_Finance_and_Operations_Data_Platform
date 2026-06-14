@@ -49,6 +49,10 @@ PERMISSIONS = [
         "description": "Commit ERP Administration configuration changes.",
     },
     {
+        "permission": "accounting.configuration.run",
+        "description": "Run Accounting Configuration diagnostics evidence commits.",
+    },
+    {
         "permission": "financial_close.commit",
         "description": "Commit financial close readiness, soft close, and final close actions.",
     },
@@ -117,6 +121,7 @@ ROLES: list[dict[str, Any]] = [
         "description": "Administration configuration owner with audit visibility.",
         "permissions": [
             "admin.configuration",
+            "accounting.configuration.run",
             "audit_log.read",
             "budget.approve",
             "budget.post",
@@ -140,6 +145,7 @@ ROLES: list[dict[str, Any]] = [
         "description": "General Ledger approval, posting, financial close, and reporting owner.",
         "permissions": [
             "audit_log.read",
+            "accounting.configuration.run",
             "budget.approve",
             "budget.post",
             "budget.void.reverse",
@@ -323,6 +329,11 @@ class ERPAuthorizationService:
 
         area = parts[2]
         if area == "admin":
+            if (
+                normalized_path.startswith("/api/erp/admin/accounting-configuration/diagnostics/")
+                and normalized_path.endswith("/commit")
+            ):
+                return "accounting.configuration.run"
             return "admin.configuration"
         if area == "financial-close":
             return "financial_close.commit"

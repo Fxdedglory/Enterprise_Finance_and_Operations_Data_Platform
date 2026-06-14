@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-13-02",
+  "version": "ERP-14-01",
   "subject_areas": [
     "GL",
     "AP",
@@ -299,6 +299,19 @@
       "source_workflow_semantics": "Configuration records identify the administration workflow source.",
       "source_operation_id_semantics": "Configuration analytics should trace settings and catalogs to audit operations.",
       "analytics_category": "configuration",
+      "analytics_subject_area": "Administration"
+    },
+    {
+      "module": "ERP",
+      "domain": "Administration",
+      "workflow": "Accounting Configuration Diagnostics",
+      "action": "workflow_commit",
+      "record_type": "accounting_configuration_diagnostic",
+      "record_id_field_expectations": "accounting_diagnostic_id",
+      "lifecycle_status_semantics": ["Ready", "Needs Configuration", "Invalid Configuration", "Not Applicable"],
+      "source_workflow_semantics": "Diagnostic evidence records identify the Accounting Configuration Diagnostics workflow source.",
+      "source_operation_id_semantics": "source_operation_id links each persisted diagnostic row to the commit audit event.",
+      "analytics_category": "configuration_diagnostics",
       "analytics_subject_area": "Administration"
     },
     {

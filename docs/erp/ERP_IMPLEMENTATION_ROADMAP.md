@@ -60,6 +60,7 @@ Already present:
 - ERP-10-03 Analytics Readiness foundation with `data/erp/analytics_event_taxonomy.json`, read-only analytics APIs, normalized workflow event reads, data-quality checks, record lineage lookup, module coverage scoring, and ERP Administration Analytics Readiness UI.
 - ERP-11-01 Cash Management foundation with Bank Accounts, Cash Ledger, Cash Position report, Chart of Accounts validation, Fiscal Period posting eligibility, AP/AR helper references, RBAC permissions, analytics taxonomy coverage, and Cash Management UI.
 - ERP-11-02 Bank Reconciliation workflow with Bank Statements, Bank Reconciliations, exact/manual matching, approval/post/reopen controls, Bank Reconciliation Status report, RBAC permissions, audit append, and Cash Management UI.
+- ERP-14-01 Accounting Configuration Diagnostics with posting rule metadata extension, setup coverage, posting-rule resolver, persisted diagnostic evidence, Subledger Posting diagnostic references, Financial Close blockers/warnings, RBAC, analytics taxonomy, and ERP Administration UI.
 
 Not present yet:
 
@@ -1433,9 +1434,40 @@ Explicitly not implemented in ERP-13-02:
 - Warehouse-specific inventory clearing, lot/batch/serial costing, FIFO/Average Cost operational costing, or receiving-to-inventory integration.
 - Disposal reversal, impairment accounting, posted depreciation reversal, or external accounting integrations.
 
+## ERP-14-01 Accounting Configuration Diagnostics
+
+ERP-14-01 adds Accounting Configuration Integration and Diagnostics as an enterprise hardening layer around Subledger Posting.
+
+Implemented:
+
+- `app/backend/erp_accounting_configuration.py` service with live diagnostics, coverage, posting-rule resolver, non-mutating preview, confirmed commit, audit append, and close-readiness helper behavior.
+- `data/erp/accounting_configuration_diagnostics.csv` diagnostic evidence persistence.
+- Backward-compatible optional posting rule columns for source document type, accounting event, account roles, priority, effective date, and retired date.
+- Active posting-rule lookup by module, workflow, source document type, and accounting event.
+- Chart of Accounts validation for Active posting accounts across posting rules, bank accounts, item accounts, fixed asset accounts, and disposal accounts.
+- Subledger Posting exception and eligible-document readiness references using diagnostic check codes where practical.
+- Financial Close readiness checks for Accounting Configuration hard blockers and warnings.
+- Analytics taxonomy coverage for Administration / Accounting Configuration Diagnostics.
+- RBAC permission `accounting.configuration.run` for diagnostic evidence commits while posting-rule mapping changes remain protected by `admin.configuration`.
+- ERP Administration Accounting Configuration Diagnostics UI with coverage, resolver, filters, preview, commit, remediation, evidence references, and links to Posting Rules and Subledger Posting.
+
+Validation:
+
+- Diagnostic GET endpoints return clean payloads with minimal setup.
+- Diagnostic preview does not mutate data.
+- Diagnostic commit requires `X-Confirm-Generation: true`.
+- Diagnostic commit writes evidence and appends audit.
+- Missing AP/AR posting rules, invalid bank mappings, missing item accounts, invalid inventory adjustment rules, fixed asset/disposal gaps, retired/non-posting accounts, resolver success/miss, RBAC, Financial Close, Analytics, and Subledger Posting diagnostic code behavior are covered by backend tests.
+
+Explicitly not implemented in ERP-14-01:
+
+- Auto-posting inside AP, AR, Cash, Inventory, or Fixed Asset source workflows.
+- External bank, payment, warehouse, accounting, or analytics warehouse integrations.
+- Source workflow rewrites.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

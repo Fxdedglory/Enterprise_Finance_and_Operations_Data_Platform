@@ -111,6 +111,7 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
   const [runs, setRuns] = useState([]);
   const [exceptions, setExceptions] = useState([]);
   const [links, setLinks] = useState([]);
+  const [setupCoverage, setSetupCoverage] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState([]);
@@ -126,16 +127,18 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
     setErrors([]);
     try {
       const query = queryString(filters);
-      const [eligiblePayload, runsPayload, exceptionPayload, linkPayload] = await Promise.all([
+      const [eligiblePayload, runsPayload, exceptionPayload, linkPayload, coveragePayload] = await Promise.all([
         fetchJson(`/api/erp/gl/subledger-posting/eligible-documents${query ? `?${query}` : ""}`),
         fetchJson("/api/erp/gl/subledger-posting/runs"),
         fetchJson("/api/erp/gl/subledger-posting/exceptions"),
         fetchJson("/api/erp/gl/subledger-posting/links"),
+        fetchJson("/api/erp/admin/accounting-configuration/coverage"),
       ]);
       setEligibleDocuments(eligiblePayload.documents ?? []);
       setRuns(runsPayload.runs ?? []);
       setExceptions(exceptionPayload.exceptions ?? []);
       setLinks(linkPayload.links ?? []);
+      setSetupCoverage(coveragePayload.coverage ?? []);
       setMessage("Subledger posting workbench refreshed");
     } catch (error) {
       setErrors(validationErrorsFromPayload(error.payload));
@@ -165,6 +168,14 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
     () => exceptions.filter((exception) => exception.severity === "Hard Error").length,
     [exceptions],
   );
+  const setupReadiness = useMemo(() => {
+    const blockers = setupCoverage.reduce((total, row) => total + Number(row.hard_blocker_count || 0), 0);
+    const warnings = setupCoverage.reduce((total, row) => total + Number(row.warning_count || 0), 0);
+    return {
+      status: blockers ? "Blocked" : warnings ? "Warning" : "Ready",
+      detail: `${blockers} blockers, ${warnings} warnings`,
+    };
+  }, [setupCoverage]);
   const totalReadyAmount = useMemo(
     () => readyDocuments.reduce((total, document) => total + Number(document.debit_total || 0), 0),
     [readyDocuments],
@@ -348,6 +359,7 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
         <MetricCard label="Ready Amount" value={formatMoney(totalReadyAmount)} detail="Unlinked ready debit total" />
         <MetricCard label="Posting Runs" value={runs.length} detail={`${runs.filter((run) => run.status === "Posted").length} posted`} />
         <MetricCard label="Hard Exceptions" value={hardExceptionCount} detail="Block posting commits" />
+        <MetricCard label="Setup Readiness" value={setupReadiness.status} detail={setupReadiness.detail} />
       </section>
 
       {message && <StatusNotice title="Workbench status" message={message} />}
@@ -493,10 +505,11 @@ function EligibleDocumentsTable({ documents }) {
             <th>Source</th>
             <th>Period</th>
             <th>Status</th>
-            <th>Debit</th>
-            <th>Credit</th>
-            <th>Exceptions</th>
-          </tr>
+              <th>Debit</th>
+              <th>Credit</th>
+              <th>Diagnostics</th>
+              <th>Exceptions</th>
+            </tr>
         </thead>
         <tbody>
           {documents.map((document) => (
@@ -512,6 +525,7 @@ function EligibleDocumentsTable({ documents }) {
               </td>
               <td>{formatMoney(document.debit_total)}</td>
               <td>{formatMoney(document.credit_total)}</td>
+              <td>{document.diagnostic_check_codes || "Ready"}</td>
               <td>{document.exception_summary || "None"}</td>
             </tr>
           ))}
@@ -590,6 +604,7 @@ function ExceptionsTable({ exceptions }) {
           <tr>
             <th>Document</th>
             <th>Severity</th>
+            <th>Diagnostic</th>
             <th>Exception</th>
             <th>Remediation</th>
           </tr>
@@ -604,6 +619,7 @@ function ExceptionsTable({ exceptions }) {
               <td>
                 <StatusBadge status={exception.severity} />
               </td>
+              <td>{exception.diagnostic_check_code || "Unmapped"}</td>
               <td>{exception.exception_summary}</td>
               <td>{exception.recommended_remediation}</td>
             </tr>

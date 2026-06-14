@@ -36,6 +36,7 @@ import {
   BankStatementsTable,
   CashLedgerEntryModal,
 } from "./BankReconciliationWorkflow.jsx";
+import { AccountingConfigurationDiagnosticsSection } from "./AccountingConfigurationDiagnosticsSection.jsx";
 import { BudgetManagementPage } from "./BudgetManagementPage.jsx";
 import { ErpDashboardPage } from "./ErpDashboardPage.jsx";
 import { ForecastManagementPage } from "./ForecastManagementPage.jsx";
@@ -8975,6 +8976,7 @@ function App() {
             onJournalEntryLineAdd={addJournalEntryLine}
             onOpenBudgetManagement={() => navigateToSection("Budget Management")}
             onOpenForecastManagement={() => navigateToSection("Forecast Management")}
+            onOpenAdministration={() => navigateToSection("ERP Administration")}
             onPreviewFiscalPeriod={previewFiscalPeriodWorkflow}
             onPreviewJournalEntry={previewJournalEntryWorkflow}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
@@ -9136,6 +9138,7 @@ function App() {
             onOpenBudgetManagement={() => navigateToSection("Budget Management")}
             onOpenForecastManagement={() => navigateToSection("Forecast Management")}
             onOpenSubledgerPosting={() => navigateToSection("Subledger Posting")}
+            onOpenAdministration={() => navigateToSection("ERP Administration")}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -9582,6 +9585,7 @@ function App() {
             onFormChange={updateAdminConfigForm}
             onPreview={previewAdminConfigWorkflow}
             onRefresh={loadAdminConfig}
+            onNavigate={navigateToSection}
             onStatusChange={openAdminConfigStatus}
             preview={adminConfigPreview}
             records={adminConfigRecords}
@@ -9699,6 +9703,7 @@ function GeneralLedgerPage({
   onJournalEntryLineRemove,
   onOpenBudgetManagement,
   onOpenForecastManagement,
+  onOpenAdministration,
   onOpenFinancialClose,
   onOpenTrialBalance,
   onPreview,
@@ -9752,6 +9757,10 @@ function GeneralLedgerPage({
               <button className="control-button compact" onClick={onOpenForecastManagement} type="button">
                 <ClipboardList size={16} />
                 <span>Forecasts</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenAdministration} type="button">
+                <ClipboardCheck size={16} />
+                <span>Accounting Config</span>
               </button>
               <button className="control-button compact" disabled={busy} onClick={onRefresh} type="button">
                 <RefreshCw size={16} />
@@ -19672,6 +19681,7 @@ function FinancialReportingPage({
   onOpenForecastManagement,
   onOpenCashManagement,
   onOpenSubledgerPosting,
+  onOpenAdministration,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -19784,6 +19794,7 @@ function FinancialReportingPage({
             onOpenForecastManagement={onOpenForecastManagement}
             onOpenCashManagement={onOpenCashManagement}
             onOpenSubledgerPosting={onOpenSubledgerPosting}
+            onOpenAdministration={onOpenAdministration}
             onPreview={onFinancialClosePreview}
             onRefresh={onFinancialCloseRefresh}
             passes={closePasses}
@@ -20607,6 +20618,7 @@ function FinancialCloseDashboardPanel({
   onOpenForecastManagement,
   onOpenCashManagement,
   onOpenSubledgerPosting,
+  onOpenAdministration,
   onPreview,
   onRefresh,
   passes,
@@ -20644,6 +20656,10 @@ function FinancialCloseDashboardPanel({
           <button className="control-button compact" onClick={onOpenSubledgerPosting} type="button">
             <ClipboardList size={16} />
             <span>Posting Workbench</span>
+          </button>
+          <button className="control-button compact" onClick={onOpenAdministration} type="button">
+            <ClipboardCheck size={16} />
+            <span>Accounting Config</span>
           </button>
           <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
             <RefreshCw size={16} />
@@ -24723,6 +24739,7 @@ function ErpAdministrationPage({
   onFormChange,
   onPreview,
   onRefresh,
+  onNavigate,
   onStatusChange,
   preview,
   records,
@@ -24775,6 +24792,11 @@ function ErpAdministrationPage({
         <RolePermissionMatrix activeRole={role} />
 
         <AnalyticsReadinessSection analytics={analytics} role={role} />
+
+        <AccountingConfigurationDiagnosticsSection
+          onOpenPostingRules={() => onCreate("posting-rules")}
+          onOpenSubledgerPosting={() => onNavigate?.("Subledger Posting")}
+        />
 
         {adminConfigAreas.map((area) => (
           <AdminConfigSection

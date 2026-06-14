@@ -1,6 +1,6 @@
 # ERP Subledger to GL Posting
 
-ERP-13-01 added the General Ledger Subledger Posting Workbench. ERP-13-02 extends it to Inventory Transactions and Fixed Asset Disposals.
+ERP-13-01 added the General Ledger Subledger Posting Workbench. ERP-13-02 extends it to Inventory Transactions and Fixed Asset Disposals. ERP-14-01 adds Accounting Configuration diagnostics so posting setup gaps can be found before run creation and referenced by posting exceptions.
 
 Implemented scope:
 
@@ -12,6 +12,8 @@ Implemented scope:
 - Duplicate posting prevention through `subledger_gl_links.csv`.
 - Financial Close readiness helpers for unlinked eligible source documents and hard posting exceptions.
 - Analytics readiness coverage for General Ledger Subledger Posting.
+- Setup readiness coverage from Accounting Configuration diagnostics.
+- Diagnostic check code references on eligible documents and persisted posting exceptions where setup failures can be mapped.
 
 Supported source document accounting:
 
@@ -35,6 +37,7 @@ Controls:
 - Every create, post, and cancel commit appends a General Ledger / Subledger Posting event to `metadata/workflow_operations.json`.
 - `subledger_gl_links.csv` is the duplicate-posting control and is excluded from eligible document discovery by default.
 - Source workflows do not auto-post. Inventory and Fixed Asset pages now link users to the Subledger Posting Workbench after source posting.
+- Accounting Configuration diagnostics do not mutate source documents; they only read setup and persist diagnostic evidence when explicitly committed.
 
 Explicitly not implemented:
 

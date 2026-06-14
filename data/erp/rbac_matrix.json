@@ -15,6 +15,7 @@
     "post",
     "void.reverse",
     "admin.configuration",
+    "accounting.configuration.run",
     "financial_close.commit",
     "budget.workflow.commit",
     "budget.approve",
@@ -39,6 +40,7 @@
       "role": "ERP Admin",
       "permissions": [
         "admin.configuration",
+        "accounting.configuration.run",
         "audit_log.read",
         "budget.approve",
         "budget.post",
@@ -61,6 +63,7 @@
       "role": "Controller",
       "permissions": [
         "audit_log.read",
+        "accounting.configuration.run",
         "budget.approve",
         "budget.post",
         "budget.void.reverse",

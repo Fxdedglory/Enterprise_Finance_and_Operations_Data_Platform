@@ -126,6 +126,7 @@ SUBLEDGER_POSTING_EXCEPTION_FIELDS = [
     "source_document_id",
     "source_document_number",
     "exception_code",
+    "diagnostic_check_code",
     "severity",
     "exception_summary",
     "recommended_remediation",
@@ -875,6 +876,9 @@ class SubledgerPostingService:
                     "posting_status": posting_status,
                     "exception_count": len(accounting["exceptions"]),
                     "exception_summary": "; ".join(item["exception_summary"] for item in accounting["exceptions"]),
+                    "diagnostic_check_codes": ", ".join(
+                        item.get("diagnostic_check_code", "") for item in accounting["exceptions"] if item.get("diagnostic_check_code")
+                    ),
                 }
             )
         return sorted(documents, key=lambda item: (item["source_document_type"], item["source_document_number"]))
@@ -1473,6 +1477,7 @@ class SubledgerPostingService:
             "source_document_id": document["source_document_id"],
             "source_document_number": document["source_document_number"],
             "exception_code": exception["exception_code"],
+            "diagnostic_check_code": exception.get("diagnostic_check_code", ""),
             "severity": exception["severity"],
             "exception_summary": exception["exception_summary"],
             "recommended_remediation": exception["recommended_remediation"],
@@ -1637,12 +1642,53 @@ class SubledgerPostingService:
 
     @staticmethod
     def _exception(code: str, severity: str, summary: str, remediation: str) -> dict[str, Any]:
+        diagnostic_check_code = SubledgerPostingService._diagnostic_check_code(summary)
+        if diagnostic_check_code:
+            remediation = f"{remediation} Review Accounting Configuration diagnostic {diagnostic_check_code}."
         return {
             "exception_code": code,
+            "diagnostic_check_code": diagnostic_check_code,
             "severity": severity,
             "exception_summary": summary,
             "recommended_remediation": remediation,
         }
+
+    @staticmethod
+    def _diagnostic_check_code(summary: str) -> str:
+        normalized = summary.lower()
+        if "ap liability" in normalized:
+            return "ACCTCFG_AP_INVOICE_LIABILITY"
+        if "ap payment" in normalized or "payment posting rule" in normalized:
+            return "ACCTCFG_AP_PAYMENT_CASH"
+        if "ar control" in normalized and "cash receipt" in normalized:
+            return "ACCTCFG_AR_CASH_RECEIPT_CONTROL"
+        if "ar control" in normalized:
+            return "ACCTCFG_AR_INVOICE_RECEIVABLE"
+        if "cash receipt" in normalized:
+            return "ACCTCFG_AR_CASH_RECEIPT_CASH"
+        if "cash ledger" in normalized:
+            return "ACCTCFG_CASH_LEDGER_RECEIPT"
+        if "depreciation expense" in normalized:
+            return "ACCTCFG_FA_DEPRECIATION_EXPENSE"
+        if "accumulated depreciation" in normalized:
+            return "ACCTCFG_FA_ACCUM_DEPRECIATION"
+        if "receipt" in normalized:
+            return "ACCTCFG_INV_RECEIPT"
+        if "issue" in normalized or "cogs" in normalized:
+            return "ACCTCFG_INV_ISSUE"
+        if "increase" in normalized or "gain" in normalized:
+            return "ACCTCFG_INV_ADJUSTMENT_GAIN"
+        if "decrease" in normalized or "loss" in normalized:
+            return "ACCTCFG_INV_ADJUSTMENT_LOSS"
+        if "fixed asset cost" in normalized:
+            return "ACCTCFG_FA_DISPOSAL_ASSET_COST"
+        if "gain loss" in normalized:
+            return "ACCTCFG_FA_DISPOSAL_GAIN_LOSS"
+        if "cash or receivable" in normalized:
+            return "ACCTCFG_FA_DISPOSAL_CASH_RECEIVABLE"
+        if "gl account" in normalized or "posting rule" in normalized:
+            return "ACCTCFG_POSTING_ACCOUNT_VALIDITY"
+        return ""
 
     def _posting_rule(self, module: str, workflow: str) -> dict[str, Any] | None:
         candidates = [

@@ -50,6 +50,17 @@ ADMIN_METADATA_FIELDS = [
     "source_operation_id",
 ]
 
+POSTING_RULE_ACCOUNT_FIELDS = [
+    "debit_account_code",
+    "credit_account_code",
+    "offset_account_code",
+    "clearing_account_code",
+    "control_account_code",
+    "gain_account_code",
+    "loss_account_code",
+    "cash_account_code",
+]
+
 
 @dataclass(frozen=True)
 class AdminConfigDefinition:
@@ -182,9 +193,20 @@ CONFIG_DEFINITIONS = {
             "rule_code",
             "module",
             "workflow",
+            "source_document_type",
+            "accounting_event",
             "debit_account_code",
             "credit_account_code",
+            "offset_account_code",
+            "clearing_account_code",
+            "control_account_code",
+            "gain_account_code",
+            "loss_account_code",
+            "cash_account_code",
+            "priority",
             "status",
+            "effective_date",
+            "retired_date",
             *ADMIN_METADATA_FIELDS,
         ],
         unique_fields=["rule_code"],
@@ -258,6 +280,15 @@ class AdminConfigRecordRequest(BaseModel):
     reason_type: Any = ""
     debit_account_code: Any = ""
     credit_account_code: Any = ""
+    offset_account_code: Any = ""
+    clearing_account_code: Any = ""
+    control_account_code: Any = ""
+    gain_account_code: Any = ""
+    loss_account_code: Any = ""
+    cash_account_code: Any = ""
+    source_document_type: Any = ""
+    accounting_event: Any = ""
+    priority: Any = ""
     currency_code: Any = ""
     currency_name: Any = ""
     decimal_places: Any = ""
@@ -528,15 +559,26 @@ class AdminConfigService:
             records = [record for record in records if record["workflow"].lower() == workflow.lower()]
         return records
 
-    def get_posting_rule(self, module: str, workflow: str) -> dict[str, Any] | None:
-        return next(
-            (
-                record
-                for record in self._active_records("posting-rules")
-                if record["module"].lower() == module.lower() and record["workflow"].lower() == workflow.lower()
-            ),
-            None,
-        )
+    def get_posting_rule(
+        self,
+        module: str,
+        workflow: str,
+        source_document_type: str = "",
+        accounting_event: str = "",
+    ) -> dict[str, Any] | None:
+        candidates = self._matching_posting_rules(module, workflow, source_document_type, accounting_event)
+        return candidates[0] if candidates else None
+
+    def get_posting_rules(
+        self,
+        module: str = "",
+        workflow: str = "",
+        source_document_type: str = "",
+        accounting_event: str = "",
+    ) -> list[dict[str, Any]]:
+        if not any([module, workflow, source_document_type, accounting_event]):
+            return self._active_records("posting-rules")
+        return self._matching_posting_rules(module, workflow, source_document_type, accounting_event)
 
     def get_approval_rule_for_amount(
         self,
@@ -629,7 +671,7 @@ class AdminConfigService:
                 return self._format_decimal(raw)
             except ValueError:
                 return raw
-        if field in {"due_days", "discount_days", "next_number", "padding", "decimal_places"} and raw:
+        if field in {"due_days", "discount_days", "next_number", "padding", "decimal_places", "priority"} and raw:
             try:
                 return str(self._parse_int(raw))
             except ValueError:
@@ -670,7 +712,7 @@ class AdminConfigService:
     def _validate_numeric_fields(self, definition: AdminConfigDefinition, record: dict[str, Any]) -> list[dict[str, Any]]:
         errors: list[dict[str, Any]] = []
         nonnegative_decimal_fields = ["threshold_amount", "tax_rate", "discount_percent"]
-        nonnegative_int_fields = ["due_days", "discount_days", "next_number", "padding", "decimal_places"]
+        nonnegative_int_fields = ["due_days", "discount_days", "next_number", "padding", "decimal_places", "priority"]
         for field in nonnegative_decimal_fields:
             if field in definition.fields and record.get(field):
                 try:
@@ -698,11 +740,44 @@ class AdminConfigService:
     def _validate_posting_rule_accounts(self, record: dict[str, Any]) -> list[dict[str, Any]]:
         errors: list[dict[str, Any]] = []
         active_posting_codes = self._active_posting_account_codes()
-        for field in ["debit_account_code", "credit_account_code"]:
+        for field in POSTING_RULE_ACCOUNT_FIELDS:
             value = record.get(field, "")
             if value and value.lower() not in active_posting_codes:
                 errors.append(validation_error(field=field, code="invalid_account", message=f"{field} must reference an Active posting account."))
         return errors
+
+    def _matching_posting_rules(
+        self,
+        module: str,
+        workflow: str,
+        source_document_type: str = "",
+        accounting_event: str = "",
+    ) -> list[dict[str, Any]]:
+        wanted_module = module.strip().lower()
+        wanted_workflow = workflow.strip().lower()
+        wanted_source = source_document_type.strip().lower()
+        wanted_event = accounting_event.strip().lower()
+        candidates = []
+        for record in self._active_records("posting-rules"):
+            if wanted_module and record.get("module", "").lower() != wanted_module:
+                continue
+            if wanted_workflow and record.get("workflow", "").lower() != wanted_workflow:
+                continue
+            record_source = record.get("source_document_type", "").lower()
+            record_event = record.get("accounting_event", "").lower()
+            if wanted_source and record_source and record_source != wanted_source:
+                continue
+            if wanted_event and record_event and record_event != wanted_event:
+                continue
+            specificity = sum(
+                [
+                    bool(record_source and wanted_source and record_source == wanted_source),
+                    bool(record_event and wanted_event and record_event == wanted_event),
+                ]
+            )
+            candidates.append((specificity, self._parse_int(record.get("priority") or "0"), record))
+        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [record for _, _, record in candidates]
 
     def _validate_status_change(self, current: dict[str, Any], target_status: str) -> list[dict[str, Any]]:
         errors: list[dict[str, Any]] = []

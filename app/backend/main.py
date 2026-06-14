@@ -20,6 +20,10 @@ from pydantic import BaseModel, Field
 
 from app.backend.adls_smoke import CONFIRMATION_PHRASE, run_adls_smoke_upload
 from app.backend.config import Settings, get_settings
+from app.backend.erp_accounting_configuration import (
+    AccountingConfigurationService,
+    AccountingDiagnosticsRequest,
+)
 from app.backend.erp_admin_config import (
     AdminConfigRecordRequest,
     AdminConfigService,
@@ -631,6 +635,10 @@ trial_balance_service = TrialBalanceService()
 gl_reports_service = GLReportsService()
 financial_statements_service = FinancialStatementsService()
 admin_config_service = AdminConfigService()
+accounting_configuration_service = AccountingConfigurationService(
+    admin_config_service=admin_config_service,
+    accounts_service=chart_accounts_service,
+)
 vendor_management_service = VendorManagementService()
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
@@ -739,6 +747,7 @@ financial_close_service = FinancialCloseService(
     inventory_valuation_service=inventory_valuation_service,
     fixed_asset_reports_service=fixed_asset_reports_service,
     subledger_posting_service=subledger_posting_service,
+    accounting_configuration_service=accounting_configuration_service,
 )
 rbac_service = ERPAuthorizationService()
 rbac_service.ensure_matrix_file()
@@ -2085,6 +2094,67 @@ def admin_currencies() -> dict[str, Any]:
 @app.get("/api/erp/admin/module-settings")
 def admin_module_settings() -> dict[str, Any]:
     return admin_config_service.list_records("module-settings")
+
+
+@app.get("/api/erp/admin/accounting-configuration/diagnostics")
+def admin_accounting_configuration_diagnostics(
+    module: str = "",
+    workflow: str = "",
+    source_document_type: str = "",
+    severity: str = "",
+    status: str = "",
+) -> dict[str, Any]:
+    return accounting_configuration_service.diagnostics(
+        module=module,
+        workflow=workflow,
+        source_document_type=source_document_type,
+        severity=severity,
+        status=status,
+    )
+
+
+@app.get("/api/erp/admin/accounting-configuration/coverage")
+def admin_accounting_configuration_coverage(
+    module: str = "",
+    workflow: str = "",
+    source_document_type: str = "",
+) -> dict[str, Any]:
+    return accounting_configuration_service.coverage(
+        module=module,
+        workflow=workflow,
+        source_document_type=source_document_type,
+    )
+
+
+@app.get("/api/erp/admin/accounting-configuration/posting-rule-resolver")
+def admin_accounting_configuration_posting_rule_resolver(
+    module: str = "",
+    workflow: str = "",
+    source_document_type: str = "",
+    accounting_event: str = "",
+) -> dict[str, Any]:
+    return accounting_configuration_service.posting_rule_resolver(
+        module=module,
+        workflow=workflow,
+        source_document_type=source_document_type,
+        accounting_event=accounting_event,
+    )
+
+
+@app.post("/api/erp/admin/accounting-configuration/diagnostics/preview")
+def admin_accounting_configuration_diagnostics_preview(request: AccountingDiagnosticsRequest) -> dict[str, Any]:
+    return accounting_configuration_service.preview_run(request)
+
+
+@app.post("/api/erp/admin/accounting-configuration/diagnostics/commit")
+def admin_accounting_configuration_diagnostics_commit(
+    request: AccountingDiagnosticsRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return accounting_configuration_service.commit_run(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
 
 
 @app.post("/api/erp/admin/{config_area}/preview")
