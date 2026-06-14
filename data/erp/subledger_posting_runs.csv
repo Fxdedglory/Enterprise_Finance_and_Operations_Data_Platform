@@ -1,0 +1,1 @@
+subledger_posting_run_id,posting_run_number,fiscal_year,period_id,period_number,posting_date,status,source_document_count,ready_document_count,exception_document_count,journal_count,total_debit,total_credit,is_balanced,posted_at,posted_by,voided_at,voided_by,void_reason,notes,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id

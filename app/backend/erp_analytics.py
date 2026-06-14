@@ -95,6 +95,17 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         parent_record_type="journal_entry",
     ),
     ERPRecordDataset(
+        "subledger_posting_runs.csv",
+        "subledger_posting_run",
+        "subledger_posting_run_id",
+        ("posting_run_number",),
+        "GL",
+        "General Ledger",
+        "Subledger Posting",
+        valid_statuses=_statuses("Draft", "Ready", "Exception", "Posted", "Voided", "Canceled"),
+        amount_fields=("total_debit", "total_credit"),
+    ),
+    ERPRecordDataset(
         "vendors.csv",
         "vendor",
         "vendor_id",
@@ -380,6 +391,9 @@ CHILD_DATASETS: tuple[ERPRecordDataset, ...] = (
     ERPRecordDataset("budget_lines.csv", "budget_line", "budget_line_id", ("budget_version_id", "period_id", "account_code", "department", "project"), "Planning & Analytics", "Planning & Analytics", "Budget Lines", status_field="line_status", valid_statuses=_statuses("Active", "Voided"), amount_fields=("budget_amount",), parent_file_name="budget_versions.csv", parent_id_field="budget_version_id", parent_record_type="budget_version"),
     ERPRecordDataset("forecast_lines.csv", "forecast_line", "forecast_line_id", ("forecast_version_id", "period_id", "account_code", "department", "project"), "Planning & Analytics", "Planning & Analytics", "Forecast Lines", status_field="line_status", valid_statuses=_statuses("Active", "Voided"), amount_fields=("forecast_amount", "driver_value", "driver_rate"), parent_file_name="forecast_versions.csv", parent_id_field="forecast_version_id", parent_record_type="forecast_version"),
     ERPRecordDataset("forecast_assumptions.csv", "forecast_assumption", "forecast_assumption_id", ("forecast_version_id", "assumption_code"), "Planning & Analytics", "Planning & Analytics", "Forecast Assumptions", status_field="status", valid_statuses=_statuses("Active", "Inactive"), amount_fields=("assumption_value",), parent_file_name="forecast_versions.csv", parent_id_field="forecast_version_id", parent_record_type="forecast_version"),
+    ERPRecordDataset("subledger_posting_run_lines.csv", "subledger_posting_run_line", "subledger_posting_run_line_id", ("subledger_posting_run_id", "line_number"), "GL", "General Ledger", "Subledger Posting Lines", status_field="posting_status", valid_statuses=_statuses("Ready", "Exception", "Posted", "Skipped"), amount_fields=("debit_total", "credit_total"), parent_file_name="subledger_posting_runs.csv", parent_id_field="subledger_posting_run_id", parent_record_type="subledger_posting_run"),
+    ERPRecordDataset("subledger_gl_links.csv", "subledger_gl_link", "subledger_gl_link_id", ("source_document_type", "source_document_id"), "GL", "General Ledger", "Subledger GL Links", status_field="", parent_file_name="subledger_posting_runs.csv", parent_id_field="subledger_posting_run_id", parent_record_type="subledger_posting_run"),
+    ERPRecordDataset("subledger_posting_exceptions.csv", "subledger_posting_exception", "subledger_posting_exception_id", ("subledger_posting_run_id", "source_document_id", "exception_code"), "GL", "General Ledger", "Subledger Posting Exceptions", status_field="severity", valid_statuses=_statuses("Warning", "Hard Error"), parent_file_name="subledger_posting_runs.csv", parent_id_field="subledger_posting_run_id", parent_record_type="subledger_posting_run"),
 )
 
 ALL_DATASETS = DATASETS + CHILD_DATASETS

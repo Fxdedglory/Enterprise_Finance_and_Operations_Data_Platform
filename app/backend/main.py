@@ -196,6 +196,11 @@ from app.backend.erp_receiving import (
     ReceiptVoidRequest,
     ReceivingService,
 )
+from app.backend.erp_subledger_posting import (
+    SubledgerPostingRunActionRequest,
+    SubledgerPostingRunCreateRequest,
+    SubledgerPostingService,
+)
 from app.backend.erp_trial_balance import TrialBalanceFilters, TrialBalanceService
 from app.backend.erp_vendors import (
     VendorCreateRequest,
@@ -723,11 +728,17 @@ fixed_asset_reports_service = FixedAssetReportsService(
     transfers_service=fixed_asset_transfers_service,
     disposals_service=fixed_asset_disposals_service,
 )
+subledger_posting_service = SubledgerPostingService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+    admin_config_service=admin_config_service,
+)
 financial_close_service = FinancialCloseService(
     fiscal_periods_service=fiscal_periods_service,
     trial_balance_service=trial_balance_service,
     inventory_valuation_service=inventory_valuation_service,
     fixed_asset_reports_service=fixed_asset_reports_service,
+    subledger_posting_service=subledger_posting_service,
 )
 rbac_service = ERPAuthorizationService()
 rbac_service.ensure_matrix_file()
@@ -1455,6 +1466,117 @@ def commit_journal_entry_action(
     return journal_entries_service.commit_action(
         journal_id,
         action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/gl/subledger-posting/eligible-documents")
+def list_subledger_posting_eligible_documents(
+    source_module: str = "",
+    source_document_type: str = "",
+    fiscal_year: str = "",
+    period_id: str = "",
+    status: str = "",
+    include_linked: bool = False,
+) -> dict[str, Any]:
+    return subledger_posting_service.eligible_documents(
+        source_module=source_module,
+        source_document_type=source_document_type,
+        fiscal_year=fiscal_year,
+        period_id=period_id,
+        status=status,
+        include_linked=include_linked,
+    )
+
+
+@app.get("/api/erp/gl/subledger-posting/runs")
+def list_subledger_posting_runs() -> dict[str, Any]:
+    return subledger_posting_service.list_runs()
+
+
+@app.get("/api/erp/gl/subledger-posting/runs/{run_id}")
+def get_subledger_posting_run(run_id: str) -> dict[str, Any]:
+    return subledger_posting_service.get_run(run_id)
+
+
+@app.get("/api/erp/gl/subledger-posting/links")
+def list_subledger_posting_links(
+    source_document_type: str = "",
+    source_document_id: str = "",
+) -> dict[str, Any]:
+    return subledger_posting_service.list_links(
+        source_document_type=source_document_type,
+        source_document_id=source_document_id,
+    )
+
+
+@app.get("/api/erp/gl/subledger-posting/exceptions")
+def list_subledger_posting_exceptions(
+    source_document_type: str = "",
+    severity: str = "",
+    run_id: str = "",
+) -> dict[str, Any]:
+    return subledger_posting_service.list_exceptions(
+        source_document_type=source_document_type,
+        severity=severity,
+        run_id=run_id,
+    )
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/preview")
+def preview_create_subledger_posting_run(request: SubledgerPostingRunCreateRequest) -> dict[str, Any]:
+    return subledger_posting_service.preview_create(request)
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/commit")
+def commit_create_subledger_posting_run(
+    request: SubledgerPostingRunCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return subledger_posting_service.commit_create(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/{run_id}/post/preview")
+def preview_post_subledger_posting_run(
+    run_id: str,
+    request: SubledgerPostingRunActionRequest,
+) -> dict[str, Any]:
+    return subledger_posting_service.preview_post(run_id, request)
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/{run_id}/post/commit")
+def commit_post_subledger_posting_run(
+    run_id: str,
+    request: SubledgerPostingRunActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return subledger_posting_service.commit_post(
+        run_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/{run_id}/cancel/preview")
+def preview_cancel_subledger_posting_run(
+    run_id: str,
+    request: SubledgerPostingRunActionRequest,
+) -> dict[str, Any]:
+    return subledger_posting_service.preview_cancel(run_id, request)
+
+
+@app.post("/api/erp/gl/subledger-posting/runs/{run_id}/cancel/commit")
+def commit_cancel_subledger_posting_run(
+    run_id: str,
+    request: SubledgerPostingRunActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return subledger_posting_service.commit_cancel(
+        run_id,
         request,
         confirmation_header=x_confirm_generation,
     )

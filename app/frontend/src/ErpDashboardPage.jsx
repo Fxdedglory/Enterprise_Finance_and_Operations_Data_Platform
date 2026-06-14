@@ -16,6 +16,13 @@ const erpDashboardModules = [
     icon: CircleDollarSign,
   },
   {
+    label: "Subledger Posting",
+    description: "Source-linked AP, AR, Cash, and Fixed Asset posting into GL.",
+    status: "Workbench live",
+    route: "Subledger Posting",
+    icon: ClipboardList,
+  },
+  {
     label: "Budget Management",
     description: "Budget versions, budget lines, approval controls, and Budget vs Actual.",
     status: "Planning live",
@@ -127,13 +134,13 @@ export function ErpDashboardPage({ onNavigate }) {
               ["Preview", "Ready", "Standard preview response shape and hash helpers are available."],
               ["Commit", "Ready", "Commit helpers enforce X-Confirm-Generation: true before audit append."],
               ["Audit", "Ready", "Workflow events append to metadata/workflow_operations.json."],
-              ["Planning", "Active", "Budget and Forecast Management now connect planning versions to posted GL actuals."],
+              ["Posting", "Active", "Subledger sources can create linked Posted GL journals."],
             ]}
           />
         </Panel>
         <Panel title="Transactional Scope" meta="ERP platform">
           <div className="empty-state tall">
-            ERP module pages host modal-first workflows across GL, AP, AR, Procurement, Inventory, Fixed Assets, Cash Management, Administration, Budget Management, and Forecast Management.
+            ERP module pages host modal-first workflows across GL, subledger posting, AP, AR, Procurement, Inventory, Fixed Assets, Cash, Administration, Budget, and Forecast.
           </div>
         </Panel>
       </section>

@@ -39,6 +39,7 @@ import {
 import { BudgetManagementPage } from "./BudgetManagementPage.jsx";
 import { ErpDashboardPage } from "./ErpDashboardPage.jsx";
 import { ForecastManagementPage } from "./ForecastManagementPage.jsx";
+import { SubledgerPostingWorkbenchPage } from "./SubledgerPostingWorkbenchPage.jsx";
 
 function detectAppBasePath() {
   if (typeof window === "undefined") return "";
@@ -100,6 +101,7 @@ function apiUrl(path) {
 const sectionRoutes = {
   "ERP Dashboard": "/erp-dashboard",
   "General Ledger": "/finance/general-ledger",
+  "Subledger Posting": "/finance/subledger-posting",
   "Cash Management": "/finance/cash-management",
   "Accounts Payable": "/finance/accounts-payable",
   "Accounts Receivable": "/finance/accounts-receivable",
@@ -144,6 +146,7 @@ const navGroups = [
     label: "Finance",
     items: [
       ["General Ledger", CircleDollarSign],
+      ["Subledger Posting", ClipboardList],
       ["Cash Management", CircleDollarSign],
       ["Accounts Payable", FileOutput],
       ["Accounts Receivable", UsersRound],
@@ -245,11 +248,19 @@ const sampleConfig = {
 
 const erpPageConfig = {
   "General Ledger": {
-    description: "Maintain accounts, fiscal periods, and journals through modal preview, confirmed commit, and workflow audit events.",
+    description: "Maintain accounts, fiscal periods, journals, and subledger-to-GL posting controls.",
     statusCards: [
       ["Chart of Accounts", "Active", "Create, edit, and status-change workflows use ERP preview and audit controls."],
       ["Fiscal Periods", "Active", "Open, soft-close, close, and explicit reopen controls are audit-backed."],
       ["Journal Entries", "Active", "Draft, approval, reject, post, void, and return-to-draft controls are audit-backed."],
+    ],
+  },
+  "Subledger Posting": {
+    description: "Post source documents to linked GL journals.",
+    statusCards: [
+      ["Eligible Documents", "Active", "Posted source documents are screened for links, rules, accounts, and periods."],
+      ["Posting Runs", "Active", "Preview and commit create balanced, linked Posted journals."],
+      ["Exceptions", "Active", "Hard errors block posting; warnings stay visible."],
     ],
   },
   "Accounts Payable": {
@@ -8808,8 +8819,8 @@ function App() {
         <div className="brand">
           <Database size={22} />
           <div>
-            <strong>ERP Platform</strong>
-            <span>Transactions + Simulator</span>
+              <strong>ERP Platform</strong>
+              <span>Transactions</span>
           </div>
         </div>
         <div className="portfolio-nav" aria-label="Portfolio navigation">
@@ -8878,26 +8889,28 @@ function App() {
             </div>
             <div className="public-dashboard-note">
               {active === "General Ledger"
-                ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "GL: accounts, periods, and journals use preview, commit, CSV persistence, and audit append."
+                : active === "Subledger Posting"
+                ? "Subledger Posting: source documents become linked Posted GL journals."
                 : active === "Cash Management"
-                ? "Cash Management: bank accounts and cash ledger entries use modal preview, confirmed commit, CSV persistence, cash position reporting, and workflow audit append."
+                ? "Cash: bank accounts, ledger entries, cash position, and reconciliation controls are active."
                 : active === "Budget Management"
-                ? "Budget Management: budget versions and lines use modal preview, confirmed commit, CSV persistence, approval controls, and Budget vs Actual reporting."
+                ? "Budget: versions, lines, approvals, and Budget vs Actual are active."
                 : active === "Accounts Payable"
-                ? "Accounts Payable: vendors, AP invoices, and payment runs use modal preview, confirmed commit, CSV persistence, matching/payment controls, and workflow audit append."
+                ? "AP: vendors, invoices, matching, payment runs, and AP reports are active."
                 : active === "Procurement"
-                ? "Procurement: requisitions, purchase orders, and receiving use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                ? "Procurement: requisitions, purchase orders, and receiving use preview and commit."
                 : active === "Inventory"
-                ? "Inventory: item master, warehouses, and inventory transactions use modal preview, confirmed commit, CSV persistence, stock balances, and workflow audit append."
+                ? "Inventory: item, warehouse, transaction, stock, and count workflows are active."
                 : active === "Fixed Assets"
-                ? "Fixed Assets: asset register and acquisition workflows use modal preview, confirmed commit, CSV persistence, capitalization controls, and workflow audit append."
+                ? "Fixed Assets: asset, depreciation, transfer, disposal, and reports are active."
                 : active === "Financial Reporting"
-                ? "Financial Reporting: Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow, Inventory, AP, AR, and Fixed Asset reports read ERP records without workflow audit append."
+                ? "Reporting: posted ERP records feed GL, statement, AP, AR, inventory, cash, and asset reports."
                 : active === "ERP Administration"
-                ? "ERP Administration: configuration records use modal preview, confirmed commit, CSV/JSON persistence, helper lookups, and workflow audit append."
+                ? "Administration: configuration, RBAC, audit, and analytics readiness are active."
                 : isErpSection(active)
-                ? "ERP shell: workflow pages are placeholders until later transactional sprints add modal preview and commit flows."
-                : "Simulator: source-system KPIs and operational views. Write actions are collapsed under Admin controls."}
+                ? "ERP shell: later sprints add more modal workflows."
+                : "Simulator: source KPIs and operational views."}
             </div>
           </div>
         </header>
@@ -8911,6 +8924,8 @@ function App() {
         )}
 
         {active === "ERP Dashboard" && <ErpDashboardPage onNavigate={navigateToSection} />}
+
+        {active === "Subledger Posting" && <SubledgerPostingWorkbenchPage onNavigate={navigateToSection} />}
 
         {active === "General Ledger" && (
           <GeneralLedgerPage

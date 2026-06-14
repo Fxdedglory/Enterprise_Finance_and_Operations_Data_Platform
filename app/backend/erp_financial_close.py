@@ -147,6 +147,7 @@ class FinancialCloseService:
         trial_balance_service: TrialBalanceService | None = None,
         inventory_valuation_service: InventoryValuationService | None = None,
         fixed_asset_reports_service: FixedAssetReportsService | None = None,
+        subledger_posting_service: Any | None = None,
         workflow_operations_path: Path = WORKFLOW_OPERATIONS_PATH,
     ) -> None:
         self.runs_path = runs_path
@@ -166,6 +167,7 @@ class FinancialCloseService:
         self.trial_balance_service = trial_balance_service or TrialBalanceService()
         self.inventory_valuation_service = inventory_valuation_service or InventoryValuationService()
         self.fixed_asset_reports_service = fixed_asset_reports_service
+        self.subledger_posting_service = subledger_posting_service
         self.workflow_operations_path = workflow_operations_path
         self.ensure_close_files()
 
@@ -423,6 +425,7 @@ class FinancialCloseService:
     def _build_checks(self, fiscal_year: str, period_id: str, period: dict[str, Any] | None) -> list[dict[str, Any]]:
         checks: list[dict[str, Any]] = []
         checks.extend(self._gl_checks(fiscal_year, period_id, period))
+        checks.extend(self._subledger_posting_checks(fiscal_year, period_id))
         checks.extend(self._ap_checks(period))
         checks.extend(self._ar_checks(period))
         checks.extend(self._inventory_checks(period))
@@ -518,6 +521,41 @@ class FinancialCloseService:
             )
         )
         return checks
+
+    def _subledger_posting_checks(self, fiscal_year: str, period_id: str) -> list[dict[str, Any]]:
+        if self.subledger_posting_service is None:
+            return []
+        try:
+            readiness = self.subledger_posting_service.subledger_posting_close_readiness_helper(
+                fiscal_year=fiscal_year,
+                period_id=period_id,
+            )
+        except HTTPException as exc:
+            return [self._exception_check("GL_SUBLEDGER_POSTING_READY", "General Ledger", "Subledger Posting", exc)]
+        unposted_count = int(readiness.get("unposted_document_count", 0))
+        hard_exception_count = int(readiness.get("hard_exception_count", 0))
+        return [
+            self._check(
+                "GL_SUBLEDGER_UNPOSTED_DOCUMENTS",
+                "General Ledger",
+                "Subledger Posting",
+                "Source-linked subledger documents posted to GL",
+                "Warning" if unposted_count else "Pass",
+                unposted_count,
+                f"{unposted_count} eligible subledger source document(s) are not linked to posted GL journals.",
+                "GET /api/erp/gl/subledger-posting/eligible-documents",
+            ),
+            self._check(
+                "GL_SUBLEDGER_POSTING_EXCEPTIONS",
+                "General Ledger",
+                "Subledger Posting",
+                "No hard Subledger Posting exceptions",
+                "Hard Blocker" if hard_exception_count else "Pass",
+                hard_exception_count,
+                f"{hard_exception_count} hard Subledger Posting exception(s) require remediation.",
+                "data/erp/subledger_posting_exceptions.csv",
+            ),
+        ]
 
     def _ap_checks(self, period: dict[str, Any] | None) -> list[dict[str, Any]]:
         invoices = self._period_rows(self._read_ap_invoices(), period, period_id_field="period_id", date_field="posting_date")

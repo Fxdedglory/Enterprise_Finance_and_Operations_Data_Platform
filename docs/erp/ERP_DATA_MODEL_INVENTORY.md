@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, and the ERP-12 Budget Management and Forecast Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, the ERP-11 Cash Management and Bank Reconciliation operational files, the ERP-12 Budget Management and Forecast Management operational files, and the ERP-13 Subledger Posting operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -325,6 +325,122 @@ Voided
 ```
 
 Journal entries validate against `data/erp/chart_of_accounts.csv` for existing Active posting accounts and against `data/erp/fiscal_periods.csv` through the fiscal-period open posting helper. Posted and Voided journals are immutable. Posted journal reversals are documented for a later workflow and are not implemented in ERP-03-03.
+
+## ERP-13-01 Subledger Posting Operational Files
+
+`data/erp/subledger_posting_runs.csv` stores committed posting run headers. It is maintained by `app/backend/erp_subledger_posting.py` and written only by confirmed create, post, and cancel commit endpoints.
+
+Posting run fields:
+
+```text
+subledger_posting_run_id
+posting_run_number
+fiscal_year
+period_id
+period_number
+posting_date
+status
+source_document_count
+ready_document_count
+exception_document_count
+journal_count
+total_debit
+total_credit
+is_balanced
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+notes
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+`data/erp/subledger_posting_run_lines.csv` stores source-document membership, accounting preview totals, exception summaries, and journal references for each run.
+
+Posting run line fields:
+
+```text
+subledger_posting_run_line_id
+subledger_posting_run_id
+line_number
+source_module
+source_domain
+source_workflow
+source_document_type
+source_document_id
+source_document_number
+source_document_date
+source_document_status
+posting_date
+period_id
+debit_total
+credit_total
+is_balanced
+posting_status
+exception_count
+exception_summary
+journal_id
+journal_number
+created_at
+created_by
+updated_at
+updated_by
+source_operation_id
+```
+
+`data/erp/subledger_gl_links.csv` stores the duplicate-posting control between one source document and one Posted General Ledger journal.
+
+Subledger GL link fields:
+
+```text
+subledger_gl_link_id
+source_module
+source_domain
+source_workflow
+source_document_type
+source_document_id
+source_document_number
+subledger_posting_run_id
+journal_id
+journal_number
+posting_date
+period_id
+posted_at
+posted_by
+source_operation_id
+```
+
+`data/erp/subledger_posting_exceptions.csv` stores persisted warnings and hard errors surfaced during run creation.
+
+Posting exception fields:
+
+```text
+subledger_posting_exception_id
+subledger_posting_run_id
+source_document_type
+source_document_id
+source_document_number
+exception_code
+severity
+exception_summary
+recommended_remediation
+created_at
+created_by
+source_workflow
+source_operation_id
+```
+
+Supported posting run statuses are Draft, Ready, Exception, Posted, Voided, and Canceled. Supported posting line statuses are Ready, Exception, Posted, and Skipped.
+
+ERP-13-01 source documents are AP Invoice, AP Payment Run, AR Invoice, Cash Receipt, Cash Ledger Entry, and Fixed Asset Depreciation Schedule. Eligible discovery excludes documents already present in `subledger_gl_links.csv` by default. Create previews and post previews do not mutate posting files, source files, or journal files. Post commits create one balanced Posted journal per ready source document in `data/erp/journal_entries.csv` and `data/erp/journal_entry_lines.csv`, then write the matching Subledger GL Link.
+
+Financial reports remain derived from Posted GL journals, so Trial Balance, GL Detail, Income Statement, Balance Sheet, Cash Flow Statement, Budget vs Actual, and Forecast vs Budget/Actual include Subledger Posting journals through the existing journal data model.
 
 ## ERP-03-04 Trial Balance Report Model
 

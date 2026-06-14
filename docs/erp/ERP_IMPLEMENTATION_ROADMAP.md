@@ -1367,9 +1367,48 @@ Explicitly not implemented in ERP-12-02:
 - External BI or warehouse integration.
 - New analytics warehouse integration.
 
+## ERP-13-01 Subledger Posting Workbench
+
+ERP-13-01 implemented:
+
+- `app/backend/erp_subledger_posting.py` service.
+- `data/erp/subledger_posting_runs.csv`.
+- `data/erp/subledger_posting_run_lines.csv`.
+- `data/erp/subledger_gl_links.csv`.
+- `data/erp/subledger_posting_exceptions.csv`.
+- `GET /api/erp/gl/subledger-posting/eligible-documents`.
+- Posting run list/detail, link, and exception APIs.
+- Posting run create preview/commit, post preview/commit, and cancel preview/commit endpoints.
+- One balanced Posted GL journal per ready source document.
+- Source-linked journal lineage through Subledger GL Links.
+- Duplicate posting prevention through `subledger_gl_links.csv`.
+- Financial Close readiness checks for unlinked eligible subledger documents and hard Subledger Posting exceptions.
+- Subledger Posting Workbench frontend route and ERP Dashboard card.
+- Analytics readiness coverage for General Ledger Subledger Posting.
+
+ERP-13-01 validation:
+
+- Eligible discovery covers AP Invoices, AP Payment Runs, AR Invoices, Cash Receipts, Cash Ledger Entries, and Fixed Asset Depreciation Schedules.
+- Create and post previews do not mutate posting, link, or journal files.
+- Commit endpoints require `X-Confirm-Generation: true`.
+- Create commits write run, line, exception, and audit records.
+- Post commits create balanced Posted GL journals, write GL links, update run and line statuses, and append audit events.
+- Missing posting rules and invalid GL accounts surface as persisted exceptions.
+- Hard Error exceptions block posting.
+- Already linked source documents are excluded by default and rejected on duplicate posting attempts.
+- GL Detail, Trial Balance, and Financial Statements include source-linked Posted journals.
+- Controller can post Subledger Posting runs; Auditor can read but cannot commit.
+
+Explicitly not implemented in ERP-13-01:
+
+- Auto-posting inside AP, AR, Cash, Inventory, or Fixed Asset source workflows.
+- Inventory transaction posting.
+- Fixed Asset disposal posting.
+- External payment, bank, warehouse, or accounting integrations.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

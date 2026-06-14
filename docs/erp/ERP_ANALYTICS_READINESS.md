@@ -36,7 +36,7 @@ Planning & Analytics
 
 Each taxonomy entry maps a module/domain/workflow/action/record type to lifecycle status semantics, source workflow expectations, source operation expectations, and an analytics subject area.
 
-ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics. ERP-12-02 adds Planning & Analytics coverage for `forecast_version`, `forecast_line`, `forecast_assumption`, and read-only Forecast vs Budget/Actual report semantics; rolling forecasts, workforce planning integration, external forecasting engines, ML forecasting, and external BI/warehouse integration remain out of scope.
+ERP-11-01 adds Cash Management coverage for `bank_account` and `cash_ledger_entry` records, including lifecycle status checks and source workflow/source operation metadata expectations. ERP-11-02 adds `bank_statement`, `bank_statement_line`, `bank_reconciliation`, and `bank_reconciliation_match` coverage for reconciliation lineage, evidence, and data-quality checks. ERP-12-01 adds Planning & Analytics coverage for `budget_version`, `budget_line`, and read-only Budget vs Actual report semantics. ERP-12-02 adds Planning & Analytics coverage for `forecast_version`, `forecast_line`, `forecast_assumption`, and read-only Forecast vs Budget/Actual report semantics. ERP-13-01 adds General Ledger coverage for `subledger_posting_run`, `subledger_posting_run_line`, `subledger_gl_link`, and `subledger_posting_exception` records so lineage can connect final source documents to posting runs, source-linked Posted GL journals, GL links, and audit operations. Rolling forecasts, workforce planning integration, external forecasting engines, ML forecasting, external BI/warehouse integration, Inventory GL posting, and Fixed Asset disposal GL posting remain out of scope.
 
 ## APIs
 
@@ -122,7 +122,7 @@ The ERP Administration page now includes an Analytics Readiness section with:
 - Module coverage readiness table.
 - Data quality issue table with user-readable remediation text.
 - Workflow event table with normalized event metadata.
-- Record lineage lookup.
+- Record lineage lookup, including ERP-13 Subledger Posting records and their source operation hints.
 
 The UI does not expose raw JSON to normal users.
 
@@ -140,3 +140,4 @@ ERP-10-03 tests cover:
 - Module coverage scores.
 - Read-only behavior with no CSV mutation and no audit append.
 - Auditor read access and RBAC denial for an unknown role.
+- ERP-13 Subledger Posting taxonomy coverage for General Ledger and lineage-ready source document, posting run, GL link, Posted journal, and audit operation records.

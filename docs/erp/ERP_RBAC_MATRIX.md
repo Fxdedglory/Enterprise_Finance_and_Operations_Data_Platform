@@ -21,8 +21,8 @@ When either header is missing, the backend defaults to `system.local` and `Syste
 | --- | --- |
 | System Admin | Full access to all ERP permissions |
 | ERP Admin | ERP Administration configuration commits, Cash Management configuration/reconciliation commits, Budget Management and Forecast Management commits/actions, module/report reads, previews, and audit-log read |
-| Controller | General Ledger workflow commits, Cash Management create/approve/post/void/reopen actions, Budget Management and Forecast Management create/approve/activate/lock/archive actions, financial close, reports, and audit-log read |
-| Accountant | General Ledger, Cash Management, Budget Management, and Forecast Management draft workflow commits, previews, module reads, and reports; no admin configuration or planning approvals |
+| Controller | General Ledger workflow commits, Subledger Posting run creation/posting/canceling, Cash Management create/approve/post/void/reopen actions, Budget Management and Forecast Management create/approve/activate/lock/archive actions, financial close, reports, and audit-log read |
+| Accountant | General Ledger, Subledger Posting draft run creation, Cash Management, Budget Management, and Forecast Management draft workflow commits, previews, module reads, and reports; no Subledger Posting post, admin configuration, or planning approvals |
 | AP Specialist | Accounts Payable vendor, invoice, payment run, AP actions, Cash Management read, module reads, and reports |
 | AR Specialist | Accounts Receivable customer, invoice, cash receipt, AR actions, Cash Management read, module reads, and reports |
 | Procurement Manager | Requisition, purchase order, receiving, approval/action, module read, and report scope |
@@ -40,6 +40,7 @@ Minimum enforced surfaces:
 
 - ERP Administration configuration commit/status commit endpoints require `admin.configuration`.
 - GL journal submit/update/create commits require `gl.workflow.commit`; approve requires `gl.approve`; post requires `gl.post`; void/reject requires `gl.void.reverse`.
+- Subledger Posting run create commits require `gl.workflow.commit`; posting a run requires `gl.post`; canceling a non-posted run requires `gl.void.reverse`; read endpoints remain available to roles with existing module/report read access.
 - AP invoice, vendor, and payment run commits/actions require AP-scoped commit/approve/post/void permissions.
 - AR invoice, customer, and cash receipt commits/actions require AR-scoped commit/approve/post/void permissions.
 - Cash Management bank account, cash ledger draft, bank statement, reconciliation create/update/submit/match commits require `cash.workflow.commit`; reconciliation approval requires `cash.approve`; cash ledger and reconciliation posting require `cash.post`; cash ledger voiding plus reconciliation reject/reopen/void require `cash.void.reverse`.

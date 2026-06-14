@@ -1,6 +1,6 @@
 {
   "status": "ok",
-  "version": "ERP-12-02",
+  "version": "ERP-13-01",
   "subject_areas": [
     "GL",
     "AP",
@@ -52,6 +52,19 @@
       "source_workflow_semantics": "Journal headers and lines should share journal workflow source metadata.",
       "source_operation_id_semantics": "source_operation_id supports posted-ledger lineage back to the committing event.",
       "analytics_category": "transaction",
+      "analytics_subject_area": "GL"
+    },
+    {
+      "module": "ERP",
+      "domain": "General Ledger",
+      "workflow": "Subledger Posting",
+      "action": "workflow_commit",
+      "record_type": "subledger_posting_run",
+      "record_id_field_expectations": "subledger_posting_run_id",
+      "lifecycle_status_semantics": ["Draft", "Ready", "Exception", "Posted", "Voided", "Canceled"],
+      "source_workflow_semantics": "Subledger posting runs, run lines, GL links, and exceptions retain source document and posting workflow lineage.",
+      "source_operation_id_semantics": "source_operation_id links posting run records, generated GL journals, and GL links to the Subledger Posting audit event.",
+      "analytics_category": "subledger_to_gl_control",
       "analytics_subject_area": "GL"
     },
     {
