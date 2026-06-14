@@ -64,7 +64,7 @@ Already present:
 Not present yet:
 
 - Vendor payment files, external bank feeds, check printing, and automated AP/AR-to-cash-ledger posting.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, rolling forecasts, workforce planning integration, and external BI/warehouse integration.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, warehouse-specific inventory clearing, posted depreciation reversal, fixed asset lifecycle reversal, rolling forecasts, workforce planning integration, and external BI/warehouse integration.
 
 ## Implementation Principles
 
@@ -526,7 +526,7 @@ ERP-06-01 validation:
 Explicitly not implemented in ERP-06-01:
 
 - Inventory transactions or on-hand balance records, implemented later in ERP-06-02.
-- Inventory valuation reporting, implemented later in ERP-06-04, and GL inventory postings.
+- Inventory valuation reporting, implemented later in ERP-06-04, and source-linked GL posting, implemented later in ERP-13-02.
 - Receiving integration that creates inventory movements.
 - Cycle counts, physical counts, or reservations.
 - Lot, batch, or serial tracking workflows.
@@ -1406,15 +1406,42 @@ Explicitly not implemented in ERP-13-01:
 - Fixed Asset disposal posting.
 - External payment, bank, warehouse, or accounting integrations.
 
+## ERP-13-02 Subledger Posting Source Extensions
+
+ERP-13-02 implemented:
+
+- Posted Inventory Transaction eligibility for Receipt, Issue, Adjustment, and Transfer source documents.
+- Inventory Receipt, Issue, and Adjustment accounting previews that validate item GL accounts, posting rules, open periods, and balanced debit/credit results.
+- Inventory Transfer No GL Impact handling for same-account warehouse transfers; the workbench writes a Skipped Subledger GL Link without creating an artificial journal.
+- Posted Fixed Asset Disposal eligibility and deterministic disposal accounting for accumulated depreciation, asset cost removal, cash/receivable proceeds, disposal costs, and gain/loss.
+- Duplicate posting prevention for Inventory Transaction and Fixed Asset Disposal sources through `data/erp/subledger_gl_links.csv`.
+- GL Detail, Trial Balance, Financial Statements, Financial Close readiness, and Analytics Readiness visibility for the new source-linked journals and links.
+- Frontend source filters and lightweight Inventory, Fixed Assets, and Financial Close Dashboard links to the existing Subledger Posting Workbench.
+
+ERP-13-02 validation:
+
+- Eligible discovery includes posted Inventory Transactions and posted Fixed Asset Disposals while excluding Draft/Voided/non-posted source records.
+- Create previews do not mutate posting, link, source, or journal files.
+- Post commits require `X-Confirm-Generation: true`, create Posted GL journals for ready sources, and append Subledger Posting audit events.
+- Same-account Inventory Transfers commit as Skipped/No GL Impact links without journal rows.
+- Invalid inventory accounts, missing disposal accounts, hard exceptions, and duplicate source posting attempts are rejected.
+- GL reports, Financial Close readiness, and Analytics lineage include the new source links.
+
+Explicitly not implemented in ERP-13-02:
+
+- Auto-posting inside Inventory or Fixed Asset source workflows.
+- Warehouse-specific inventory clearing, lot/batch/serial costing, FIFO/Average Cost operational costing, or receiving-to-inventory integration.
+- Disposal reversal, impairment accounting, posted depreciation reversal, or external accounting integrations.
+
 ## Later Domain Sprints
 
 After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.
-3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
+3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, warehouse-specific inventory clearing, and lot/batch/serial controls.
 4. Customer statements, collections, credit memos, posted AR invoice reversals, and automated AR-to-cash-ledger posting.
-5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
+5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, and fixed asset close checks.
 6. Rolling forecasts, workforce planning integration, external forecasting engines, and close analytics beyond the Period Close dashboard.
 7. Operational dashboards, analytics exports, and cross-module governance reporting that consume the ERP-10-03 readiness foundation.
 

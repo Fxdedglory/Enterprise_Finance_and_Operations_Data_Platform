@@ -534,6 +534,14 @@ class FinancialCloseService:
             return [self._exception_check("GL_SUBLEDGER_POSTING_READY", "General Ledger", "Subledger Posting", exc)]
         unposted_count = int(readiness.get("unposted_document_count", 0))
         hard_exception_count = int(readiness.get("hard_exception_count", 0))
+        unposted_by_type = readiness.get("unposted_by_type", [])
+        unposted_summary = ", ".join(
+            f"{item.get('source_document_type', 'Unknown')}: {item.get('count', 0)}"
+            for item in unposted_by_type
+        )
+        unposted_details = f"{unposted_count} eligible subledger source document(s) are not linked to posted GL journals."
+        if unposted_summary:
+            unposted_details = f"{unposted_details} Source types: {unposted_summary}."
         return [
             self._check(
                 "GL_SUBLEDGER_UNPOSTED_DOCUMENTS",
@@ -542,7 +550,7 @@ class FinancialCloseService:
                 "Source-linked subledger documents posted to GL",
                 "Warning" if unposted_count else "Pass",
                 unposted_count,
-                f"{unposted_count} eligible subledger source document(s) are not linked to posted GL journals.",
+                unposted_details,
                 "GET /api/erp/gl/subledger-posting/eligible-documents",
             ),
             self._check(

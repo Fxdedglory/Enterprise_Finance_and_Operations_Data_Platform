@@ -24,7 +24,7 @@ The repository supports simulator operations, General Ledger transactional workf
 | Journal Entries list/detail | General Ledger page | `GET /api/erp/gl/journal-entries`, `GET /api/erp/gl/journal-entries/{journal_id}` | No | None | Reads `data/erp/journal_entries.csv` and `data/erp/journal_entry_lines.csv` |
 | Journal Entries preview | General Ledger modal | `POST /api/erp/gl/journal-entries/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/preview`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/preview` | No | None | Standard preview response and preview hash |
 | Journal Entries commit | General Ledger modal | `POST /api/erp/gl/journal-entries/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/commit`, `POST /api/erp/gl/journal-entries/{journal_id}/{action_key}/commit` | Writes/updates journal header and line CSV records | `X-Confirm-Generation: true` | Appends `metadata/workflow_operations.json` |
-| Subledger Posting eligible documents | Subledger Posting Workbench | `GET /api/erp/gl/subledger-posting/eligible-documents` | No | None | Reads final AP, AR, Cash, and Fixed Asset source documents and excludes linked documents by default |
+| Subledger Posting eligible documents | Subledger Posting Workbench | `GET /api/erp/gl/subledger-posting/eligible-documents` | No | None | Reads final AP, AR, Cash, Inventory, and Fixed Asset source documents and excludes linked documents by default |
 | Subledger Posting preview | Subledger Posting Workbench modal | `POST /api/erp/gl/subledger-posting/runs/preview`, `POST /api/erp/gl/subledger-posting/runs/{run_id}/post/preview`, `POST /api/erp/gl/subledger-posting/runs/{run_id}/cancel/preview` | No | None | Standard preview response, accounting preview, posting exceptions, and preview hash |
 | Subledger Posting commit | Subledger Posting Workbench modal | `POST /api/erp/gl/subledger-posting/runs/commit`, `POST /api/erp/gl/subledger-posting/runs/{run_id}/post/commit`, `POST /api/erp/gl/subledger-posting/runs/{run_id}/cancel/commit` | Writes posting run, line, exception, GL link, and Posted journal records | `X-Confirm-Generation: true` | Appends Subledger Posting audit event |
 | Trial Balance report | Financial Reporting page | `GET /api/erp/reports/trial-balance` | No | None | Reads posted journal headers/lines, accounts, and fiscal periods without audit append |
@@ -123,7 +123,7 @@ The repository supports simulator operations, General Ledger transactional workf
 
 ## ERP-01-01 Foundation Status
 
-ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts, ERP-08 uses it for Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals, ERP-09-03 uses it for Financial Close readiness, Soft Close, and Final Close, ERP-10 uses it for ERP Administration configuration, and ERP-11 uses it for Cash Management and Bank Reconciliation. Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, and vendor payment file workflows remain unimplemented.
+ERP-01-01 added shared backend workflow primitives in `app/backend/erp_workflow.py`. That foundation remained domain-neutral; ERP-03 now uses it for Chart of Accounts, Fiscal Periods, and Journal Entries, ERP-04 uses it for AP Vendor Management, Procurement Purchase Requisitions, Purchase Orders, and Procurement Receiving, ERP-05 uses it for AP Invoices and Payment Runs, ERP-06 uses it for Inventory Item Master, Warehouses, Inventory Transactions, and Cycle Counts, ERP-07 uses it for Customer Management, AR Invoices, and Cash Receipts, ERP-08 uses it for Fixed Assets Asset Register, Acquisition, Depreciation Schedules, Depreciation Posting, Asset Transfers, and Asset Disposals, ERP-09-03 uses it for Financial Close readiness, Soft Close, and Final Close, ERP-10 uses it for ERP Administration configuration, and ERP-11 uses it for Cash Management and Bank Reconciliation. Trial Balance, GL Detail, Journal Register, Income Statement, Balance Sheet, Cash Flow Statement, Cash Position, Bank Reconciliation Status, Inventory Valuation, AP Aging, Vendor Balances, AR Aging, Customer Balances, Fixed Asset Register, Depreciation Forecast, and Disposal Register are read-only and intentionally do not append audit events. Inventory receiving integration, FIFO/Average Cost operational costing, posted depreciation reversal, and vendor payment file workflows remain unimplemented.
 
 Implemented foundation behavior:
 
@@ -1345,6 +1345,27 @@ Explicitly not implemented in ERP-13-01:
 - Fixed Asset Disposal posting.
 - Payment files, bank feeds, warehouse integration, or external accounting integrations.
 
+## ERP-13-02 Subledger Posting Source Extensions
+
+ERP-13-02 extends the existing General Ledger Subledger Posting Workbench rather than adding a parallel posting engine.
+
+Implemented behavior:
+
+- Eligible discovery now includes Posted Inventory Transactions for Receipt, Issue, Adjustment, and Transfer, plus Posted Fixed Asset Disposals.
+- Inventory Receipt, Issue, and Adjustment previews create balanced journal previews from item inventory, purchase/clearing, COGS, and adjustment posting accounts.
+- Inventory Transfer sources with the same item inventory asset account are documented as No GL Impact and commit as Skipped Subledger GL Links without journal rows.
+- Fixed Asset Disposal previews debit accumulated depreciation and cash/receivable proceeds, credit asset cost and disposal costs, and post deterministic gain/loss to the configured gain/loss account.
+- Duplicate source prevention rejects already linked Inventory Transaction and Fixed Asset Disposal sources.
+- Financial Close readiness summarizes unlinked source documents by source document type, including Inventory Transaction and Fixed Asset Disposal.
+- Analytics lineage can read new `subledger_gl_link` records for the extended source types.
+- Inventory, Fixed Assets, and Financial Close Dashboard pages include lightweight links to the Subledger Posting Workbench.
+
+Explicitly not implemented in ERP-13-02:
+
+- Auto-posting inside Inventory Transaction or Fixed Asset Disposal source workflows.
+- Warehouse-specific clearing, lot/batch/serial costing, FIFO/Average Cost operational costing, and receiving-to-inventory integration.
+- Disposal reversal, impairment accounting, posted depreciation reversal, payment files, bank feeds, or external accounting integrations.
+
 ## Current Workflow Gaps
 
 - Modal form workflows beyond General Ledger, Subledger Posting, Cash Management, Budget Management, Forecast Management, Financial Close, ERP Administration configuration, AP Vendor Management, AP Invoices, Payment Runs, Customer Management, AR Invoices, Cash Receipts, Procurement Purchase Requisitions, Purchase Orders, Receiving, Item Master, Warehouses, Inventory Transactions, Cycle Counts, Fixed Assets Asset Register and Acquisition, Fixed Assets Depreciation, Fixed Asset Transfers, and Fixed Asset Disposals.
@@ -1363,7 +1384,7 @@ Explicitly not implemented in ERP-13-01:
 | GL-03 Fiscal Period Open/Close | `data/erp/fiscal_periods.csv`, GL modal UI, preview/commit endpoints, audit append, posting eligibility helper | Implemented |
 | GL-04 GL Detail and Journal Register | `GET /api/erp/reports/gl-detail`, `GET /api/erp/reports/journal-register`, Financial Reporting GL report UI, General Ledger page report link | Implemented as read-only reports |
 | GL-05 Financial Statements | `GET /api/erp/reports/income-statement`, `GET /api/erp/reports/balance-sheet`, `GET /api/erp/reports/cash-flow-statement`, Financial Reporting statement UI, General Ledger page statement link | Implemented as read-only reports |
-| GL-06 Subledger Posting | `data/erp/subledger_posting_runs.csv`, `subledger_posting_run_lines.csv`, `subledger_gl_links.csv`, `subledger_posting_exceptions.csv`, Subledger Posting Workbench UI, preview/commit/post/cancel endpoints, source-linked Posted GL journals, Financial Close readiness helpers, audit append | Implemented |
+| GL-06 Subledger Posting | `data/erp/subledger_posting_runs.csv`, `subledger_posting_run_lines.csv`, `subledger_gl_links.csv`, `subledger_posting_exceptions.csv`, Subledger Posting Workbench UI, preview/commit/post/cancel endpoints, AP/AR/Cash/Inventory/Fixed Asset source-linked Posted GL journals, No GL Impact inventory transfer links, Financial Close readiness helpers, audit append | Implemented |
 | AP-01 Vendor Management | `data/erp/vendors.csv`, AP modal UI, preview/commit endpoints, Active-only eligibility helper, audit append | Implemented |
 | AP-02 Invoice Entry and Approval | `data/erp/ap_invoices.csv`, `data/erp/ap_invoice_lines.csv`, `data/erp/ap_invoice_matches.csv`, AP modal UI, preview/commit endpoints, PO/receipt matching, approval/post/void transitions, payment eligibility helper, audit append | Implemented |
 | AP-03 Payment Run | `data/erp/payment_runs.csv`, `data/erp/payment_run_lines.csv`, AP modal UI, preview/commit endpoints, eligible invoice selector, schedule/paid invoice payment status updates, Cash Management obligation helper, audit append | Implemented |

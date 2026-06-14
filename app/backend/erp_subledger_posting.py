@@ -19,7 +19,13 @@ from app.backend.erp_cash_receipts import CASH_RECEIPT_FIELDS
 from app.backend.erp_chart_of_accounts import ChartOfAccountsService
 from app.backend.erp_depreciation import DEPRECIATION_SCHEDULE_FIELDS
 from app.backend.erp_fiscal_periods import FISCAL_PERIOD_FIELDS, FiscalPeriodsService
+from app.backend.erp_fixed_asset_lifecycle import FIXED_ASSET_DISPOSAL_FIELDS
 from app.backend.erp_fixed_assets import FIXED_ASSET_FIELDS
+from app.backend.erp_inventory import ITEM_FIELDS
+from app.backend.erp_inventory_transactions import (
+    TRANSACTION_HEADER_FIELDS,
+    TRANSACTION_LINE_FIELDS,
+)
 from app.backend.erp_journal_entries import JOURNAL_ENTRY_FIELDS, JOURNAL_ENTRY_LINE_FIELDS
 from app.backend.erp_payment_runs import PAYMENT_RUN_FIELDS
 from app.backend.erp_workflow import (
@@ -142,7 +148,10 @@ SUPPORTED_SOURCE_TYPES = {
     "Cash Receipt",
     "Cash Ledger Entry",
     "Fixed Asset Depreciation Schedule",
+    "Inventory Transaction",
+    "Fixed Asset Disposal",
 }
+INVENTORY_TRANSACTION_TYPES = {"Receipt", "Issue", "Adjustment", "Transfer"}
 
 
 class SubledgerSourceSelection(BaseModel):
@@ -252,6 +261,30 @@ SOURCE_DATASETS = {
         "period_id",
         "posted_depreciation_amount",
     ),
+    "Inventory Transaction": SourceDataset(
+        "ERP",
+        "Inventory",
+        "Inventory Transactions",
+        "Inventory Transaction",
+        "inventory_transaction_id",
+        "transaction_number",
+        "transaction_date",
+        "status",
+        "",
+        "total_cost",
+    ),
+    "Fixed Asset Disposal": SourceDataset(
+        "ERP",
+        "Fixed Assets",
+        "Asset Disposals",
+        "Fixed Asset Disposal",
+        "fixed_asset_disposal_id",
+        "disposal_number",
+        "disposal_date",
+        "status",
+        "period_id",
+        "acquisition_cost",
+    ),
 }
 
 
@@ -274,6 +307,10 @@ class SubledgerPostingService:
         cash_ledger_entries_path: Path = ERP_DATA_ROOT / "cash_ledger_entries.csv",
         depreciation_schedules_path: Path = ERP_DATA_ROOT / "depreciation_schedules.csv",
         fixed_assets_path: Path = ERP_DATA_ROOT / "fixed_assets.csv",
+        inventory_transactions_path: Path = ERP_DATA_ROOT / "inventory_transactions.csv",
+        inventory_transaction_lines_path: Path = ERP_DATA_ROOT / "inventory_transaction_lines.csv",
+        items_path: Path = ERP_DATA_ROOT / "items.csv",
+        fixed_asset_disposals_path: Path = ERP_DATA_ROOT / "fixed_asset_disposals.csv",
         accounts_service: ChartOfAccountsService | None = None,
         fiscal_periods_service: FiscalPeriodsService | None = None,
         admin_config_service: AdminConfigService | None = None,
@@ -294,6 +331,10 @@ class SubledgerPostingService:
         self.cash_ledger_entries_path = cash_ledger_entries_path
         self.depreciation_schedules_path = depreciation_schedules_path
         self.fixed_assets_path = fixed_assets_path
+        self.inventory_transactions_path = inventory_transactions_path
+        self.inventory_transaction_lines_path = inventory_transaction_lines_path
+        self.items_path = items_path
+        self.fixed_asset_disposals_path = fixed_asset_disposals_path
         self.accounts_service = accounts_service or ChartOfAccountsService()
         self.fiscal_periods_service = fiscal_periods_service or FiscalPeriodsService()
         self.admin_config_service = admin_config_service or AdminConfigService()
@@ -495,7 +536,8 @@ class SubledgerPostingService:
         for line in created_lines:
             line["source_operation_id"] = operation_id
         for line in lines:
-            line["posting_status"] = "Posted"
+            if line["posting_status"] == "Ready":
+                line["posting_status"] = "Posted"
             line["updated_at"] = timestamp
             line["updated_by"] = actor
             line["source_operation_id"] = operation_id
@@ -630,13 +672,22 @@ class SubledgerPostingService:
         hard = [item for item in exceptions if item["severity"] == HARD_ERROR]
         exception_docs = {self._source_key(item["source_document_type"], item["source_document_id"]) for item in hard}
         unposted_hard = [doc for doc in documents if doc["posting_status"] == "Exception"]
+        by_type: dict[str, int] = {}
+        for document in documents:
+            source_type = document.get("source_document_type", "") or "Unknown"
+            by_type[source_type] = by_type.get(source_type, 0) + 1
         return {
             "fiscal_year": fiscal_year,
             "period_id": period_id,
             "unposted_document_count": len(documents),
             "ready_document_count": sum(1 for doc in documents if doc["posting_status"] == "Ready"),
+            "skipped_document_count": sum(1 for doc in documents if doc["posting_status"] == "Skipped"),
             "exception_document_count": len(exception_docs) + len(unposted_hard),
             "hard_exception_count": len(hard) + sum(int(doc["exception_count"]) for doc in unposted_hard),
+            "unposted_by_type": [
+                {"source_document_type": source_type, "count": count}
+                for source_type, count in sorted(by_type.items())
+            ],
             "documents": documents,
             "exceptions": exceptions,
         }
@@ -667,8 +718,7 @@ class SubledgerPostingService:
             source_exceptions = accounting["exceptions"]
             debit_total = self._sum_journal_lines(accounting["journal_lines"], "debit")
             credit_total = self._sum_journal_lines(accounting["journal_lines"], "credit")
-            hard_errors = [item for item in source_exceptions if item["severity"] == HARD_ERROR]
-            posting_status = "Exception" if hard_errors else "Ready"
+            posting_status = self._posting_status_for_accounting(accounting)
             if posting_status == "Ready":
                 total_debit += debit_total
                 total_credit += credit_total
@@ -732,13 +782,14 @@ class SubledgerPostingService:
             source_exceptions = accounting["exceptions"]
             debit_total = self._sum_journal_lines(accounting["journal_lines"], "debit")
             credit_total = self._sum_journal_lines(accounting["journal_lines"], "credit")
-            hard_errors = [item for item in source_exceptions if item["severity"] == HARD_ERROR]
-            posting_status = "Exception" if hard_errors else "Ready"
+            posting_status = self._posting_status_for_accounting(accounting)
+            journal_preview = None
             if posting_status == "Ready":
                 total_debit += debit_total
                 total_credit += credit_total
                 journal_preview = self._journal_preview(current["subledger_posting_run_id"], index, current, document, accounting["journal_lines"])
                 journal_previews.append(journal_preview)
+            if posting_status in {"Ready", "Skipped"}:
                 links.append(self._link_record(current["subledger_posting_run_id"], document, journal_preview, current))
             lines.append(
                 self._run_line_record(
@@ -750,7 +801,7 @@ class SubledgerPostingService:
                     posting_status,
                     source_exceptions,
                     request.actor.strip() or DEFAULT_ACTOR,
-                    journal=journal_previews[-1] if posting_status == "Ready" else None,
+                    journal=journal_preview,
                 )
             )
             exceptions.extend(
@@ -814,13 +865,14 @@ class SubledgerPostingService:
                     continue
             accounting = self._accounting_for_document(document)
             hard_errors = [item for item in accounting["exceptions"] if item["severity"] == HARD_ERROR]
+            posting_status = self._posting_status_for_accounting(accounting)
             documents.append(
                 {
                     **document,
                     "debit_total": self._format_money(self._sum_journal_lines(accounting["journal_lines"], "debit")),
                     "credit_total": self._format_money(self._sum_journal_lines(accounting["journal_lines"], "credit")),
-                    "is_balanced": str(not hard_errors and self._journal_balanced(accounting["journal_lines"])).lower(),
-                    "posting_status": "Exception" if hard_errors else "Ready",
+                    "is_balanced": str((posting_status == "Skipped") or (not hard_errors and self._journal_balanced(accounting["journal_lines"]))).lower(),
+                    "posting_status": posting_status,
                     "exception_count": len(accounting["exceptions"]),
                     "exception_summary": "; ".join(item["exception_summary"] for item in accounting["exceptions"]),
                 }
@@ -835,6 +887,8 @@ class SubledgerPostingService:
             *self._cash_receipt_documents(),
             *self._cash_ledger_documents(),
             *self._depreciation_schedule_documents(),
+            *self._inventory_transaction_documents(),
+            *self._fixed_asset_disposal_documents(),
         ]
 
     def _ap_invoice_documents(self) -> list[dict[str, Any]]:
@@ -885,6 +939,25 @@ class SubledgerPostingService:
             if row["status"] == "Posted"
         ]
 
+    def _inventory_transaction_documents(self) -> list[dict[str, Any]]:
+        documents = []
+        dataset = SOURCE_DATASETS["Inventory Transaction"]
+        for row in self._read_source_rows(self.inventory_transactions_path, TRANSACTION_HEADER_FIELDS):
+            if row["status"] != "Posted" or row["transaction_type"] not in INVENTORY_TRANSACTION_TYPES:
+                continue
+            document = self._source_document(dataset, row)
+            if not document["period_id"]:
+                continue
+            documents.append(document)
+        return documents
+
+    def _fixed_asset_disposal_documents(self) -> list[dict[str, Any]]:
+        return [
+            self._source_document(SOURCE_DATASETS["Fixed Asset Disposal"], row)
+            for row in self._read_source_rows(self.fixed_asset_disposals_path, FIXED_ASSET_DISPOSAL_FIELDS)
+            if row["status"] == "Posted"
+        ]
+
     def _source_document(self, dataset: SourceDataset, row: dict[str, Any]) -> dict[str, Any]:
         period_id = row.get(dataset.period_field, "") if dataset.period_field else ""
         period = self._period_by_id(period_id) if period_id else self._period_for_date(row.get(dataset.date_field, ""))
@@ -919,6 +992,10 @@ class SubledgerPostingService:
             return self._cash_ledger_accounting(document)
         if doc_type == "Fixed Asset Depreciation Schedule":
             return self._depreciation_accounting(document)
+        if doc_type == "Inventory Transaction":
+            return self._inventory_transaction_accounting(document)
+        if doc_type == "Fixed Asset Disposal":
+            return self._fixed_asset_disposal_accounting(document)
         return {"journal_lines": [], "exceptions": [self._exception("unsupported_source_type", HARD_ERROR, "Source document type is not supported.", "Select a supported source document type.")]}
 
     def _ap_invoice_accounting(self, document: dict[str, Any]) -> dict[str, Any]:
@@ -1051,6 +1128,142 @@ class SubledgerPostingService:
         if amount > ZERO_MONEY and debit_account and credit_account:
             journal_lines.append(self._journal_line(debit_account, amount, ZERO_MONEY, (asset or {}).get("department", ""), "", f"Depreciation schedule {document['source_document_number']}"))
             journal_lines.append(self._journal_line(credit_account, ZERO_MONEY, amount, (asset or {}).get("department", ""), "", f"Accumulated depreciation for {document['source_document_number']}"))
+        exceptions.extend(self._balanced_exceptions(journal_lines))
+        return {"journal_lines": journal_lines, "exceptions": exceptions}
+
+    def _inventory_transaction_accounting(self, document: dict[str, Any]) -> dict[str, Any]:
+        transaction = document["raw"]
+        transaction_type = transaction.get("transaction_type", "")
+        lines = [
+            row
+            for row in self._read_source_rows(self.inventory_transaction_lines_path, TRANSACTION_LINE_FIELDS)
+            if row["inventory_transaction_id"] == document["source_document_id"]
+        ]
+        exceptions = []
+        journal_lines = []
+        if transaction_type not in INVENTORY_TRANSACTION_TYPES:
+            exceptions.append(self._exception("unsupported_inventory_transaction_type", HARD_ERROR, "Inventory transaction type is not supported for Subledger Posting.", "Use Receipt, Issue, Adjustment, or Transfer."))
+        if not lines:
+            exceptions.append(self._exception("missing_inventory_transaction_lines", HARD_ERROR, "Inventory transaction has no lines.", "Add transaction lines before posting to General Ledger."))
+
+        if transaction_type == "Transfer":
+            return self._inventory_transfer_accounting(document, lines, exceptions)
+
+        for line in lines:
+            item = self._item_for_line(line)
+            amount = self._parse_money(line.get("total_cost"))
+            memo_suffix = f"Inventory {transaction_type} {document['source_document_number']} line {line.get('line_number', '')}"
+            if not item:
+                exceptions.append(self._exception("missing_item", HARD_ERROR, "Inventory transaction item was not found.", "Restore the item master record before posting."))
+                continue
+            if not self._truthy(item.get("track_inventory", "")):
+                exceptions.append(self._exception("non_inventory_tracked_item", HARD_ERROR, f"Item {item.get('item_number', '')} is not inventory-tracked.", "Use only inventory-tracked items for inventory GL posting."))
+            if amount <= ZERO_MONEY:
+                exceptions.append(self._exception("invalid_inventory_cost", HARD_ERROR, "Inventory transaction line cost must be positive.", "Correct quantity, unit cost, or total cost before posting."))
+                continue
+
+            inventory_account = item.get("inventory_asset_account_code", "")
+            default_purchase_account = item.get("default_purchase_account_code", "")
+            cogs_account = item.get("cogs_account_code", "")
+            debit_account = ""
+            credit_account = ""
+            if transaction_type == "Receipt":
+                rule = self._posting_rule("Inventory", "Inventory Receipt") or self._posting_rule("Inventory", "Inventory Transactions")
+                debit_account = inventory_account or (rule or {}).get("debit_account_code", "")
+                credit_account = (rule or {}).get("credit_account_code", "") or default_purchase_account
+            elif transaction_type == "Issue":
+                rule = self._posting_rule("Inventory", "Inventory Issue") or self._posting_rule("Inventory", "Inventory Transactions")
+                debit_account = (rule or {}).get("debit_account_code", "") or cogs_account
+                credit_account = inventory_account or (rule or {}).get("credit_account_code", "")
+            elif transaction_type == "Adjustment":
+                direction = line.get("movement_direction", "")
+                if direction == "Increase":
+                    rule = self._posting_rule("Inventory", "Inventory Adjustment Increase") or self._posting_rule("Inventory", "Inventory Adjustment")
+                    debit_account = inventory_account or (rule or {}).get("debit_account_code", "")
+                    credit_account = (rule or {}).get("credit_account_code", "") or default_purchase_account
+                elif direction == "Decrease":
+                    rule = self._posting_rule("Inventory", "Inventory Adjustment Decrease") or self._posting_rule("Inventory", "Inventory Adjustment")
+                    debit_account = (rule or {}).get("debit_account_code", "") or cogs_account
+                    credit_account = inventory_account or (rule or {}).get("credit_account_code", "")
+                else:
+                    exceptions.append(self._exception("unsupported_adjustment_direction", HARD_ERROR, "Inventory adjustment direction must be Increase or Decrease.", "Correct the inventory transaction movement direction."))
+                    continue
+
+            exceptions.extend(self._account_exceptions(debit_account, document, f"{transaction_type} debit account"))
+            exceptions.extend(self._account_exceptions(credit_account, document, f"{transaction_type} credit account"))
+            if debit_account and credit_account:
+                journal_lines.append(self._journal_line(debit_account, amount, ZERO_MONEY, "", "", memo_suffix))
+                journal_lines.append(self._journal_line(credit_account, ZERO_MONEY, amount, "", "", memo_suffix))
+
+        exceptions.extend(self._balanced_exceptions(journal_lines))
+        return {"journal_lines": journal_lines, "exceptions": exceptions}
+
+    def _inventory_transfer_accounting(
+        self,
+        document: dict[str, Any],
+        lines: list[dict[str, Any]],
+        exceptions: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        for line in lines:
+            item = self._item_for_line(line)
+            amount = self._parse_money(line.get("total_cost"))
+            if not item:
+                exceptions.append(self._exception("missing_item", HARD_ERROR, "Inventory transfer item was not found.", "Restore the item master record before posting."))
+                continue
+            if not self._truthy(item.get("track_inventory", "")):
+                exceptions.append(self._exception("non_inventory_tracked_item", HARD_ERROR, f"Item {item.get('item_number', '')} is not inventory-tracked.", "Use only inventory-tracked items for inventory GL posting."))
+            if amount <= ZERO_MONEY:
+                exceptions.append(self._exception("invalid_inventory_cost", HARD_ERROR, "Inventory transfer line cost must be positive.", "Correct quantity, unit cost, or total cost before posting."))
+            exceptions.extend(self._account_exceptions(item.get("inventory_asset_account_code", ""), document, "transfer inventory asset account"))
+        if not any(item["severity"] == HARD_ERROR for item in exceptions):
+            exceptions.append(self._exception("no_gl_impact_transfer", WARNING, "Inventory transfer uses the same item inventory asset account and has No GL Impact.", "A no-impact Subledger GL Link will be written so the transfer is not selected again."))
+        return {"journal_lines": [], "exceptions": exceptions, "posting_status": "Skipped"}
+
+    def _fixed_asset_disposal_accounting(self, document: dict[str, Any]) -> dict[str, Any]:
+        disposal = document["raw"]
+        asset = self._asset_by_id().get(disposal.get("asset_id", ""))
+        exceptions = []
+        if not asset:
+            exceptions.append(self._exception("missing_asset", HARD_ERROR, "Fixed Asset Disposal asset was not found.", "Restore the fixed asset record before posting disposal accounting."))
+
+        acquisition_cost = self._parse_money(disposal.get("acquisition_cost"))
+        accumulated_depreciation = self._parse_money(disposal.get("accumulated_depreciation"))
+        proceeds = self._parse_money(disposal.get("disposal_proceeds"))
+        disposal_costs = self._parse_money(disposal.get("disposal_costs"))
+        gain_loss = self._parse_money(disposal.get("gain_loss_amount"))
+        expected_gain_loss = proceeds - disposal_costs - (acquisition_cost - accumulated_depreciation)
+        if gain_loss != expected_gain_loss:
+            exceptions.append(self._exception("gain_loss_mismatch", HARD_ERROR, "Fixed Asset Disposal gain/loss does not match proceeds minus costs minus net book value.", "Refresh or correct the disposal record before posting."))
+        if acquisition_cost <= ZERO_MONEY:
+            exceptions.append(self._exception("invalid_asset_cost", HARD_ERROR, "Fixed Asset Disposal acquisition cost must be positive.", "Correct the disposal book value before posting."))
+
+        asset_account = disposal.get("asset_account_code", "") or (asset or {}).get("asset_account_code", "")
+        accumulated_account = disposal.get("accumulated_depreciation_account_code", "") or (asset or {}).get("accumulated_depreciation_account_code", "")
+        gain_loss_account = disposal.get("gain_loss_account_code", "") or (asset or {}).get("gain_loss_account_code", "")
+        cash_account = disposal.get("cash_or_receivable_account_code", "")
+
+        exceptions.extend(self._account_exceptions(asset_account, document, "fixed asset cost account"))
+        if accumulated_depreciation > ZERO_MONEY:
+            exceptions.extend(self._account_exceptions(accumulated_account, document, "accumulated depreciation account"))
+        if proceeds > ZERO_MONEY or disposal_costs > ZERO_MONEY:
+            exceptions.extend(self._account_exceptions(cash_account, document, "cash or receivable account"))
+        if gain_loss != ZERO_MONEY:
+            exceptions.extend(self._account_exceptions(gain_loss_account, document, "gain loss account"))
+
+        journal_lines = []
+        if accumulated_depreciation > ZERO_MONEY and accumulated_account:
+            journal_lines.append(self._journal_line(accumulated_account, accumulated_depreciation, ZERO_MONEY, (asset or {}).get("department", ""), "", f"Accumulated depreciation for disposal {document['source_document_number']}"))
+        if proceeds > ZERO_MONEY and cash_account:
+            journal_lines.append(self._journal_line(cash_account, proceeds, ZERO_MONEY, (asset or {}).get("department", ""), "", f"Disposal proceeds for {document['source_document_number']}"))
+        if gain_loss < ZERO_MONEY and gain_loss_account:
+            journal_lines.append(self._journal_line(gain_loss_account, abs(gain_loss), ZERO_MONEY, (asset or {}).get("department", ""), "", f"Loss on disposal {document['source_document_number']}"))
+        if acquisition_cost > ZERO_MONEY and asset_account:
+            journal_lines.append(self._journal_line(asset_account, ZERO_MONEY, acquisition_cost, (asset or {}).get("department", ""), "", f"Remove fixed asset cost for {document['source_document_number']}"))
+        if disposal_costs > ZERO_MONEY and cash_account:
+            journal_lines.append(self._journal_line(cash_account, ZERO_MONEY, disposal_costs, (asset or {}).get("department", ""), "", f"Disposal costs included in gain/loss for {document['source_document_number']}"))
+        if gain_loss > ZERO_MONEY and gain_loss_account:
+            journal_lines.append(self._journal_line(gain_loss_account, ZERO_MONEY, gain_loss, (asset or {}).get("department", ""), "", f"Gain on disposal {document['source_document_number']}"))
+
         exceptions.extend(self._balanced_exceptions(journal_lines))
         return {"journal_lines": journal_lines, "exceptions": exceptions}
 
@@ -1233,7 +1446,7 @@ class SubledgerPostingService:
             "period_id": document["period_id"],
             "debit_total": self._format_money(debit_total),
             "credit_total": self._format_money(credit_total),
-            "is_balanced": str(debit_total == credit_total and debit_total > ZERO_MONEY).lower(),
+            "is_balanced": str(posting_status == "Skipped" or (debit_total == credit_total and debit_total > ZERO_MONEY)).lower(),
             "posting_status": posting_status,
             "exception_count": str(len(exceptions)),
             "exception_summary": "; ".join(item["exception_summary"] for item in exceptions),
@@ -1306,7 +1519,8 @@ class SubledgerPostingService:
             ],
         }
 
-    def _link_record(self, run_id: str, document: dict[str, Any], journal: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
+    def _link_record(self, run_id: str, document: dict[str, Any], journal: dict[str, Any] | None, run: dict[str, Any]) -> dict[str, Any]:
+        journal = journal or {}
         return {
             "subledger_gl_link_id": f"SLGL-{self._safe_token(document['source_document_type'])}-{self._safe_token(document['source_document_id'])}",
             "source_module": document["source_module"],
@@ -1316,8 +1530,8 @@ class SubledgerPostingService:
             "source_document_id": document["source_document_id"],
             "source_document_number": document["source_document_number"],
             "subledger_posting_run_id": run_id,
-            "journal_id": journal["journal_id"],
-            "journal_number": journal["journal_number"],
+            "journal_id": journal.get("journal_id", ""),
+            "journal_number": journal.get("journal_number", ""),
             "posting_date": run["posting_date"],
             "period_id": run["period_id"],
             "posted_at": "",
@@ -1413,6 +1627,13 @@ class SubledgerPostingService:
         if self._sum_journal_lines(journal_lines, "debit") != self._sum_journal_lines(journal_lines, "credit"):
             return [self._exception("unbalanced_journal_preview", HARD_ERROR, "Subledger accounting preview is not balanced.", "Correct posting rules or source accounting distributions.")]
         return []
+
+    def _posting_status_for_accounting(self, accounting: dict[str, Any]) -> str:
+        if any(item["severity"] == HARD_ERROR for item in accounting["exceptions"]):
+            return "Exception"
+        if accounting.get("posting_status") == "Skipped":
+            return "Skipped"
+        return "Ready"
 
     @staticmethod
     def _exception(code: str, severity: str, summary: str, remediation: str) -> dict[str, Any]:
@@ -1608,6 +1829,19 @@ class SubledgerPostingService:
             for row in self._read_source_rows(self.fixed_assets_path, FIXED_ASSET_FIELDS)
         }
 
+    def _items_by_id_or_number(self) -> dict[str, dict[str, Any]]:
+        items: dict[str, dict[str, Any]] = {}
+        for row in self._read_source_rows(self.items_path, ITEM_FIELDS):
+            if row["item_id"]:
+                items[row["item_id"].lower()] = row
+            if row["item_number"]:
+                items[row["item_number"].lower()] = row
+        return items
+
+    def _item_for_line(self, line: dict[str, Any]) -> dict[str, Any] | None:
+        items = self._items_by_id_or_number()
+        return items.get(line.get("item_id", "").lower()) or items.get(line.get("item_number", "").lower())
+
     def _run_number_exists(self, posting_run_number: str) -> bool:
         wanted = posting_run_number.strip().lower()
         return any(run["posting_run_number"].lower() == wanted for run in self._read_runs_without_mutation())
@@ -1628,6 +1862,10 @@ class SubledgerPostingService:
     @staticmethod
     def _source_key(source_document_type: str, source_document_id: str) -> str:
         return f"{source_document_type.strip().lower()}::{source_document_id.strip().lower()}"
+
+    @staticmethod
+    def _truthy(value: Any) -> bool:
+        return str(value).strip().lower() in {"true", "1", "yes", "y", "on"}
 
     @staticmethod
     def _normalize(row: dict[str, Any], fields: list[str]) -> dict[str, str]:

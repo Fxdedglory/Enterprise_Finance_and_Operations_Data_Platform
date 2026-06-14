@@ -250,33 +250,33 @@ const erpPageConfig = {
   "General Ledger": {
     description: "Maintain accounts, fiscal periods, journals, and subledger-to-GL posting controls.",
     statusCards: [
-      ["Chart of Accounts", "Active", "Create, edit, and status-change workflows use ERP preview and audit controls."],
-      ["Fiscal Periods", "Active", "Open, soft-close, close, and explicit reopen controls are audit-backed."],
-      ["Journal Entries", "Active", "Draft, approval, reject, post, void, and return-to-draft controls are audit-backed."],
+      ["Chart of Accounts", "Active", "Create, edit, and status changes use ERP audit controls."],
+      ["Fiscal Periods", "Active", "Open, close, and explicit reopen controls are audit-backed."],
+      ["Journal Entries", "Active", "Draft through void controls are audit-backed."],
     ],
   },
   "Subledger Posting": {
     description: "Post source documents to linked GL journals.",
     statusCards: [
-      ["Eligible Documents", "Active", "Posted source documents are screened for links, rules, accounts, and periods."],
-      ["Posting Runs", "Active", "Preview and commit create balanced, linked Posted journals."],
+      ["Eligible Documents", "Active", "Posted sources are screened for links, rules, accounts, and periods."],
+      ["Posting Runs", "Active", "Preview and commit create linked Posted journals."],
       ["Exceptions", "Active", "Hard errors block posting; warnings stay visible."],
     ],
   },
   "Accounts Payable": {
-    description: "Manage vendors and supplier invoices through modal preview, confirmed commit, eligibility controls, PO/receipt matching, and workflow audit events.",
+    description: "Manage vendors, invoices, matching, payments, and audit-backed AP workflows.",
     statusCards: [
-      ["Vendor Management", "Active", "Create, edit, hold, block, and inactive controls use ERP preview and audit controls."],
-      ["AP Invoices", "Active", "Non-PO and PO-backed invoices support matching, approval, posting, and void controls."],
-      ["Payment Runs", "Active", "Eligible posted invoices can be batched, approved, scheduled, and marked paid."],
+      ["Vendor Management", "Active", "Create, hold, block, and inactive controls use ERP audit controls."],
+      ["AP Invoices", "Active", "Non-PO and PO-backed invoices support match, approval, post, and void."],
+      ["Payment Runs", "Active", "Posted invoices can be batched, approved, scheduled, and paid."],
     ],
   },
   "Cash Management": {
-    description: "Maintain bank accounts, post controlled cash ledger entries, and review derived cash position without bank-feed or reconciliation automation.",
+    description: "Maintain bank accounts, cash ledger entries, cash position, and reconciliation.",
     statusCards: [
-      ["Bank Accounts", "Active", "Create, update, activate, inactivate, and close controlled cash accounts."],
-      ["Cash Ledger", "Active", "Draft, post, and void cash entries through preview and confirmed commit."],
-      ["Cash Position", "Read Only", "Opening balance plus Posted ledger activity reports current cash by bank account."],
+      ["Bank Accounts", "Active", "Create, activate, inactivate, and close cash accounts."],
+      ["Cash Ledger", "Active", "Draft, post, and void entries use preview and commit."],
+      ["Cash Position", "Read Only", "Posted ledger activity reports cash by bank account."],
     ],
   },
   "Accounts Receivable": {
@@ -288,58 +288,58 @@ const erpPageConfig = {
     ],
   },
   Procurement: {
-    description: "Create purchase requisitions and convert approved demand into governed purchase orders before later receiving and invoice matching.",
+    description: "Create requisitions and governed purchase orders before receiving and matching.",
     statusCards: [
-      ["Vendor Dependency", "Available", "AP Vendor Management now provides Active-only vendor eligibility for future PO workflows."],
-      ["Purchase Requisitions", "Active", "Draft, submit, approve, reject, and cancel workflows use ERP preview and audit controls."],
-      ["Purchase Orders", "Active", "Draft, submit, approve, reject, issue, cancel, and requisition conversion controls are audit-backed."],
+      ["Vendor Dependency", "Available", "AP vendors provide Active-only eligibility for PO workflows."],
+      ["Purchase Requisitions", "Active", "Draft through cancel controls use ERP audit controls."],
+      ["Purchase Orders", "Active", "Draft through issue and cancel controls are audit-backed."],
     ],
   },
   Inventory: {
     description: "Maintain item and warehouse master data, record inventory transactions, and review derived stock balances.",
     statusCards: [
-      ["Item Master", "Active", "Create, edit, block, inactive, and retire controls use ERP preview and audit controls."],
-      ["Warehouses", "Active", "Warehouse configuration and transaction eligibility are now audit-backed."],
-      ["Transactions", "Active", "Receipts, issues, transfers, adjustments, posting, and voiding use preview and confirmed commit."],
+      ["Item Master", "Active", "Create, edit, block, inactive, and retire controls are audit-backed."],
+      ["Warehouses", "Active", "Configuration and transaction eligibility are audit-backed."],
+      ["Transactions", "Active", "Receipts, issues, transfers, adjustments, post, and void use preview."],
       ["Cycle Counts", "Pending", "Variance preview, approval, and adjustment commits are pending."],
     ],
   },
   "Fixed Assets": {
-    description: "Maintain the asset register, acquire assets, post straight-line depreciation, transfer custody, and dispose assets through modal preview, confirmed commit, and workflow audit events.",
+    description: "Maintain assets, depreciation, transfers, disposals, and audit-backed FA workflows.",
     statusCards: [
-      ["Asset Register", "Active", "Create and edit Draft asset acquisitions with non-mutating previews and confirmed commits."],
-      ["Capitalization", "Active", "Capitalization validates placed-in-service dates, open fiscal periods, and GL account references."],
-      ["Depreciation", "Active", "Generate, submit, approve, reject, void, and post Straight Line depreciation schedules."],
-      ["Transfers", "Active", "Asset movement routes through submit, approve, reject, post, and void controls."],
-      ["Disposals", "Active", "Disposal gain/loss preview and posting updates asset status and net book value."],
+      ["Asset Register", "Active", "Draft acquisitions use non-mutating previews and commits."],
+      ["Capitalization", "Active", "Validates service dates, open periods, and GL accounts."],
+      ["Depreciation", "Active", "Generate through post controls cover straight-line schedules."],
+      ["Transfers", "Active", "Movement routes through approval, post, and void controls."],
+      ["Disposals", "Active", "Gain/loss preview and posting update status and book value."],
     ],
   },
   "Financial Reporting": {
-    description: "Review posted ledger, inventory, Accounts Payable, Accounts Receivable, and Fixed Assets activity through finance-ready reporting views.",
+    description: "Review posted ledger, AP, AR, inventory, cash, and fixed asset reports.",
     statusCards: [
       ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
-      ["Financial Statements", "Active", "Income Statement and Balance Sheet reports read posted General Ledger activity."],
-      ["AP Aging", "Active", "Posted AP invoices are aged by open payable balance, payment status, vendor status, and currency."],
-      ["Vendor Balances", "Active", "Open AP invoices and scheduled payment exposure roll up by vendor and currency."],
-      ["AR Aging", "Active", "Posted AR invoices are aged by open balance, due date, customer status, and currency."],
-      ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer and currency."],
-      ["Inventory Valuation", "Active", "Posted inventory transactions are valued using Item Master Standard Cost."],
-      ["Fixed Asset Reports", "Active", "Asset register, depreciation forecast, and disposal register reports read committed Fixed Assets data."],
+      ["Financial Statements", "Active", "Statements read posted GL activity."],
+      ["AP Aging", "Active", "Posted AP invoices age by open balance and currency."],
+      ["Vendor Balances", "Active", "Open invoices and payments roll up by vendor."],
+      ["AR Aging", "Active", "Posted AR invoices age by open balance and due date."],
+      ["Customer Balances", "Active", "Open invoices and unapplied cash roll up by customer."],
+      ["Inventory Valuation", "Active", "Posted inventory uses Item Master standard cost."],
+      ["Fixed Asset Reports", "Active", "Asset, forecast, and disposal reports read committed FA data."],
     ],
   },
   "Budget Management": {
-    description: "Maintain budget versions and lines, approve active plans, and compare budgets to Posted General Ledger actuals.",
+    description: "Maintain budgets and compare active plans to posted GL actuals.",
     statusCards: [
       ["Budget Versions", "Active", "Draft, submit, approve, activate, lock, and archive controls are audit-backed."],
-      ["Budget Lines", "Active", "Draft budget versions accept account, fiscal period, department, and project planning amounts."],
-      ["Budget vs Actual", "Read Only", "Posted GL actuals compare against active or selected budget versions without audit append."],
+      ["Budget Lines", "Active", "Draft budgets accept account, period, department, and project amounts."],
+      ["Budget vs Actual", "Read Only", "Posted GL actuals compare to selected budgets without audit append."],
     ],
   },
   "ERP Administration": {
-    description: "Configure approval rules, payment terms, tax codes, numbering, posting controls, currencies, reason codes, and module settings.",
+    description: "Configure approvals, terms, tax, numbering, posting, currencies, and settings.",
     statusCards: [
-      ["Configuration Foundation", "Active", "Eight admin configuration areas use modal preview, confirmed commit, and audit append."],
-      ["CSV/JSON Persistence", "Active", "Configuration records are written under data/erp with module settings stored as JSON."],
+      ["Configuration Foundation", "Active", "Eight admin areas use modal preview, commit, and audit append."],
+      ["CSV/JSON Persistence", "Active", "Configuration records write to data/erp and JSON settings."],
       ["Role Controls", "Pending", "Role-aware action gates remain a later hardening sprint."],
     ],
   },
@@ -8889,11 +8889,11 @@ function App() {
             </div>
             <div className="public-dashboard-note">
               {active === "General Ledger"
-                ? "GL: accounts, periods, and journals use preview, commit, CSV persistence, and audit append."
+                ? "GL: accounts, periods, journals, and subledger posting are active."
                 : active === "Subledger Posting"
                 ? "Subledger Posting: source documents become linked Posted GL journals."
                 : active === "Cash Management"
-                ? "Cash: bank accounts, ledger entries, cash position, and reconciliation controls are active."
+                ? "Cash: accounts, ledger, position, and reconciliation are active."
                 : active === "Budget Management"
                 ? "Budget: versions, lines, approvals, and Budget vs Actual are active."
                 : active === "Accounts Payable"
@@ -8901,9 +8901,9 @@ function App() {
                 : active === "Procurement"
                 ? "Procurement: requisitions, purchase orders, and receiving use preview and commit."
                 : active === "Inventory"
-                ? "Inventory: item, warehouse, transaction, stock, and count workflows are active."
+                ? "Inventory: items, warehouses, transactions, stock, and counts are active."
                 : active === "Fixed Assets"
-                ? "Fixed Assets: asset, depreciation, transfer, disposal, and reports are active."
+                ? "Fixed Assets: assets, depreciation, transfers, disposals, and reports are active."
                 : active === "Financial Reporting"
                 ? "Reporting: posted ERP records feed GL, statement, AP, AR, inventory, cash, and asset reports."
                 : active === "ERP Administration"
@@ -9135,6 +9135,7 @@ function App() {
             cashPositionReport={cashPositionReport}
             onOpenBudgetManagement={() => navigateToSection("Budget Management")}
             onOpenForecastManagement={() => navigateToSection("Forecast Management")}
+            onOpenSubledgerPosting={() => navigateToSection("Subledger Posting")}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -9428,6 +9429,7 @@ function App() {
             onItemStatusChange={openInventoryItemStatus}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenInventoryValuation={() => navigateToSection("Financial Reporting")}
+            onOpenSubledgerPosting={() => navigateToSection("Subledger Posting")}
             onPreviewCycleCount={previewCycleCountWorkflow}
             onPreviewInventoryTransaction={previewInventoryTransactionWorkflow}
             onPreviewItem={previewInventoryItemWorkflow}
@@ -9508,6 +9510,7 @@ function App() {
             onGenerateDepreciation={openDepreciationScheduleGenerate}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenFixedAssetReports={() => navigateToSection("Financial Reporting")}
+            onOpenSubledgerPosting={() => navigateToSection("Subledger Posting")}
             onPreview={previewFixedAssetWorkflow}
             onPreviewDisposal={previewFixedAssetDisposalWorkflow}
             onPreviewDepreciation={previewDepreciationScheduleWorkflow}
@@ -10922,7 +10925,7 @@ function AccountsReceivablePage({
         <Panel title="AR Invoices" meta={arInvoiceLoading ? "loading" : `${arInvoices.length} invoices`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Create customer invoices, preview accounting impact, route approval, post open receivables, and preserve balance inputs for future Cash Receipts and AR Aging.
+              Create customer invoices, preview accounting, route approval, post receivables, and feed AR reports.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={arInvoiceBusy} onClick={onRefreshArInvoices} type="button">
@@ -10984,7 +10987,7 @@ function AccountsReceivablePage({
         <Panel title="Cash Receipts" meta={cashReceiptLoading ? "loading" : `${cashReceipts.length} receipts`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Record customer cash, apply it to Posted AR invoices, preview invoice balance updates, post receipts into open periods, and void posted receipts with controlled reversal.
+              Record customer cash, apply it to Posted invoices, preview balances, post receipts, and void with reversal.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={cashReceiptBusy} onClick={onRefreshCashReceipts} type="button">
@@ -11249,7 +11252,7 @@ function AccountsPayablePage({
         <Panel title="AP Invoices" meta={apInvoiceLoading ? "loading" : `${apInvoices.length} invoices`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Enter Non-PO and PO-backed supplier invoices, preview matching against receipt-backed quantities, route approvals, post liabilities, and expose eligible invoices to Payment Runs.
+              Enter supplier invoices, preview PO/receipt matching, route approvals, post liabilities, and feed Payment Runs.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={apInvoiceBusy} onClick={onRefreshApInvoices} type="button">
@@ -11311,7 +11314,7 @@ function AccountsPayablePage({
         <Panel title="Payment Runs" meta={paymentRunLoading ? "loading" : `${paymentRuns.length} runs`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Batch eligible posted AP invoices, preview cash impact, route approval, schedule payments, and mark disbursements paid without creating bank ledger entries yet.
+              Batch posted AP invoices, preview cash impact, route approval, schedule payments, and mark paid.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={paymentRunBusy} onClick={onRefreshPaymentRuns} type="button">
@@ -11577,6 +11580,7 @@ function InventoryPage({
   onItemStatusChange,
   onOpenFinancialClose,
   onOpenInventoryValuation,
+  onOpenSubledgerPosting,
   onPreviewCycleCount,
   onPreviewInventoryTransaction,
   onPreviewItem,
@@ -11724,6 +11728,10 @@ function InventoryPage({
                 <FileOutput size={16} />
                 <span>Valuation Report</span>
               </button>
+              <button className="control-button compact" onClick={onOpenSubledgerPosting} type="button">
+                <ClipboardList size={16} />
+                <span>Posting Workbench</span>
+              </button>
               <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
                 <ClipboardCheck size={16} />
                 <span>Close Dashboard</span>
@@ -11788,7 +11796,7 @@ function InventoryPage({
             ]}
           />
           <div className="status-detail">
-            <strong>Inventory transactions and cycle counts feed the read-only valuation report; GL inventory posting remains future work.</strong>
+            <strong>Posted inventory transactions feed valuation and Subledger Posting GL links.</strong>
           </div>
         </Panel>
       </section>
@@ -13480,6 +13488,7 @@ function FixedAssetsPage({
   onGenerateDepreciation,
   onOpenFinancialClose,
   onOpenFixedAssetReports,
+  onOpenSubledgerPosting,
   onPreview,
   onPreviewDisposal,
   onPreviewDepreciation,
@@ -13746,6 +13755,10 @@ function FixedAssetsPage({
               >
                 <Plus size={16} />
                 <span>Create Disposal</span>
+              </button>
+              <button className="control-button compact" onClick={onOpenSubledgerPosting} type="button">
+                <ClipboardList size={16} />
+                <span>Posting Workbench</span>
               </button>
             </div>
           </div>
@@ -16115,7 +16128,7 @@ function ProcurementPage({
         <Panel title="Receiving" meta={receiptLoading ? "loading" : `${receipts.length} receipts`} wide>
           <div className="module-intro module-intro-actions">
             <p>
-              Post receipt records against issued purchase orders, capture accepted and rejected quantities, update PO received quantities, and keep receipt reversal controlled through void commits.
+              Post receipts against issued POs, capture accepted or rejected quantity, update PO receipts, and control voids.
             </p>
             <div className="table-actions">
               <button className="control-button compact" disabled={receiptBusy} onClick={onRefreshReceipts} type="button">
@@ -19658,6 +19671,7 @@ function FinancialReportingPage({
   onOpenBudgetManagement,
   onOpenForecastManagement,
   onOpenCashManagement,
+  onOpenSubledgerPosting,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -19769,6 +19783,7 @@ function FinancialReportingPage({
             onOpenBudgetManagement={onOpenBudgetManagement}
             onOpenForecastManagement={onOpenForecastManagement}
             onOpenCashManagement={onOpenCashManagement}
+            onOpenSubledgerPosting={onOpenSubledgerPosting}
             onPreview={onFinancialClosePreview}
             onRefresh={onFinancialCloseRefresh}
             passes={closePasses}
@@ -19783,7 +19798,7 @@ function FinancialReportingPage({
             cards={[
               ["GL", "Checked", "Period, Trial Balance, approved unposted journals, pending journals, and void exclusion are evaluated."],
               ["AP/AR", "Checked", "Invoice matching, approvals, posting status, payment runs, draft cash, and open receivables are surfaced."],
-              ["Inventory/FA", "Checked", "Draft inventory, cycle counts, valuation, depreciation, transfers, disposals, and active disposed assets are reviewed."],
+              ["Inventory/FA", "Checked", "Valuation, disposal, depreciation, and Subledger Posting links are reviewed."],
               ["Audit", "Appending", "Readiness, Soft Close, and Final Close commits append Financial Close operation events."],
               ["Statements", "Available", "Income Statement, Balance Sheet, and Cash Flow reports below use posted GL activity and close-period basis notes."],
             ]}
@@ -20591,6 +20606,7 @@ function FinancialCloseDashboardPanel({
   onOpenBudgetManagement,
   onOpenForecastManagement,
   onOpenCashManagement,
+  onOpenSubledgerPosting,
   onPreview,
   onRefresh,
   passes,
@@ -20610,7 +20626,7 @@ function FinancialCloseDashboardPanel({
     <>
       <div className="module-intro module-intro-actions">
         <p>
-          Coordinate fiscal period close readiness across General Ledger, Cash Management bank reconciliation evidence, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
+          Coordinate close readiness across GL, Cash, AP, AR, Inventory, Fixed Assets, and Subledger Posting before controlled close.
         </p>
         <div className="table-actions">
           <button className="control-button compact" onClick={onOpenBudgetManagement} type="button">
@@ -20624,6 +20640,10 @@ function FinancialCloseDashboardPanel({
           <button className="control-button compact" onClick={onOpenCashManagement} type="button">
             <CircleDollarSign size={16} />
             <span>Open Cash</span>
+          </button>
+          <button className="control-button compact" onClick={onOpenSubledgerPosting} type="button">
+            <ClipboardList size={16} />
+            <span>Posting Workbench</span>
           </button>
           <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
             <RefreshCw size={16} />
@@ -25123,7 +25143,7 @@ function ErpPlaceholderPage({ description, statusCards, title }) {
       </Panel>
       <Panel title="Workflow Empty State" meta="future sprint">
         <div className="empty-state tall">
-          Transactional workflows for this module will be added in later ERP sprints using modal forms, non-mutating previews, confirmed commits, and workflow audit events.
+          Transactional workflows will be added in later ERP sprints with modal previews, confirmed commits, and audit events.
         </div>
       </Panel>
     </section>
@@ -25135,7 +25155,7 @@ function RolePermissionMatrix({ activeRole }) {
     <Panel title="Role Permission Matrix" meta="read-only RBAC baseline" wide>
       <div className="module-intro">
         <p>
-          Local ERP requests send X-ERP-User and X-ERP-Role headers from the topbar. Missing headers default to System Admin for local development and existing automated tests.
+          Local ERP requests send X-ERP-User and X-ERP-Role headers from the topbar.
         </p>
       </div>
       <div className="table-wrap">
@@ -25210,7 +25230,7 @@ function AnalyticsReadinessSection({ analytics, role }) {
     <Panel title="Analytics Readiness" meta={analytics?.loading ? "loading" : "read-only foundation"} wide>
       <div className="module-intro module-intro-actions">
         <p>
-          ERP analytics readiness reads committed ERP files and metadata/workflow_operations.json to surface workflow coverage, lineage, and data quality health.
+          ERP analytics reads committed ERP files and workflow metadata for coverage, lineage, and data quality.
         </p>
         <div className="control-grid compact">
           <button className="control-button compact" disabled={analytics?.loading} onClick={analytics?.onRefresh} type="button">
@@ -25226,10 +25246,10 @@ function AnalyticsReadinessSection({ analytics, role }) {
 
       <ReadinessCards
         cards={[
-          ["Taxonomy", `${formatNumber(subjectAreas.length)} areas`, "GL, AP, Procurement, Inventory, AR, Fixed Assets, Financial Close, Administration, and Reporting are mapped."],
-          ["Events", formatNumber(summary.total_event_count ?? events.length), "Workflow audit events are normalized for analytics without appending new events."],
-          ["Quality", issues.length ? `${formatNumber(issues.length)} issues` : "Clean", "Header-only ERP files remain clean while committed records are checked for lineage and keys."],
-          ["RBAC", role === "Auditor" ? "Auditor" : "Scoped", "Read-only analytics endpoints use report.read access through the ERP RBAC foundation."],
+          ["Taxonomy", `${formatNumber(subjectAreas.length)} areas`, "ERP domains are mapped for analytics."],
+          ["Events", formatNumber(summary.total_event_count ?? events.length), "Audit events are normalized without append."],
+          ["Quality", issues.length ? `${formatNumber(issues.length)} issues` : "Clean", "Committed records are checked for lineage and keys."],
+          ["RBAC", role === "Auditor" ? "Auditor" : "Scoped", "Read-only analytics uses report.read access."],
         ]}
       />
 

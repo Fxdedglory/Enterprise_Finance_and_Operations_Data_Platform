@@ -1,14 +1,14 @@
 # ERP Subledger to GL Posting
 
-ERP-13-01 adds the General Ledger Subledger Posting Workbench.
+ERP-13-01 added the General Ledger Subledger Posting Workbench. ERP-13-02 extends it to Inventory Transactions and Fixed Asset Disposals.
 
 Implemented scope:
 
-- Eligible source document discovery for Posted AP Invoices, Paid AP Payment Runs, Posted AR Invoices, Posted Cash Receipts, Posted Cash Ledger Entries, and Posted Fixed Asset Depreciation Schedules.
+- Eligible source document discovery for Posted AP Invoices, Paid AP Payment Runs, Posted AR Invoices, Posted Cash Receipts, Posted Cash Ledger Entries, Posted Fixed Asset Depreciation Schedules, Posted Inventory Transactions, and Posted Fixed Asset Disposals.
 - Posting run preview and confirmed commit persistence under `data/erp/subledger_posting_runs.csv` and `data/erp/subledger_posting_run_lines.csv`.
 - Posting exception persistence under `data/erp/subledger_posting_exceptions.csv`.
 - Source-to-journal lineage under `data/erp/subledger_gl_links.csv`.
-- One balanced Posted GL journal per ready source document.
+- One balanced Posted GL journal per ready source document; same-account Inventory Transfers are marked Skipped/No GL Impact and linked without creating artificial journals.
 - Duplicate posting prevention through `subledger_gl_links.csv`.
 - Financial Close readiness helpers for unlinked eligible source documents and hard posting exceptions.
 - Analytics readiness coverage for General Ledger Subledger Posting.
@@ -21,6 +21,11 @@ Supported source document accounting:
 - Cash Receipt: debit cash and credit AR control from the Active posting rule for Accounts Receivable / Cash Receipt. Unapplied cash is surfaced as a warning in this sprint.
 - Cash Ledger Entry: use source `debit_account_code` and `credit_account_code`.
 - Fixed Asset Depreciation Schedule: debit depreciation expense and credit accumulated depreciation from the asset, falling back to the Fixed Assets / Depreciation Schedule posting rule.
+- Inventory Transaction Receipt: debit item inventory asset and credit the Inventory / Inventory Receipt posting rule or item purchase/clearing account.
+- Inventory Transaction Issue: debit Inventory / Inventory Issue posting rule or item COGS account and credit item inventory asset.
+- Inventory Transaction Adjustment: Increase debits item inventory asset and credits the adjustment gain/clearing rule; Decrease debits adjustment loss/COGS and credits item inventory asset.
+- Inventory Transaction Transfer: currently same-account warehouse transfers have No GL Impact. The workbench writes a Subledger GL Link with Skipped status so the source is not selected again.
+- Fixed Asset Disposal: debit accumulated depreciation, debit cash/receivable proceeds, credit asset cost, credit disposal costs where supplied, and debit loss or credit gain using the disposal gain/loss account.
 
 Controls:
 
@@ -29,10 +34,11 @@ Controls:
 - Run creation uses the existing `gl.workflow.commit` permission, posting uses `gl.post`, and cancellation uses `gl.void.reverse`.
 - Every create, post, and cancel commit appends a General Ledger / Subledger Posting event to `metadata/workflow_operations.json`.
 - `subledger_gl_links.csv` is the duplicate-posting control and is excluded from eligible document discovery by default.
+- Source workflows do not auto-post. Inventory and Fixed Asset pages now link users to the Subledger Posting Workbench after source posting.
 
 Explicitly not implemented:
 
 - Immediate auto-posting inside source workflows.
-- Inventory transaction posting.
-- Fixed Asset disposal posting.
+- Warehouse-specific inventory clearing, lot/batch/serial costing, FIFO/Average Cost operational costing, and source workflow auto-posting.
+- Disposal reversal, impairment accounting, and posted depreciation reversal.
 - Payment file generation, bank feeds, warehouse integration, or external integrations.

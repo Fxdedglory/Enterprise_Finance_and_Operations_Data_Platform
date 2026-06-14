@@ -616,6 +616,7 @@ class ERPAnalyticsReadinessService:
             "status": "ok",
             "record_type": record_type,
             "record_id": record_id,
+            "record": record,
             "source_workflow": source_workflow,
             "source_operation_id": source_operation_id,
             "creating_event": creating_event,

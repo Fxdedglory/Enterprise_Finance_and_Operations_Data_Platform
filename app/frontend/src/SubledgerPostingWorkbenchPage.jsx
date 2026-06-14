@@ -16,6 +16,8 @@ const sourceTypes = [
   "Cash Receipt",
   "Cash Ledger Entry",
   "Fixed Asset Depreciation Schedule",
+  "Inventory Transaction",
+  "Fixed Asset Disposal",
 ];
 
 function apiUrl(path) {
@@ -149,6 +151,14 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
 
   const readyDocuments = useMemo(
     () => eligibleDocuments.filter((document) => document.posting_status === "Ready" && !document.is_linked),
+    [eligibleDocuments],
+  );
+  const skippedDocuments = useMemo(
+    () => eligibleDocuments.filter((document) => document.posting_status === "Skipped" && !document.is_linked),
+    [eligibleDocuments],
+  );
+  const selectableDocuments = useMemo(
+    () => eligibleDocuments.filter((document) => ["Ready", "Skipped"].includes(document.posting_status) && !document.is_linked),
     [eligibleDocuments],
   );
   const hardExceptionCount = useMemo(
@@ -327,14 +337,14 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
           <button className="control-button compact" disabled={loading} onClick={loadWorkbench} type="button">
             <RefreshCw size={15} /> Refresh
           </button>
-          <button className="control-button compact primary" disabled={loading || readyDocuments.length === 0} onClick={openCreateModal} type="button">
+          <button className="control-button compact primary" disabled={loading || selectableDocuments.length === 0} onClick={openCreateModal} type="button">
             <ClipboardList size={15} /> Create Posting Run
           </button>
         </div>
       </section>
 
       <section className="snapshot-grid">
-        <MetricCard label="Eligible Documents" value={eligibleDocuments.length} detail={`${readyDocuments.length} ready for posting`} />
+        <MetricCard label="Eligible Documents" value={eligibleDocuments.length} detail={`${readyDocuments.length} ready, ${skippedDocuments.length} no impact`} />
         <MetricCard label="Ready Amount" value={formatMoney(totalReadyAmount)} detail="Unlinked ready debit total" />
         <MetricCard label="Posting Runs" value={runs.length} detail={`${runs.filter((run) => run.status === "Posted").length} posted`} />
         <MetricCard label="Hard Exceptions" value={hardExceptionCount} detail="Block posting commits" />
@@ -420,7 +430,7 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
           </div>
         </div>
         <div className="action-row wrap">
-          {["Financial Reporting", "Accounts Payable", "Accounts Receivable", "Cash Management", "Fixed Assets"].map((target) => (
+          {["Financial Reporting", "Accounts Payable", "Accounts Receivable", "Cash Management", "Inventory", "Fixed Assets"].map((target) => (
             <button className="control-button compact" key={target} onClick={() => onNavigate?.(target)} type="button">
               <Link size={14} /> {target}
             </button>
@@ -430,7 +440,7 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
 
       {createModalOpen && (
         <PostingRunModal
-          eligibleDocuments={readyDocuments}
+          eligibleDocuments={selectableDocuments}
           errors={errors}
           form={createForm}
           loading={loading}
@@ -706,7 +716,7 @@ function PostingRunModal({
 
 function SourceSelector({ documents, selectedKeys, onToggle }) {
   if (!documents.length) {
-    return <EmptyState title="No ready source documents" message="Resolve exceptions or clear filters before creating a posting run." />;
+    return <EmptyState title="No selectable source documents" message="Resolve exceptions or clear filters before creating a posting run." />;
   }
   return (
     <div className="selector-list">
@@ -717,7 +727,7 @@ function SourceSelector({ documents, selectedKeys, onToggle }) {
             <input checked={selectedKeys.has(key)} onChange={() => onToggle(document)} type="checkbox" />
             <span>
               <strong>{document.source_document_type} {document.source_document_number}</strong>
-              <small>{document.period_id} | {formatMoney(document.debit_total)}</small>
+              <small>{document.period_id} | {document.posting_status} | {formatMoney(document.debit_total)}</small>
             </span>
           </label>
         );

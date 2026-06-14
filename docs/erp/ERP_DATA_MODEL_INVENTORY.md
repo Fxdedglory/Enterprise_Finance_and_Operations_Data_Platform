@@ -438,7 +438,7 @@ source_operation_id
 
 Supported posting run statuses are Draft, Ready, Exception, Posted, Voided, and Canceled. Supported posting line statuses are Ready, Exception, Posted, and Skipped.
 
-ERP-13-01 source documents are AP Invoice, AP Payment Run, AR Invoice, Cash Receipt, Cash Ledger Entry, and Fixed Asset Depreciation Schedule. Eligible discovery excludes documents already present in `subledger_gl_links.csv` by default. Create previews and post previews do not mutate posting files, source files, or journal files. Post commits create one balanced Posted journal per ready source document in `data/erp/journal_entries.csv` and `data/erp/journal_entry_lines.csv`, then write the matching Subledger GL Link.
+ERP-13 source documents are AP Invoice, AP Payment Run, AR Invoice, Cash Receipt, Cash Ledger Entry, Fixed Asset Depreciation Schedule, Inventory Transaction, and Fixed Asset Disposal. Eligible discovery excludes documents already present in `subledger_gl_links.csv` by default. Create previews and post previews do not mutate posting files, source files, or journal files. Post commits create one balanced Posted journal per ready source document in `data/erp/journal_entries.csv` and `data/erp/journal_entry_lines.csv`, then write the matching Subledger GL Link. Same-account Inventory Transfer sources commit as Skipped/No GL Impact links without journal rows.
 
 Financial reports remain derived from Posted GL journals, so Trial Balance, GL Detail, Income Statement, Balance Sheet, Cash Flow Statement, Budget vs Actual, and Forecast vs Budget/Actual include Subledger Posting journals through the existing journal data model.
 
