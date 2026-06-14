@@ -1,0 +1,84 @@
+# ERP Release Readiness
+
+Date: 2026-06-14
+
+Status: Internal release-candidate readiness hardening for ERP-16-01.
+
+## Release Scope
+
+ERP-16-01 is not a new business workflow sprint. It hardens the completed ERP-00 through ERP-15-02 platform for an internal release candidate by verifying preview and commit safety, RBAC enforcement, audit compatibility, configuration resolver behavior, numbering idempotency, report read-only behavior, subledger posting integrity, financial close readiness, analytics/data quality readiness, frontend build stability, and source-control hygiene.
+
+## Completed Capability Map
+
+| Area | Completed capability status |
+| --- | --- |
+| General Ledger | Chart of Accounts, Fiscal Periods, Journal Entries, Trial Balance, GL Detail, Journal Register, Financial Statements, Financial Close Dashboard, and Subledger Posting are implemented. |
+| Procurement/AP | Vendors, Purchase Requisitions, Purchase Orders, Receiving, AP Invoices, Payment Runs, AP Aging, and Vendor Balances are implemented. |
+| Inventory | Items, Warehouses, Inventory Transactions, Stock Balances, Cycle Counts, and Inventory Valuation are implemented. |
+| Accounts Receivable | Customers, AR Invoices, Cash Receipts, AR Aging, and Customer Balances are implemented. |
+| Fixed Assets | Asset Register, Acquisitions, Depreciation, Transfers, Disposals, and Fixed Asset reports are implemented. |
+| Cash | Bank Accounts, Cash Ledger, Cash Position, Bank Statements, Bank Reconciliation, and Bank Reconciliation Status are implemented. |
+| Planning | Budget Versions, Budget Lines, Budget vs Actual, Forecast Versions, Forecast Lines, Forecast Assumptions, and Forecast vs Budget/Actual are implemented. |
+| Administration | ERP Config, RBAC Matrix, Audit Log, Analytics Readiness, Accounting Configuration Diagnostics, Accounting Configuration Remediation, and Configuration Resolvers are implemented. |
+| Simulator | Existing source-system simulator routes and generated-data behavior remain in scope and must continue to pass validation. |
+
+## Critical Regression Areas
+
+- Preview endpoints must remain non-mutating.
+- Commit endpoints must require `X-Confirm-Generation: true`.
+- Auditor and other read-only roles must be blocked from mutating workflows.
+- Default local-dev role behavior must remain compatible with existing workflows.
+- Resolver and report GET endpoints must remain read-only and non-auditing.
+- Numbering sequence previews and failed commits must not increment sequence state.
+- Successful generated-number commits must increment sequence state exactly once.
+- Manual document-number overrides must remain supported with duplicate checks.
+- Subledger duplicate posting prevention must continue to protect source documents.
+- Financial Close must block final close when hard blockers exist, and closed-period posting guards must still work.
+- Audit Log must tolerate older events that do not include newer role and permission metadata.
+- Analytics Readiness data-quality checks must handle header-only files and practical orphan records.
+- Frontend route imports and build output must remain stable.
+- Preflight source-control guardrails must remain clean.
+
+## Automated Evidence
+
+ERP-16-01 adds `tests/test_erp_release_regression.py` as a cross-cutting release regression suite. It verifies representative API smoke GETs, non-auditing reports and resolvers, RBAC denial for mutating attempts, local-dev System Admin compatibility, numbering idempotency, manual document numbers, subledger duplicate prevention, posted subledger journal visibility in reports, financial close hard blockers, closed-period posting guards, audit schema compatibility, and Analytics Readiness data-quality behavior.
+
+The release-candidate gate remains the full repository validation stack:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\preflight_check.py
+.\.venv\Scripts\python.exe -m pytest
+npm --prefix app/frontend run build
+git diff --check
+git diff --cached --check
+```
+
+Ruff should also be run against changed backend and test files when available.
+
+## RC Acceptance Criteria
+
+- No open P0 or P1 defects.
+- Any P2 or P3 findings are documented in `docs/erp/ERP_RC_DEFECT_LOG.md`.
+- Preflight passes.
+- Full pytest passes.
+- Frontend build passes.
+- `git diff --check` passes.
+- `git diff --cached --check` passes before commit.
+- Ruff passes against changed backend/test files when the tool is available.
+- `erp_data_expansion_result.md` remains unmodified and unstaged.
+- No Docker, Docker Compose, uv, Kubernetes, AKS, Helm, container deployment, downstream warehouse, BI, or unrelated integration artifacts are introduced.
+
+## Known Non-Blocking Warnings
+
+| Warning | Status | RC decision |
+| --- | --- | --- |
+| Vite large chunk-size warning during frontend build | Known existing build warning | Non-blocking P3. Keep documented; consider targeted route-level splitting in a future UI performance sprint. |
+| Starlette TestClient deprecation warning during pytest | Known existing test dependency warning | Non-blocking P3. Keep documented; address during future FastAPI/Starlette/httpx compatibility maintenance. |
+
+## Open Defects
+
+No open P0, P1, or P2 defects were identified during ERP-16-01 hardening at documentation time. Non-blocking P3 warnings are tracked in `docs/erp/ERP_RC_DEFECT_LOG.md`.
+
+## Release Decision
+
+ERP-16-01 is intended to mark the current platform as internally release-candidate ready when the validation commands above pass and no P0/P1 defects are present.

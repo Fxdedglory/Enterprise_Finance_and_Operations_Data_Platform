@@ -64,6 +64,7 @@ Already present:
 - ERP-14-02 Accounting Configuration Guided Remediation with posting-rule templates, remediation run/action persistence, generate/apply/skip/cancel preview and commit workflows, safe posting-rule updates, RBAC, analytics taxonomy, and ERP Administration wizard UI.
 - ERP-15-01 Enterprise Configuration Integration Phase 1 with shared configuration resolver helpers, read-only resolver endpoints, safe document-number previews, confirmed-commit sequence consumption, Active configuration validation, approval-rule metadata, posting-rule resolver visibility, ERP Administration diagnostics panel, and analytics taxonomy coverage.
 - ERP-15-02 Enterprise Configuration Integration Phase 2 with broader safe numbering coverage, payment terms due-date metadata, tax code lookup/calculation preview, reason-code source metadata, module setting default/configured evidence, expanded approval-rule metadata, and richer audit summary configuration evidence.
+- ERP-16-01 Enterprise Regression Hardening and Release Candidate Readiness with cross-cutting API smoke coverage, preview/commit safety checks, RBAC verification, audit schema compatibility, numbering idempotency, subledger duplicate prevention, financial close guard checks, analytics/data-quality readiness checks, RC documentation, and defect log.
 
 Not present yet:
 
@@ -1546,9 +1547,37 @@ Explicitly not implemented in ERP-15-02:
 - Automatic approval routing or auto-posting changes beyond metadata visibility.
 - Broad workflow UI replacement; workflow form selector upgrades remain future targeted UX work.
 
+## ERP-16-01 Enterprise Regression Hardening and Release Candidate Readiness
+
+ERP-16-01 implemented:
+
+- `tests/test_erp_release_regression.py` cross-cutting release regression suite.
+- Representative API smoke coverage for health, ERP shell fallback, GL/AP/AR/Inventory/Fixed Asset/Cash/Planning reports, Financial Close, Admin Config, Audit Log, Analytics Readiness, Configuration Resolvers, and Subledger Posting Workbench endpoints.
+- RC documentation in `docs/erp/ERP_RELEASE_READINESS.md`, `docs/erp/ERP_REGRESSION_MATRIX.md`, `docs/erp/ERP_BROWSER_SMOKE_PLAN.md`, and `docs/erp/ERP_RC_DEFECT_LOG.md`.
+- Regression evidence for preview non-mutation, commit confirmation enforcement, Auditor commit denial, default local-dev System Admin compatibility, read-only/non-auditing resolver and report GETs, numbering idempotency, manual document numbers, subledger duplicate posting prevention, financial close hard blockers, closed-period posting guards, audit schema compatibility, and Analytics Readiness data-quality behavior.
+
+ERP-16-01 validation focus:
+
+- Preflight source-control and artifact guardrails.
+- Full backend pytest suite.
+- Frontend production build through `npm --prefix app/frontend run build`.
+- Whitespace checks through `git diff --check` and staged diff checks before commit.
+- Ruff checks for changed backend/test files when Ruff is available.
+
+Known non-blocking warnings:
+
+- Existing Vite large chunk-size build warning is documented as P3.
+- Existing Starlette TestClient deprecation warning is documented as P3.
+
+Explicitly not implemented in ERP-16-01:
+
+- New ERP business workflows.
+- Broad module rewrites.
+- External integrations, database persistence, analytics warehouse integration, or UI route rewrites.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.
