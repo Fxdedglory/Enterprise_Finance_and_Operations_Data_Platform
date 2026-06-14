@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports do not add new operational CSV files.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, and the ERP-09-03 Financial Close operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 Financial Statements, do not add new operational CSV files.
 
 ## NetSuite-Like Source Tables
 
@@ -462,6 +462,112 @@ Calculation contract:
 - Posted GL Detail totals reconcile to the Trial Balance source data because both reports read the same posted journal lines.
 - Voided journals are excluded from posted ledger totals.
 - Report reads do not create missing CSV files, mutate operational CSV files, or append to `metadata/workflow_operations.json`.
+
+## ERP-09-04 Financial Statements Report Models
+
+Income Statement and Balance Sheet are read-only derived reports. They do not add a new operational CSV file.
+
+Inputs:
+
+```text
+data/erp/chart_of_accounts.csv
+data/erp/fiscal_periods.csv
+data/erp/journal_entries.csv
+data/erp/journal_entry_lines.csv
+data/erp/financial_close_runs.csv
+```
+
+Income Statement row fields:
+
+```text
+account_code
+account_name
+account_type
+statement_section
+period_debit
+period_credit
+period_amount
+ytd_debit
+ytd_credit
+ytd_amount
+activity_count
+first_posting_date
+last_posting_date
+```
+
+Income Statement report fields:
+
+```text
+total_revenue
+total_expense
+gross_profit
+gross_profit_available
+operating_income
+operating_income_available
+net_income
+row_count
+generated_at
+fiscal_year
+period_id
+period_status
+close_status
+close_run_number
+filters_applied
+report_basis
+report_basis_note
+account_type_mapping
+```
+
+Balance Sheet row fields:
+
+```text
+account_code
+account_name
+account_type
+statement_section
+debit_balance
+credit_balance
+balance_amount
+normal_balance
+activity_count
+first_posting_date
+last_posting_date
+```
+
+Balance Sheet report fields:
+
+```text
+total_assets
+total_liabilities
+total_equity
+current_period_net_income
+liabilities_and_equity
+accounting_equation_difference
+is_balanced
+row_count
+generated_at
+as_of_date
+fiscal_year
+period_id
+period_status
+close_status
+close_run_number
+filters_applied
+report_basis
+report_basis_note
+account_type_mapping
+```
+
+Calculation contract:
+
+- Reports default to Journal Entries with `status = Posted`.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded by default.
+- `include_unposted=true` includes non-voided unposted journals and marks `report_basis` as `posted_and_unposted_journals`.
+- Revenue normally presents credit activity as positive; Expense normally presents debit activity as positive.
+- Asset balances normally present debit balances as positive; Liability and Equity balances normally present credit balances as positive.
+- Balance Sheet includes current-period net income as an equity reconciliation component because retained earnings close is not implemented.
+- Financial close period status and latest close run status are metadata only and do not gate report execution.
+- Report reads do not mutate CSV or JSON files and do not append workflow audit events.
 
 ## ERP-04-01 Vendors Operational File
 

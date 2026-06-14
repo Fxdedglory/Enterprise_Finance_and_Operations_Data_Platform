@@ -71,6 +71,10 @@ from app.backend.erp_financial_close import (
     FinancialCloseReadinessRequest,
     FinancialCloseService,
 )
+from app.backend.erp_financial_statements import (
+    FinancialStatementFilters,
+    FinancialStatementsService,
+)
 from app.backend.erp_fiscal_periods import (
     FiscalPeriodCreateRequest,
     FiscalPeriodsService,
@@ -566,6 +570,7 @@ journal_entries_service = JournalEntriesService(
 )
 trial_balance_service = TrialBalanceService()
 gl_reports_service = GLReportsService()
+financial_statements_service = FinancialStatementsService()
 vendor_management_service = VendorManagementService()
 purchase_requisitions_service = PurchaseRequisitionsService(
     accounts_service=chart_accounts_service,
@@ -1439,6 +1444,68 @@ def journal_register_report(
             created_by=created_by.strip(),
             approved_by=approved_by.strip(),
             posted_by=posted_by.strip(),
+        )
+    )
+
+
+@app.get("/api/erp/reports/income-statement")
+def income_statement_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    as_of_date: str = "",
+    department: str = "",
+    project: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    include_zero_activity: bool = False,
+    include_unposted: bool = False,
+) -> dict[str, Any]:
+    return financial_statements_service.build_income_statement_report(
+        FinancialStatementFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            as_of_date=as_of_date.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            include_zero_activity=include_zero_activity,
+            include_unposted=include_unposted,
+        )
+    )
+
+
+@app.get("/api/erp/reports/balance-sheet")
+def balance_sheet_report(
+    fiscal_year: str = "",
+    period_id: str = "",
+    start_date: str = "",
+    end_date: str = "",
+    as_of_date: str = "",
+    department: str = "",
+    project: str = "",
+    account_code: str = "",
+    account_type: str = "",
+    include_zero_activity: bool = False,
+    include_unposted: bool = False,
+) -> dict[str, Any]:
+    return financial_statements_service.build_balance_sheet_report(
+        FinancialStatementFilters(
+            fiscal_year=fiscal_year.strip(),
+            period_id=period_id.strip(),
+            start_date=start_date.strip(),
+            end_date=end_date.strip(),
+            as_of_date=as_of_date.strip(),
+            department=department.strip(),
+            project=project.strip(),
+            account_code=account_code.strip(),
+            account_type=account_type.strip(),
+            include_zero_activity=include_zero_activity,
+            include_unposted=include_unposted,
         )
     )
 

@@ -27,12 +27,13 @@ Already present:
 - `metadata/workflow_operations.json` audit ledger initialized as an empty JSON array.
 - ERP-02-01 transactional platform shell and grouped navigation.
 - ERP Dashboard plus active General Ledger, Accounts Payable, Accounts Receivable, Procurement, Inventory, Fixed Assets, and Financial Reporting pages; ERP Administration and Audit Log remain placeholder pages.
-- Financial Reporting page with the ERP-09-03 Financial Close Dashboard, ERP-03-04 Trial Balance report, ERP-09-02 GL Detail and Journal Register reports, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
+- Financial Reporting page with the ERP-09-03 Financial Close Dashboard, ERP-09-04 Income Statement and Balance Sheet reports, ERP-03-04 Trial Balance report, ERP-09-02 GL Detail and Journal Register reports, ERP-06-04 Inventory Valuation report, ERP-07-04 AR Aging and Customer Balance reports, ERP-08-04 Fixed Asset reports, and ERP-09-01 AP Aging and Vendor Balance reports.
 - ERP-03-01 General Ledger Chart of Accounts workflow with modal preview, confirmed commit, CSV persistence, and audit append.
 - ERP-03-02 General Ledger Fiscal Periods workflow with single-open-period validation, explicit reopen, posting-date eligibility helper, CSV persistence, and audit append.
 - ERP-03-03 General Ledger Journal Entries workflow with balanced line validation, approval transitions, open-period posting guard, CSV persistence, and audit append.
 - ERP-03-04 General Ledger Trial Balance report with posted-journal-only aggregation and read-only report API/UI.
 - ERP-09-02 General Ledger GL Detail and Journal Register read-only reports over journal headers, lines, accounts, and fiscal periods.
+- ERP-09-04 Financial Statement read-only reports for Income Statement and Balance Sheet over posted General Ledger activity with close-period basis notes.
 - ERP-04-01 Accounts Payable Vendor Management workflow with modal preview, confirmed commit, CSV persistence, Active-only transaction eligibility helper, and audit append.
 - ERP-04-02 Procurement Purchase Requisitions workflow with header/line CSV persistence, approval threshold scaffold, modal preview, confirmed commit, audit append, and PO-conversion eligibility helper.
 - ERP-04-03 Procurement Purchase Orders workflow with header/line CSV persistence, approved requisition conversion, issue transition, receiving/invoice-matching eligibility helpers, modal preview, confirmed commit, and audit append.
@@ -57,7 +58,7 @@ Already present:
 Not present yet:
 
 - Vendor payment files, Cash Management, bank ledger posting, bank account master data, and bank reconciliation workflows.
-- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, financial statements, budget vs actual, Cash Management, and bank reconciliation workflows.
+- Collections, customer statements, Inventory receiving integration, FIFO/Average Cost operational costing, GL inventory posting, posted depreciation reversal, fixed asset lifecycle reversal, Cash Flow Statement, budget vs actual, Cash Management, and bank reconciliation workflows.
 - ERP RBAC enforcement.
 - ERP Administration configuration.
 - Audit log read/filter endpoint.
@@ -268,7 +269,7 @@ Explicitly not implemented in ERP-04-01:
 - AP invoices, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
 - Procurement workflows beyond requisitions and purchase orders.
-- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and Financial Close Dashboard were implemented later; financial statements and advanced close analytics remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, Financial Close Dashboard, and Financial Statements were implemented later; advanced close analytics remain future work.
 
 ERP-04-02 implemented:
 
@@ -309,7 +310,7 @@ Explicitly not implemented in ERP-04-02:
 - Receiving.
 - AP invoice matching, implemented later in ERP-05-01.
 - Payment runs, implemented later in ERP-05-02.
-- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and Financial Close Dashboard were implemented later; financial statements and advanced close analytics remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, Financial Close Dashboard, and Financial Statements were implemented later; advanced close analytics remain future work.
 
 ERP-04-03 implemented:
 
@@ -352,7 +353,7 @@ Explicitly not implemented in ERP-04-03:
 
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - PO revision and manual close workflows.
-- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, and Financial Close Dashboard were implemented later; financial statements and advanced close analytics remain future work.
+- Inventory, AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package, Financial Close Dashboard, and Financial Statements were implemented later; advanced close analytics remain future work.
 
 ERP-04-04 implemented:
 
@@ -389,7 +390,7 @@ Explicitly not implemented in ERP-04-04:
 - Payment runs, implemented later in ERP-05-02, and vendor payments.
 - Inventory Item Master and Warehouses, implemented later in ERP-06-01, and inventory transactions.
 - PO revision and manual close workflows.
-- AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package beyond Trial Balance, and Financial Close Dashboard were implemented later; financial statements and advanced close analytics remain future work.
+- AR, Fixed Assets Asset Register, Depreciation, Transfer/Disposal, reporting package beyond Trial Balance, Financial Close Dashboard, and Financial Statements were implemented later; advanced close analytics remain future work.
 
 ## Sprint ERP-05: Accounts Payable Invoices and Payment Runs
 
@@ -974,7 +975,7 @@ Explicitly not implemented in ERP-08-04:
 
 ## Sprint ERP-09: Accounts Payable and General Ledger Reporting
 
-Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Cash Management, payment files, bank reconciliation, automated payment journals, financial statements, budget vs actual, and Enterprise RBAC hardening remain unimplemented.
+Status: AP Aging and Vendor Balance reports implemented as ERP-09-01. GL Detail and Journal Register reports implemented as ERP-09-02. Financial Close Dashboard and Period Close workflow implemented as ERP-09-03. Income Statement and Balance Sheet implemented as ERP-09-04. Cash Flow Statement, Cash Management, payment files, bank reconciliation, automated payment journals, budget vs actual, and Enterprise RBAC hardening remain unimplemented.
 
 ERP-09-01 implemented:
 
@@ -1073,10 +1074,39 @@ ERP-09-03 validation:
 - Invalid period status transitions are rejected.
 - Close dashboard, GL/AP/AR/Inventory/Fixed Assets readiness checks, audit append, close evidence helper, Soft Close, Final Close, and closed-period posting guard behavior are covered in `tests/test_erp_financial_close.py`.
 
+ERP-09-04 implemented:
+
+- `app/backend/erp_financial_statements.py` read-only Financial Statements reporting service.
+- `GET /api/erp/reports/income-statement`.
+- `GET /api/erp/reports/balance-sheet`.
+- Income Statement over Chart of Accounts, Fiscal Periods, Posted Journal Entries, and Journal Entry Lines.
+- Balance Sheet over cumulative posted General Ledger balances through an as-of date, selected fiscal period, or selected cutoff date.
+- Account type normalization maps Revenue and Expense to Income Statement sections, and Asset, Liability, and Equity to Balance Sheet sections.
+- Income Statement period and year-to-date debit, credit, amount, activity count, first posting date, and last posting date row fields.
+- Balance Sheet debit balance, credit balance, balance amount, normal balance, activity count, first posting date, and last posting date row fields.
+- Financial close period status and latest close run status surfaced in report basis metadata when a fiscal period is selected.
+- Balance Sheet reconciles assets to liabilities plus equity plus current-period net income as a visible reconciliation component because retained earnings close is not implemented.
+- Financial Reporting page sections for Income Statement and Balance Sheet with filters, run/reset actions, basis notes, totals cards, statement tables, empty states, and error states.
+- General Ledger page includes a lightweight Financial Statements link through Financial Reporting.
+
+ERP-09-04 calculation and audit rules:
+
+- Reports default to Posted Journal Entries only.
+- Draft, Pending Approval, Approved, Rejected, and Voided journals are excluded by default.
+- `include_unposted=true` includes non-voided unposted journals and sets `report_basis` to `posted_and_unposted_journals`.
+- Income Statement revenue presents credit activity as positive revenue; expenses present debit activity as positive expense; net income equals revenue minus expense.
+- Balance Sheet assets present debit balances as positive; liabilities and equity present credit balances as positive.
+- GET report calls are read-only, do not create missing CSV files, do not mutate CSV data, and do not append workflow operation audit events.
+
+ERP-09-04 validation:
+
+- Empty Income Statement and Balance Sheet endpoints return HTTP 200 with clean empty report payloads.
+- Posted-only defaults, unposted/voided exclusions, Income Statement revenue/expense/net income totals, fiscal period/date/YTD filters, Balance Sheet asset/liability/equity totals, current-period net income reconciliation, balanced indicator, account type filters, department/project filters, closed-period report basis, and read-only/no-audit behavior are covered in `tests/test_erp_financial_statements.py`.
+
 Explicitly not implemented in ERP-09:
 
 - Cash Management, payment files, bank reconciliation, and automated payment journals.
-- Financial statements.
+- Cash Flow Statement.
 - Budget vs actual reporting.
 - Reopen period close workflow; this remains a future controlled workflow pending explicit reopen product rules.
 - Enterprise RBAC hardening.
@@ -1090,7 +1120,7 @@ After workflow foundation, shell, GL workflows, GL reports, AP Vendor Management
 3. Receiving-to-inventory integration, FIFO/Average Cost operational costing, GL inventory posting, and lot/batch/serial controls.
 4. Customer statements, collections, credit memos, posted AR invoice reversals, bank reconciliation, and Cash Management ledger posting.
 5. Posted depreciation reversal, fixed asset lifecycle reversals, impairment accounting, source-linked disposal journals, and fixed asset close checks.
-6. Financial statements, budget vs actual, and close analytics beyond the Period Close dashboard.
+6. Cash Flow Statement, budget vs actual, and close analytics beyond the Period Close dashboard.
 7. ERP Administration, RBAC hardening, and analytics readiness.
 
 ## Guardrails

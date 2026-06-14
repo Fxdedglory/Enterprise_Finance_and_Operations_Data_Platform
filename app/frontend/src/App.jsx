@@ -310,6 +310,7 @@ const erpPageConfig = {
     description: "Review posted ledger, inventory, Accounts Payable, Accounts Receivable, and Fixed Assets activity through finance-ready reporting views.",
     statusCards: [
       ["Trial Balance", "Active", "Posted journal lines aggregate into debit, credit, and net balances."],
+      ["Financial Statements", "Active", "Income Statement and Balance Sheet reports read posted General Ledger activity."],
       ["AP Aging", "Active", "Posted AP invoices are aged by open payable balance, payment status, vendor status, and currency."],
       ["Vendor Balances", "Active", "Open AP invoices and scheduled payment exposure roll up by vendor and currency."],
       ["AR Aging", "Active", "Posted AR invoices are aged by open balance, due date, customer status, and currency."],
@@ -1023,6 +1024,55 @@ const emptyJournalRegisterReport = {
   filters_applied: {},
 };
 
+const emptyIncomeStatementReport = {
+  report: "Income Statement",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  total_revenue: "0.00",
+  total_expense: "0.00",
+  gross_profit: "0.00",
+  gross_profit_available: false,
+  gross_profit_note: "not_available_without_cost_of_goods_sold_classification",
+  operating_income: "0.00",
+  operating_income_available: false,
+  operating_income_note: "not_available_without_operating_classification",
+  net_income: "0.00",
+  generated_at: "",
+  fiscal_year: "",
+  period_id: "",
+  period_status: "",
+  close_status: "",
+  close_run_number: "",
+  filters_applied: {},
+  report_basis: "posted_journals",
+  report_basis_note: "Posted journal entries only are included.",
+};
+
+const emptyBalanceSheetReport = {
+  report: "Balance Sheet",
+  status: "ok",
+  rows: [],
+  row_count: 0,
+  total_assets: "0.00",
+  total_liabilities: "0.00",
+  total_equity: "0.00",
+  current_period_net_income: "0.00",
+  liabilities_and_equity: "0.00",
+  accounting_equation_difference: "0.00",
+  is_balanced: true,
+  generated_at: "",
+  as_of_date: "",
+  fiscal_year: "",
+  period_id: "",
+  period_status: "",
+  close_status: "",
+  close_run_number: "",
+  filters_applied: {},
+  report_basis: "posted_journals",
+  report_basis_note: "Posted journal entries only are included.",
+};
+
 const emptyInventoryValuationReport = {
   report: "Inventory Valuation",
   status: "ok",
@@ -1230,6 +1280,38 @@ function defaultJournalRegisterFilters() {
     created_by: "",
     approved_by: "",
     posted_by: "",
+  };
+}
+
+function defaultIncomeStatementFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    as_of_date: "",
+    department: "",
+    project: "",
+    account_code: "",
+    account_type: "",
+    include_zero_activity: false,
+    include_unposted: false,
+  };
+}
+
+function defaultBalanceSheetFilters() {
+  return {
+    fiscal_year: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    as_of_date: "",
+    department: "",
+    project: "",
+    account_code: "",
+    account_type: "",
+    include_zero_activity: false,
+    include_unposted: false,
   };
 }
 
@@ -2861,6 +2943,14 @@ function App() {
   const [journalRegisterFilters, setJournalRegisterFilters] = useState(() => defaultJournalRegisterFilters());
   const [journalRegisterLoading, setJournalRegisterLoading] = useState(false);
   const [journalRegisterError, setJournalRegisterError] = useState("");
+  const [incomeStatementReport, setIncomeStatementReport] = useState(emptyIncomeStatementReport);
+  const [incomeStatementFilters, setIncomeStatementFilters] = useState(() => defaultIncomeStatementFilters());
+  const [incomeStatementLoading, setIncomeStatementLoading] = useState(false);
+  const [incomeStatementError, setIncomeStatementError] = useState("");
+  const [balanceSheetReport, setBalanceSheetReport] = useState(emptyBalanceSheetReport);
+  const [balanceSheetFilters, setBalanceSheetFilters] = useState(() => defaultBalanceSheetFilters());
+  const [balanceSheetLoading, setBalanceSheetLoading] = useState(false);
+  const [balanceSheetError, setBalanceSheetError] = useState("");
   const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
@@ -3329,6 +3419,40 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setJournalRegisterLoading(false);
+    }
+  }, []);
+
+  const fetchIncomeStatementReport = useCallback(async (filters) => {
+    setIncomeStatementLoading(true);
+    setIncomeStatementError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/income-statement${trialBalanceQuery(filters)}`);
+      setIncomeStatementReport(payload);
+      setMessage(`Income Statement refreshed with net income ${formatMoney(payload.net_income)}`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Income Statement unavailable";
+      setIncomeStatementReport(emptyIncomeStatementReport);
+      setIncomeStatementError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setIncomeStatementLoading(false);
+    }
+  }, []);
+
+  const fetchBalanceSheetReport = useCallback(async (filters) => {
+    setBalanceSheetLoading(true);
+    setBalanceSheetError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/balance-sheet${trialBalanceQuery(filters)}`);
+      setBalanceSheetReport(payload);
+      setMessage(payload.is_balanced ? "Balance Sheet refreshed and balanced" : "Balance Sheet refreshed with reconciliation difference");
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Balance Sheet unavailable";
+      setBalanceSheetReport(emptyBalanceSheetReport);
+      setBalanceSheetError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setBalanceSheetLoading(false);
     }
   }, []);
 
@@ -5057,6 +5181,8 @@ function App() {
       fetchTrialBalanceReport(trialBalanceFilters);
       fetchGlDetailReport(glDetailFilters);
       fetchJournalRegisterReport(journalRegisterFilters);
+      fetchIncomeStatementReport(incomeStatementFilters);
+      fetchBalanceSheetReport(balanceSheetFilters);
       fetchInventoryValuationReport(inventoryValuationFilters);
       fetchArAgingReport(arAgingFilters);
       fetchCustomerBalanceReport(customerBalanceFilters);
@@ -5065,9 +5191,11 @@ function App() {
   }, [
     active,
     fetchArAgingReport,
+    fetchBalanceSheetReport,
     fetchCustomerBalanceReport,
     fetchFinancialCloseDashboard,
     fetchGlDetailReport,
+    fetchIncomeStatementReport,
     fetchInventoryValuationReport,
     fetchJournalRegisterReport,
     fetchTrialBalanceReport,
@@ -6786,6 +6914,26 @@ function App() {
     fetchJournalRegisterReport(nextFilters);
   }
 
+  function updateIncomeStatementFilter(field, value) {
+    setIncomeStatementFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetIncomeStatementFilters() {
+    const nextFilters = defaultIncomeStatementFilters();
+    setIncomeStatementFilters(nextFilters);
+    fetchIncomeStatementReport(nextFilters);
+  }
+
+  function updateBalanceSheetFilter(field, value) {
+    setBalanceSheetFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetBalanceSheetFilters() {
+    const nextFilters = defaultBalanceSheetFilters();
+    setBalanceSheetFilters(nextFilters);
+    fetchBalanceSheetReport(nextFilters);
+  }
+
   function updateInventoryValuationFilter(field, value) {
     setInventoryValuationFilters((current) => ({ ...current, [field]: value }));
   }
@@ -7070,6 +7218,10 @@ function App() {
             glDetailFilters={glDetailFilters}
             glDetailLoading={glDetailLoading}
             glDetailReport={glDetailReport}
+            incomeStatementError={incomeStatementError}
+            incomeStatementFilters={incomeStatementFilters}
+            incomeStatementLoading={incomeStatementLoading}
+            incomeStatementReport={incomeStatementReport}
             inventoryValuationError={inventoryValuationError}
             inventoryValuationFilters={inventoryValuationFilters}
             inventoryValuationLoading={inventoryValuationLoading}
@@ -7078,6 +7230,10 @@ function App() {
             journalRegisterFilters={journalRegisterFilters}
             journalRegisterLoading={journalRegisterLoading}
             journalRegisterReport={journalRegisterReport}
+            balanceSheetError={balanceSheetError}
+            balanceSheetFilters={balanceSheetFilters}
+            balanceSheetLoading={balanceSheetLoading}
+            balanceSheetReport={balanceSheetReport}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -7100,12 +7256,18 @@ function App() {
             onGlDetailFilterChange={updateGlDetailFilter}
             onGlDetailReset={resetGlDetailFilters}
             onGlDetailRun={() => fetchGlDetailReport(glDetailFilters)}
+            onIncomeStatementFilterChange={updateIncomeStatementFilter}
+            onIncomeStatementReset={resetIncomeStatementFilters}
+            onIncomeStatementRun={() => fetchIncomeStatementReport(incomeStatementFilters)}
             onInventoryValuationFilterChange={updateInventoryValuationFilter}
             onInventoryValuationReset={resetInventoryValuationFilters}
             onInventoryValuationRun={() => fetchInventoryValuationReport(inventoryValuationFilters)}
             onJournalRegisterFilterChange={updateJournalRegisterFilter}
             onJournalRegisterReset={resetJournalRegisterFilters}
             onJournalRegisterRun={() => fetchJournalRegisterReport(journalRegisterFilters)}
+            onBalanceSheetFilterChange={updateBalanceSheetFilter}
+            onBalanceSheetReset={resetBalanceSheetFilters}
+            onBalanceSheetRun={() => fetchBalanceSheetReport(balanceSheetFilters)}
             onApAgingFilterChange={updateApAgingFilter}
             onApAgingReset={resetApAgingFilters}
             onApAgingRun={() => fetchApAgingReport(apAgingFilters)}
@@ -7771,6 +7933,10 @@ function GeneralLedgerPage({
             <button className="control-button compact" onClick={onOpenTrialBalance} type="button">
               <ClipboardList size={16} />
               <span>Open GL Reports</span>
+            </button>
+            <button className="control-button compact" onClick={onOpenTrialBalance} type="button">
+              <ClipboardList size={16} />
+              <span>Open Statements</span>
             </button>
             <button className="control-button compact" onClick={onOpenFinancialClose} type="button">
               <ClipboardCheck size={16} />
@@ -16643,6 +16809,10 @@ function FinancialReportingPage({
   glDetailFilters,
   glDetailLoading,
   glDetailReport,
+  incomeStatementError,
+  incomeStatementFilters,
+  incomeStatementLoading,
+  incomeStatementReport,
   inventoryValuationError,
   inventoryValuationFilters,
   inventoryValuationLoading,
@@ -16651,6 +16821,10 @@ function FinancialReportingPage({
   journalRegisterFilters,
   journalRegisterLoading,
   journalRegisterReport,
+  balanceSheetError,
+  balanceSheetFilters,
+  balanceSheetLoading,
+  balanceSheetReport,
   onApAgingFilterChange,
   onApAgingReset,
   onApAgingRun,
@@ -16676,12 +16850,18 @@ function FinancialReportingPage({
   onGlDetailFilterChange,
   onGlDetailReset,
   onGlDetailRun,
+  onIncomeStatementFilterChange,
+  onIncomeStatementReset,
+  onIncomeStatementRun,
   onInventoryValuationFilterChange,
   onInventoryValuationReset,
   onInventoryValuationRun,
   onJournalRegisterFilterChange,
   onJournalRegisterReset,
   onJournalRegisterRun,
+  onBalanceSheetFilterChange,
+  onBalanceSheetReset,
+  onBalanceSheetRun,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -16700,6 +16880,8 @@ function FinancialReportingPage({
   const trialRows = trialBalanceReport?.rows ?? [];
   const glDetailRows = glDetailReport?.rows ?? [];
   const journalRegisterRows = journalRegisterReport?.rows ?? [];
+  const incomeStatementRows = incomeStatementReport?.rows ?? [];
+  const balanceSheetRows = balanceSheetReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
   const apAgingRows = apAgingReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
@@ -16718,6 +16900,7 @@ function FinancialReportingPage({
   const closeReadiness = closePreviewRun?.readiness_status ?? "Not Run";
   const balanceTone = trialBalanceReport?.is_balanced ? "green" : "red";
   const glDetailTone = glDetailReport?.is_balanced ? "green" : "red";
+  const balanceSheetTone = balanceSheetReport?.is_balanced ? "green" : "red";
   const missingCostCount = Number(inventoryValuationReport?.missing_cost_count || 0);
   const apAgingMultiCurrency = (apAgingReport?.totals_by_currency?.length ?? 0) > 1;
   const arAgingMultiCurrency = (arAgingReport?.totals_by_currency?.length ?? 0) > 1;
@@ -16733,6 +16916,9 @@ function FinancialReportingPage({
         <Metric label="GL basis" value={glDetailReport?.is_balanced ? "Balanced" : "Out"} tone={glDetailTone} />
         <Metric label="Register" value={formatNumber(journalRegisterReport?.journal_count ?? journalRegisterRows.length)} tone="teal" />
         <Metric label="Posted journals" value={formatNumber(journalRegisterReport?.posted_journal_count)} tone="green" />
+        <Metric label="Net income" value={formatMoney(incomeStatementReport?.net_income)} tone="green" />
+        <Metric label="Assets" value={formatMoney(balanceSheetReport?.total_assets)} tone="teal" />
+        <Metric label="BS status" value={balanceSheetReport?.is_balanced ? "Balanced" : "Out"} tone={balanceSheetTone} />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
         <Metric label="AP aging rows" value={formatNumber(apAgingReport?.row_count ?? apAgingRows.length)} tone="teal" />
@@ -16793,8 +16979,91 @@ function FinancialReportingPage({
               ["AP/AR", "Checked", "Invoice matching, approvals, posting status, payment runs, draft cash, and open receivables are surfaced."],
               ["Inventory/FA", "Checked", "Draft inventory, cycle counts, valuation, depreciation, transfers, disposals, and active disposed assets are reviewed."],
               ["Audit", "Appending", "Readiness, Soft Close, and Final Close commits append Financial Close operation events."],
+              ["Statements", "Available", "Income Statement and Balance Sheet reports below use posted GL activity and close-period basis notes."],
             ]}
           />
+        </Panel>
+
+        <Panel title="Income Statement" meta={incomeStatementLoading ? "loading" : incomeStatementReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Summarizes posted revenue and expense activity for the selected period or date range, with fiscal year-to-date amounts.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={incomeStatementLoading} onClick={onIncomeStatementReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={incomeStatementLoading} onClick={onIncomeStatementRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <FinancialStatementFilters
+            filters={incomeStatementFilters}
+            loading={incomeStatementLoading}
+            onFilterChange={onIncomeStatementFilterChange}
+            showAsOfDate={false}
+          />
+
+          {incomeStatementError && (
+            <ValidationErrors
+              errors={[{ field: "income_statement", code: "load_failed", message: incomeStatementError }]}
+            />
+          )}
+
+          <StatementBasisNote report={incomeStatementReport} />
+          <IncomeStatementTotals report={incomeStatementReport} />
+
+          {incomeStatementRows.length ? (
+            <IncomeStatementTable rows={incomeStatementRows} />
+          ) : (
+            <div className="empty-state tall">
+              No posted revenue or expense activity matches the current filters. Posted General Ledger journal lines will appear here when available.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Balance Sheet" meta={balanceSheetLoading ? "loading" : balanceSheetReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Presents cumulative asset, liability, and equity balances through the selected as-of date or fiscal period cutoff.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={balanceSheetLoading} onClick={onBalanceSheetReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={balanceSheetLoading} onClick={onBalanceSheetRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <FinancialStatementFilters
+            filters={balanceSheetFilters}
+            loading={balanceSheetLoading}
+            onFilterChange={onBalanceSheetFilterChange}
+            showAsOfDate
+          />
+
+          {balanceSheetError && (
+            <ValidationErrors errors={[{ field: "balance_sheet", code: "load_failed", message: balanceSheetError }]} />
+          )}
+
+          <StatementBasisNote report={balanceSheetReport} />
+          <BalanceSheetTotals report={balanceSheetReport} />
+
+          {balanceSheetRows.length ? (
+            <BalanceSheetTable rows={balanceSheetRows} />
+          ) : (
+            <div className="empty-state tall">
+              No posted balance sheet activity matches the current filters. Asset, liability, and equity journal lines will appear here after posting.
+            </div>
+          )}
         </Panel>
 
         <Panel title="Trial Balance" meta={trialBalanceLoading ? "loading" : trialBalanceReport?.generated_at || "not run"} wide>
@@ -17331,6 +17600,7 @@ function FinancialReportingPage({
               ["Posted Only", "Enforced", "Trial Balance, Inventory Valuation, and AR reports exclude draft and voided source activity."],
               ["GL Detail", "Read Only", "Posted journals are the default ledger basis; unposted rows are opt-in and visibly marked."],
               ["Journal Register", "All Statuses", "Journal document reporting includes Draft through Voided with lifecycle actor filters."],
+              ["Statements", "Read Only", "Income Statement and Balance Sheet reports use posted GL activity and close-period basis notes."],
               ["Audit", "No Append", "Report GET requests do not write workflow operation events."],
               ["Fixed Assets", "Read Only", "Asset Register, Depreciation Forecast, and Disposal Register reports read committed FA records."],
               ["Currency", "Grouped", "AR Aging and Customer Balance totals are grouped by currency when more than one currency is present."],
@@ -17913,6 +18183,120 @@ function JournalRegisterFilters({ filters, loading, onFilterChange }) {
           placeholder="poster@example.com"
           value={filters.posted_by}
         />
+      </label>
+    </div>
+  );
+}
+
+function FinancialStatementFilters({ filters, loading, onFilterChange, showAsOfDate }) {
+  return (
+    <div className="report-filter-grid">
+      <label className="form-field">
+        <span>Fiscal year</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("fiscal_year", event.target.value)}
+          placeholder="2026"
+          value={filters.fiscal_year}
+        />
+      </label>
+      <label className="form-field">
+        <span>Period ID</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("period_id", event.target.value)}
+          placeholder="FP-2026-1"
+          value={filters.period_id}
+        />
+      </label>
+      {showAsOfDate && (
+        <label className="form-field">
+          <span>As of date</span>
+          <input
+            disabled={loading}
+            onChange={(event) => onFilterChange("as_of_date", event.target.value)}
+            type="date"
+            value={filters.as_of_date}
+          />
+        </label>
+      )}
+      <label className="form-field">
+        <span>Start date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("start_date", event.target.value)}
+          type="date"
+          value={filters.start_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>End date</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("end_date", event.target.value)}
+          type="date"
+          value={filters.end_date}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account code</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_code", event.target.value)}
+          placeholder="4000"
+          value={filters.account_code}
+        />
+      </label>
+      <label className="form-field">
+        <span>Account type</span>
+        <select
+          disabled={loading}
+          onChange={(event) => onFilterChange("account_type", event.target.value)}
+          value={filters.account_type}
+        >
+          <option value="">All account types</option>
+          {chartAccountTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="form-field">
+        <span>Department</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("department", event.target.value)}
+          placeholder="Ops"
+          value={filters.department}
+        />
+      </label>
+      <label className="form-field">
+        <span>Project</span>
+        <input
+          disabled={loading}
+          onChange={(event) => onFilterChange("project", event.target.value)}
+          placeholder="ERP"
+          value={filters.project}
+        />
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_zero_activity)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_zero_activity", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include zero activity</span>
+      </label>
+      <label className="checkbox-field report-checkbox">
+        <input
+          checked={Boolean(filters.include_unposted)}
+          disabled={loading}
+          onChange={(event) => onFilterChange("include_unposted", event.target.checked)}
+          type="checkbox"
+        />
+        <span>Include unposted</span>
       </label>
     </div>
   );
@@ -18718,6 +19102,88 @@ function JournalRegisterTotals({ report }) {
   );
 }
 
+function StatementBasisNote({ report }) {
+  if (!report?.report_basis_note) return null;
+  return (
+    <div className={report.report_basis === "posted_and_unposted_journals" ? "warning-note" : "status-detail"}>
+      <strong>{report.period_status || "Reporting basis"}</strong>
+      <span>{report.report_basis_note}</span>
+      {report.close_run_number && <small>Close run {report.close_run_number}</small>}
+    </div>
+  );
+}
+
+function IncomeStatementTotals({ report }) {
+  return (
+    <div className="trial-balance-totals ar-report-totals balanced">
+      <div>
+        <span>Revenue</span>
+        <strong>{formatMoney(report?.total_revenue)}</strong>
+      </div>
+      <div>
+        <span>Expense</span>
+        <strong>{formatMoney(report?.total_expense)}</strong>
+      </div>
+      <div>
+        <span>Gross profit</span>
+        <strong>{report?.gross_profit_available ? formatMoney(report?.gross_profit) : "N/A"}</strong>
+      </div>
+      <div>
+        <span>Operating income</span>
+        <strong>{report?.operating_income_available ? formatMoney(report?.operating_income) : "N/A"}</strong>
+      </div>
+      <div>
+        <span>Net income</span>
+        <strong>{formatMoney(report?.net_income)}</strong>
+      </div>
+      <div>
+        <span>Rows</span>
+        <strong>{formatNumber(report?.row_count)}</strong>
+      </div>
+      <div>
+        <span>Basis</span>
+        <strong>{report?.report_basis === "posted_and_unposted_journals" ? "Posted + unposted" : "Posted"}</strong>
+      </div>
+    </div>
+  );
+}
+
+function BalanceSheetTotals({ report }) {
+  const statusClass = report?.is_balanced ? "balanced" : "out-of-balance";
+  return (
+    <div className={`trial-balance-totals ar-report-totals ${statusClass}`}>
+      <div>
+        <span>Assets</span>
+        <strong>{formatMoney(report?.total_assets)}</strong>
+      </div>
+      <div>
+        <span>Liabilities</span>
+        <strong>{formatMoney(report?.total_liabilities)}</strong>
+      </div>
+      <div>
+        <span>Equity</span>
+        <strong>{formatMoney(report?.total_equity)}</strong>
+      </div>
+      <div>
+        <span>Net income</span>
+        <strong>{formatMoney(report?.current_period_net_income)}</strong>
+      </div>
+      <div>
+        <span>L + E</span>
+        <strong>{formatMoney(report?.liabilities_and_equity)}</strong>
+      </div>
+      <div>
+        <span>Difference</span>
+        <strong>{formatMoney(report?.accounting_equation_difference)}</strong>
+      </div>
+      <div>
+        <span>Status</span>
+        <strong>{report?.is_balanced ? "Balanced" : "Out of balance"}</strong>
+      </div>
+    </div>
+  );
+}
+
 function InventoryValuationTotals({ report }) {
   const hasMissingCosts = Number(report?.missing_cost_count || 0) > 0;
   return (
@@ -19203,6 +19669,110 @@ function FixedAssetDisposalReportTable({ rows }) {
                 <div className="stacked-cell">
                   <span>{row.buyer_or_recipient || "No recipient"}</span>
                   <small>{row.reference_number || row.journal_id || "No reference"}</small>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function IncomeStatementTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Section</th>
+            <th>Period debits</th>
+            <th>Period credits</th>
+            <th>Period amount</th>
+            <th>YTD debits</th>
+            <th>YTD credits</th>
+            <th>YTD amount</th>
+            <th>Activity</th>
+            <th>Posting dates</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.account_code}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.account_code}</span>
+                  <small>{row.account_name || "Unmapped account"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.statement_section}</span>
+                  <small>{row.account_type || "Unknown"}</small>
+                </div>
+              </td>
+              <td>{formatMoney(row.period_debit)}</td>
+              <td>{formatMoney(row.period_credit)}</td>
+              <td>{formatMoney(row.period_amount)}</td>
+              <td>{formatMoney(row.ytd_debit)}</td>
+              <td>{formatMoney(row.ytd_credit)}</td>
+              <td>{formatMoney(row.ytd_amount)}</td>
+              <td>{formatNumber(row.activity_count)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.first_posting_date || "None"}</span>
+                  <small>{row.last_posting_date || "None"}</small>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BalanceSheetTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Section</th>
+            <th>Debit balance</th>
+            <th>Credit balance</th>
+            <th>Balance amount</th>
+            <th>Normal balance</th>
+            <th>Activity</th>
+            <th>Posting dates</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.account_code}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.account_code}</span>
+                  <small>{row.account_name || "Unmapped account"}</small>
+                </div>
+              </td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.statement_section}</span>
+                  <small>{row.account_type || "Unknown"}</small>
+                </div>
+              </td>
+              <td>{formatMoney(row.debit_balance)}</td>
+              <td>{formatMoney(row.credit_balance)}</td>
+              <td>{formatMoney(row.balance_amount)}</td>
+              <td>{row.normal_balance || "Unknown"}</td>
+              <td>{formatNumber(row.activity_count)}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.first_posting_date || "None"}</span>
+                  <small>{row.last_posting_date || "None"}</small>
                 </div>
               </td>
             </tr>
