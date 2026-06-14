@@ -53,6 +53,18 @@ PERMISSIONS = [
         "description": "Commit financial close readiness, soft close, and final close actions.",
     },
     {
+        "permission": "cash.workflow.commit",
+        "description": "Commit Cash Management bank account and draft cash ledger workflows.",
+    },
+    {
+        "permission": "cash.post",
+        "description": "Post Cash Management ledger entries.",
+    },
+    {
+        "permission": "cash.void.reverse",
+        "description": "Void Cash Management ledger entries.",
+    },
+    {
         "permission": "audit_log.read",
         "description": "Read the ERP workflow operation audit log.",
     },
@@ -70,6 +82,9 @@ ROLES: list[dict[str, Any]] = [
         "permissions": [
             "admin.configuration",
             "audit_log.read",
+            "cash.post",
+            "cash.void.reverse",
+            "cash.workflow.commit",
             "module.read",
             "report.read",
             "workflow.preview",
@@ -80,6 +95,9 @@ ROLES: list[dict[str, Any]] = [
         "description": "General Ledger approval, posting, financial close, and reporting owner.",
         "permissions": [
             "audit_log.read",
+            "cash.post",
+            "cash.void.reverse",
+            "cash.workflow.commit",
             "financial_close.commit",
             "gl.approve",
             "gl.post",
@@ -94,6 +112,7 @@ ROLES: list[dict[str, Any]] = [
         "role": "Accountant",
         "description": "General Ledger journal operator without administration authority.",
         "permissions": [
+            "cash.workflow.commit",
             "gl.workflow.commit",
             "module.read",
             "report.read",
@@ -179,6 +198,7 @@ ROLES: list[dict[str, Any]] = [
 DOMAIN_ALIASES = {
     "ap": "ap",
     "ar": "ar",
+    "cash": "cash",
     "fa": "fixed_assets",
     "financial-close": "financial_close",
     "gl": "gl",

@@ -9,6 +9,7 @@
     "AR",
     "Fixed Assets",
     "Financial Close",
+    "Cash Management",
     "Administration",
     "Reporting"
   ],
@@ -129,6 +130,32 @@
       "source_operation_id_semantics": "Close analytics should trace readiness, soft close, and final close events.",
       "analytics_category": "close_control",
       "analytics_subject_area": "Financial Close"
+    },
+    {
+      "module": "ERP",
+      "domain": "Cash Management",
+      "workflow": "Bank Accounts",
+      "action": "workflow_commit",
+      "record_type": "bank_account",
+      "record_id_field_expectations": "bank_account_id",
+      "lifecycle_status_semantics": ["Draft", "Active", "Inactive", "Closed"],
+      "source_workflow_semantics": "Bank accounts retain the workflow source that created or last changed the bank account.",
+      "source_operation_id_semantics": "source_operation_id links bank account versions to the workflow audit event.",
+      "analytics_category": "cash_master_data",
+      "analytics_subject_area": "Cash Management"
+    },
+    {
+      "module": "ERP",
+      "domain": "Cash Management",
+      "workflow": "Cash Ledger",
+      "action": "workflow_commit",
+      "record_type": "cash_ledger_entry",
+      "record_id_field_expectations": "cash_ledger_entry_id",
+      "lifecycle_status_semantics": ["Draft", "Posted", "Voided"],
+      "source_workflow_semantics": "Cash ledger entries retain the workflow source for creation, posting, or voiding.",
+      "source_operation_id_semantics": "source_operation_id links each cash ledger state to the committing audit event.",
+      "analytics_category": "cash_transaction",
+      "analytics_subject_area": "Cash Management"
     },
     {
       "module": "ERP",

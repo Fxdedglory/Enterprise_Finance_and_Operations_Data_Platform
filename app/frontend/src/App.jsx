@@ -88,6 +88,7 @@ function apiUrl(path) {
 const sectionRoutes = {
   "ERP Dashboard": "/erp-dashboard",
   "General Ledger": "/finance/general-ledger",
+  "Cash Management": "/finance/cash-management",
   "Accounts Payable": "/finance/accounts-payable",
   "Accounts Receivable": "/finance/accounts-receivable",
   Procurement: "/procurement",
@@ -129,6 +130,7 @@ const navGroups = [
     label: "Finance",
     items: [
       ["General Ledger", CircleDollarSign],
+      ["Cash Management", CircleDollarSign],
       ["Accounts Payable", FileOutput],
       ["Accounts Receivable", UsersRound],
       ["Fixed Assets", Database],
@@ -236,6 +238,13 @@ const erpDashboardModules = [
     icon: CircleDollarSign,
   },
   {
+    label: "Cash Management",
+    description: "Bank account master data, cash ledger activity, and cash position reporting.",
+    status: "Foundation live",
+    route: "Cash Management",
+    icon: CircleDollarSign,
+  },
+  {
     label: "AP",
     description: "Vendor controls plus future invoice, liability, and payment run workflows.",
     status: "Vendor workflow live",
@@ -301,6 +310,14 @@ const erpPageConfig = {
       ["Vendor Management", "Active", "Create, edit, hold, block, and inactive controls use ERP preview and audit controls."],
       ["AP Invoices", "Active", "Non-PO and PO-backed invoices support matching, approval, posting, and void controls."],
       ["Payment Runs", "Active", "Eligible posted invoices can be batched, approved, scheduled, and marked paid."],
+    ],
+  },
+  "Cash Management": {
+    description: "Maintain bank accounts, post controlled cash ledger entries, and review derived cash position without bank-feed or reconciliation automation.",
+    statusCards: [
+      ["Bank Accounts", "Active", "Create, update, activate, inactivate, and close controlled cash accounts."],
+      ["Cash Ledger", "Active", "Draft, post, and void cash entries through preview and confirmed commit."],
+      ["Cash Position", "Read Only", "Opening balance plus Posted ledger activity reports current cash by bank account."],
     ],
   },
   "Accounts Receivable": {
@@ -377,6 +394,11 @@ const customerTypes = ["Commercial", "Government", "Healthcare", "Education", "I
 const customerPaymentTerms = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
 const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
 const arAgingBuckets = ["Current", "1-30", "31-60", "61-90", "Over 90"];
+const bankAccountTypes = ["Checking", "Savings", "Money Market", "Credit Card", "Petty Cash", "Other"];
+const bankAccountStatuses = ["Draft", "Active", "Inactive", "Closed"];
+const cashTransactionTypes = ["Receipt", "Disbursement", "Transfer", "Adjustment", "Opening Balance"];
+const cashLedgerStatuses = ["Draft", "Posted", "Voided"];
+const cashDirections = ["Inflow", "Outflow"];
 const apInvoiceTypes = ["Non-PO", "PO-Backed"];
 const apPaymentStatuses = ["Not Scheduled", "Payment Scheduled", "Paid"];
 const paymentMethods = ["ACH", "Check", "Wire", "Virtual Card", "Manual"];
@@ -563,11 +585,11 @@ const adminConfigAreas = [
 
 const erpRoleMatrix = [
   ["System Admin", "All ERP permissions across administration, workflows, reports, close, and audit log."],
-  ["ERP Admin", "Administration configuration, module/report read, preview, and audit log read."],
-  ["Controller", "General Ledger approvals/posting/voids, financial close, reports, and audit log read."],
-  ["Accountant", "General Ledger workflow commits, previews, module reads, and reports without admin rights."],
-  ["AP Specialist", "Accounts Payable vendor, invoice, payment run, AP report, and AP action scope."],
-  ["AR Specialist", "Accounts Receivable customer, invoice, cash receipt, AR report, and AR action scope."],
+  ["ERP Admin", "Administration configuration, Cash Management configuration, module/report read, preview, and audit log read."],
+  ["Controller", "General Ledger approvals/posting/voids, Cash Management post/void, financial close, reports, and audit log read."],
+  ["Accountant", "General Ledger and Cash Management workflow commits, previews, module reads, and reports without admin rights."],
+  ["AP Specialist", "Accounts Payable vendor, invoice, payment run, Cash Management read, AP report, and AP action scope."],
+  ["AR Specialist", "Accounts Receivable customer, invoice, cash receipt, Cash Management read, AR report, and AR action scope."],
   ["Procurement Manager", "Requisition, purchase order, receiving, procurement preview, and commit scope."],
   ["Inventory Manager", "Inventory items, warehouses, transactions, cycle counts, and inventory posting scope."],
   ["Fixed Asset Manager", "Fixed asset register, depreciation, transfer, disposal, and posting scope."],
@@ -897,6 +919,62 @@ function defaultCashReceiptForm(receipt = {}) {
     void_reason: "",
     selected_invoice_id: "",
     applications: sourceApplications.map((line) => defaultCashReceiptApplication(line)),
+  };
+}
+
+function defaultBankAccountForm(account = {}) {
+  return {
+    bank_account_code: account.bank_account_code ?? "",
+    bank_account_name: account.bank_account_name ?? "",
+    bank_name: account.bank_name ?? "",
+    account_type: account.account_type ?? "Checking",
+    currency: account.currency ?? "USD",
+    gl_account_code: account.gl_account_code ?? "",
+    status: account.status ?? "Draft",
+    opening_balance: account.opening_balance ?? "0.00",
+    opening_balance_date: account.opening_balance_date || todayIso(),
+    masked_account_number: account.masked_account_number ?? "",
+    routing_reference: account.routing_reference ?? "",
+    notes: account.notes ?? "",
+    actor: account.updated_by || account.created_by || "cash.manager@example.com",
+  };
+}
+
+function defaultCashLedgerEntryForm(entry = {}, bankAccount = null) {
+  const selectedBank = bankAccount ?? entry;
+  return {
+    cash_entry_number: entry.cash_entry_number ?? "",
+    bank_account_id: entry.bank_account_id ?? selectedBank?.bank_account_id ?? "",
+    bank_account_code: entry.bank_account_code ?? selectedBank?.bank_account_code ?? "",
+    transaction_date: entry.transaction_date || todayIso(),
+    posting_date: entry.posting_date || todayIso(),
+    period_id: entry.period_id ?? "",
+    transaction_type: entry.transaction_type ?? "Receipt",
+    direction: entry.direction ?? "Inflow",
+    source_module: entry.source_module ?? "Manual",
+    source_document_type: entry.source_document_type ?? "",
+    source_document_id: entry.source_document_id ?? "",
+    payment_method: entry.payment_method ?? "ACH",
+    payment_reference: entry.payment_reference ?? "",
+    currency: entry.currency ?? selectedBank?.currency ?? "USD",
+    amount: entry.amount ?? "0.00",
+    debit_account_code: entry.debit_account_code ?? selectedBank?.gl_account_code ?? "",
+    credit_account_code: entry.credit_account_code ?? "",
+    memo: entry.memo ?? "",
+    actor: entry.updated_by || entry.created_by || "cash.manager@example.com",
+    void_reason: "",
+  };
+}
+
+function defaultCashPositionFilters(filters = {}) {
+  return {
+    as_of_date: filters.as_of_date ?? todayIso(),
+    bank_account_code: filters.bank_account_code ?? "",
+    currency: filters.currency ?? "",
+    account_type: filters.account_type ?? "",
+    status: filters.status ?? "",
+    include_inactive: filters.include_inactive ?? false,
+    include_zero_balance: filters.include_zero_balance ?? true,
   };
 }
 
@@ -1408,6 +1486,26 @@ const emptyCashFlowStatementReport = {
   mapping_status: "cash_accounts_missing",
   mapping_message: "",
   cash_account_codes: [],
+};
+
+const emptyCashPositionReport = {
+  status: "ok",
+  generated_at: "",
+  as_of_date: "",
+  account_count: 0,
+  currency: "",
+  total_opening_balance: "0.00",
+  total_inflows: "0.00",
+  total_outflows: "0.00",
+  total_net_activity: "0.00",
+  total_cash_balance: "0.00",
+  filters_applied: {},
+  report_basis: "Opening balance plus Posted cash ledger activity; Draft and Voided entries are excluded.",
+  rows: [],
+  source_references: {
+    ap_payment_obligations: [],
+    ar_unapplied_cash: { unapplied_cash_amount: "0.00", receipts: [], count: 0 },
+  },
 };
 
 const emptyInventoryValuationReport = {
@@ -2185,6 +2283,98 @@ function cashReceiptWorkflowPath(modal, phase) {
     return `${basePath}/${modal.cashReceipt.cash_receipt_id}/${modal.action}/${phase}`;
   }
   return `${basePath}/${phase}`;
+}
+
+function bankAccountRequestBody(form, modal) {
+  if (modal?.mode === "status") {
+    return {
+      status: modal.targetStatus,
+      actor: form.actor,
+    };
+  }
+  const common = {
+    bank_account_name: form.bank_account_name,
+    bank_name: form.bank_name,
+    account_type: form.account_type,
+    currency: form.currency,
+    gl_account_code: form.gl_account_code,
+    opening_balance: form.opening_balance,
+    opening_balance_date: form.opening_balance_date,
+    masked_account_number: form.masked_account_number,
+    routing_reference: form.routing_reference,
+    notes: form.notes,
+    actor: form.actor,
+  };
+  if (modal?.mode === "edit") return common;
+  return {
+    bank_account_code: form.bank_account_code,
+    status: form.status,
+    ...common,
+  };
+}
+
+function bankAccountWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/cash/bank-accounts";
+  if (modal?.mode === "edit") {
+    return `${basePath}/${modal.bankAccount.bank_account_id}/${phase}`;
+  }
+  if (modal?.mode === "status") {
+    return `${basePath}/${modal.bankAccount.bank_account_id}/status/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function cashLedgerEntryRequestBody(form, modal) {
+  if (modal?.mode === "action") {
+    return {
+      actor: form.actor,
+      posting_date: form.posting_date,
+      period_id: form.period_id,
+      void_reason: form.void_reason,
+    };
+  }
+  return {
+    cash_entry_number: form.cash_entry_number,
+    bank_account_id: form.bank_account_id,
+    bank_account_code: form.bank_account_code,
+    transaction_date: form.transaction_date,
+    posting_date: form.posting_date,
+    period_id: form.period_id,
+    transaction_type: form.transaction_type,
+    direction: form.direction,
+    source_module: form.source_module,
+    source_document_type: form.source_document_type,
+    source_document_id: form.source_document_id,
+    payment_method: form.payment_method,
+    payment_reference: form.payment_reference,
+    currency: form.currency,
+    amount: form.amount,
+    debit_account_code: form.debit_account_code,
+    credit_account_code: form.credit_account_code,
+    memo: form.memo,
+    actor: form.actor,
+  };
+}
+
+function cashLedgerEntryWorkflowPath(modal, phase) {
+  const basePath = "/api/erp/cash/ledger-entries";
+  if (modal?.mode === "action") {
+    return `${basePath}/${modal.entry.cash_ledger_entry_id}/${modal.action}/${phase}`;
+  }
+  return `${basePath}/${phase}`;
+}
+
+function cashPositionQuery(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (typeof value === "boolean") {
+      if (value) params.set(key, "true");
+      return;
+    }
+    if (value !== "") params.set(key, value);
+  });
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 function apInvoiceLineAmount(line) {
@@ -3192,6 +3382,20 @@ function App() {
   const [cashReceiptForm, setCashReceiptForm] = useState(() => defaultCashReceiptForm());
   const [cashReceiptPreview, setCashReceiptPreview] = useState(null);
   const [cashReceiptErrors, setCashReceiptErrors] = useState([]);
+  const [bankAccounts, setBankAccounts] = useState([]);
+  const [bankAccountsLoading, setBankAccountsLoading] = useState(false);
+  const [bankAccountBusy, setBankAccountBusy] = useState(false);
+  const [bankAccountModal, setBankAccountModal] = useState(null);
+  const [bankAccountForm, setBankAccountForm] = useState(() => defaultBankAccountForm());
+  const [bankAccountPreview, setBankAccountPreview] = useState(null);
+  const [bankAccountErrors, setBankAccountErrors] = useState([]);
+  const [cashLedgerEntries, setCashLedgerEntries] = useState([]);
+  const [cashLedgerEntriesLoading, setCashLedgerEntriesLoading] = useState(false);
+  const [cashLedgerEntryBusy, setCashLedgerEntryBusy] = useState(false);
+  const [cashLedgerEntryModal, setCashLedgerEntryModal] = useState(null);
+  const [cashLedgerEntryForm, setCashLedgerEntryForm] = useState(() => defaultCashLedgerEntryForm());
+  const [cashLedgerEntryPreview, setCashLedgerEntryPreview] = useState(null);
+  const [cashLedgerEntryErrors, setCashLedgerEntryErrors] = useState([]);
   const [apInvoices, setApInvoices] = useState([]);
   const [apInvoicesLoading, setApInvoicesLoading] = useState(false);
   const [apInvoiceBusy, setApInvoiceBusy] = useState(false);
@@ -3331,6 +3535,10 @@ function App() {
   const [cashFlowStatementFilters, setCashFlowStatementFilters] = useState(() => defaultCashFlowStatementFilters());
   const [cashFlowStatementLoading, setCashFlowStatementLoading] = useState(false);
   const [cashFlowStatementError, setCashFlowStatementError] = useState("");
+  const [cashPositionReport, setCashPositionReport] = useState(emptyCashPositionReport);
+  const [cashPositionFilters, setCashPositionFilters] = useState(() => defaultCashPositionFilters());
+  const [cashPositionLoading, setCashPositionLoading] = useState(false);
+  const [cashPositionError, setCashPositionError] = useState("");
   const [inventoryValuationReport, setInventoryValuationReport] = useState(emptyInventoryValuationReport);
   const [inventoryValuationFilters, setInventoryValuationFilters] = useState(() => defaultInventoryValuationFilters());
   const [inventoryValuationLoading, setInventoryValuationLoading] = useState(false);
@@ -3538,6 +3746,36 @@ function App() {
       const nextMessage = loadError instanceof Error ? loadError.message : "Eligible AR invoices unavailable";
       setCashReceiptErrors([{ field: "workflow", message: nextMessage, code: "eligible_load_failed" }]);
       setMessage(nextMessage);
+    }
+  }, []);
+
+  const loadBankAccounts = useCallback(async () => {
+    setBankAccountsLoading(true);
+    try {
+      const payload = await getJson("/api/erp/cash/bank-accounts");
+      setBankAccounts(payload.bank_accounts ?? []);
+      setBankAccountErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Bank Accounts unavailable";
+      setBankAccountErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setBankAccountsLoading(false);
+    }
+  }, []);
+
+  const loadCashLedgerEntries = useCallback(async () => {
+    setCashLedgerEntriesLoading(true);
+    try {
+      const payload = await getJson("/api/erp/cash/ledger-entries");
+      setCashLedgerEntries(payload.cash_ledger_entries ?? []);
+      setCashLedgerEntryErrors([]);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cash Ledger unavailable";
+      setCashLedgerEntryErrors([{ field: "workflow", message: nextMessage, code: "load_failed" }]);
+      setMessage(nextMessage);
+    } finally {
+      setCashLedgerEntriesLoading(false);
     }
   }, []);
 
@@ -3937,6 +4175,23 @@ function App() {
       setMessage(nextMessage);
     } finally {
       setCashFlowStatementLoading(false);
+    }
+  }, []);
+
+  const fetchCashPositionReport = useCallback(async (filters) => {
+    setCashPositionLoading(true);
+    setCashPositionError("");
+    try {
+      const payload = await getJson(`/api/erp/reports/cash-position${cashPositionQuery(filters)}`);
+      setCashPositionReport(payload);
+      setMessage(`Cash Position refreshed at ${formatMoney(payload.total_cash_balance)}`);
+    } catch (loadError) {
+      const nextMessage = loadError instanceof Error ? loadError.message : "Cash Position unavailable";
+      setCashPositionReport(emptyCashPositionReport);
+      setCashPositionError(nextMessage);
+      setMessage(nextMessage);
+    } finally {
+      setCashPositionLoading(false);
     }
   }, []);
 
@@ -4659,6 +4914,140 @@ function App() {
       setMessage(fallback);
     } finally {
       setCashReceiptBusy(false);
+    }
+  }
+
+  async function postBankAccountWorkflow(phase, { confirm = false } = {}) {
+    if (!bankAccountModal) return null;
+    const response = await fetch(apiUrl(bankAccountWorkflowPath(bankAccountModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...erpAuthHeaders(),
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(bankAccountRequestBody(bankAccountForm, bankAccountModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewBankAccountWorkflow() {
+    if (!bankAccountModal) return;
+    setBankAccountBusy(true);
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+    try {
+      const payload = await postBankAccountWorkflow("preview");
+      setBankAccountPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setBankAccountErrors(errors);
+      setMessage(errors.length ? "Bank Account validation needs attention" : "Bank Account preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setBankAccountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankAccountBusy(false);
+    }
+  }
+
+  async function commitBankAccountWorkflow() {
+    if (!bankAccountModal || !bankAccountPreview?.validation?.valid) return;
+    setBankAccountBusy(true);
+    setBankAccountErrors([]);
+    try {
+      await postBankAccountWorkflow("commit", { confirm: true });
+      setMessage("Bank Account workflow committed");
+      setBankAccountModal(null);
+      setBankAccountPreview(null);
+      setBankAccountForm(defaultBankAccountForm());
+      await Promise.all([loadBankAccounts(), fetchCashPositionReport(cashPositionFilters)]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setBankAccountErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setBankAccountBusy(false);
+    }
+  }
+
+  async function postCashLedgerEntryWorkflow(phase, { confirm = false } = {}) {
+    if (!cashLedgerEntryModal) return null;
+    const response = await fetch(apiUrl(cashLedgerEntryWorkflowPath(cashLedgerEntryModal, phase)), {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...erpAuthHeaders(),
+        ...(confirm ? { "X-Confirm-Generation": "true" } : {}),
+      },
+      body: JSON.stringify(cashLedgerEntryRequestBody(cashLedgerEntryForm, cashLedgerEntryModal)),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errors = validationErrorsFromPayload(payload);
+      const message = errors[0]?.message || `HTTP ${response.status}`;
+      const apiError = new Error(message);
+      apiError.payload = payload;
+      throw apiError;
+    }
+    return payload;
+  }
+
+  async function previewCashLedgerEntryWorkflow() {
+    if (!cashLedgerEntryModal) return;
+    setCashLedgerEntryBusy(true);
+    setCashLedgerEntryPreview(null);
+    setCashLedgerEntryErrors([]);
+    try {
+      const payload = await postCashLedgerEntryWorkflow("preview");
+      setCashLedgerEntryPreview(payload);
+      const errors = validationErrorsFromPayload(payload);
+      setCashLedgerEntryErrors(errors);
+      setMessage(errors.length ? "Cash Ledger validation needs attention" : "Cash Ledger preview ready");
+    } catch (previewError) {
+      const errors = validationErrorsFromPayload(previewError.payload);
+      const fallback = previewError instanceof Error ? previewError.message : "Preview unavailable";
+      setCashLedgerEntryErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "preview_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCashLedgerEntryBusy(false);
+    }
+  }
+
+  async function commitCashLedgerEntryWorkflow() {
+    if (!cashLedgerEntryModal || !cashLedgerEntryPreview?.validation?.valid) return;
+    setCashLedgerEntryBusy(true);
+    setCashLedgerEntryErrors([]);
+    try {
+      await postCashLedgerEntryWorkflow("commit", { confirm: true });
+      setMessage(cashLedgerEntryModal.mode === "action" ? "Cash Ledger action committed" : "Cash Ledger entry committed");
+      setCashLedgerEntryModal(null);
+      setCashLedgerEntryPreview(null);
+      setCashLedgerEntryForm(defaultCashLedgerEntryForm());
+      await Promise.all([
+        loadCashLedgerEntries(),
+        loadBankAccounts(),
+        fetchCashPositionReport(cashPositionFilters),
+      ]);
+    } catch (commitError) {
+      const errors = validationErrorsFromPayload(commitError.payload);
+      const fallback = commitError instanceof Error ? commitError.message : "Commit unavailable";
+      setCashLedgerEntryErrors(errors.length ? errors : [{ field: "workflow", message: fallback, code: "commit_failed" }]);
+      setMessage(fallback);
+    } finally {
+      setCashLedgerEntryBusy(false);
     }
   }
 
@@ -5628,6 +6017,27 @@ function App() {
   ]);
 
   useEffect(() => {
+    if (active === "Cash Management") {
+      Promise.all([
+        loadBankAccounts(),
+        loadCashLedgerEntries(),
+        loadChartAccounts(),
+        loadFiscalPeriods(),
+        fetchCashPositionReport(cashPositionFilters),
+      ]).catch((loadError) => {
+        setMessage(loadError instanceof Error ? loadError.message : "Cash Management data unavailable");
+      });
+    }
+  }, [
+    active,
+    fetchCashPositionReport,
+    loadBankAccounts,
+    loadCashLedgerEntries,
+    loadChartAccounts,
+    loadFiscalPeriods,
+  ]);
+
+  useEffect(() => {
     if (active === "Procurement") {
       Promise.all([loadPurchaseRequisitions(), loadPurchaseOrders(), loadReceipts(), loadVendors(), loadChartAccounts()]).catch((loadError) => {
         setMessage(loadError instanceof Error ? loadError.message : "Procurement data unavailable");
@@ -5689,6 +6099,7 @@ function App() {
       fetchIncomeStatementReport(incomeStatementFilters);
       fetchBalanceSheetReport(balanceSheetFilters);
       fetchCashFlowStatementReport(cashFlowStatementFilters);
+      fetchCashPositionReport(cashPositionFilters);
       fetchInventoryValuationReport(inventoryValuationFilters);
       fetchArAgingReport(arAgingFilters);
       fetchCustomerBalanceReport(customerBalanceFilters);
@@ -5699,6 +6110,7 @@ function App() {
     fetchArAgingReport,
     fetchBalanceSheetReport,
     fetchCashFlowStatementReport,
+    fetchCashPositionReport,
     fetchCustomerBalanceReport,
     fetchFinancialCloseDashboard,
     fetchGlDetailReport,
@@ -5744,6 +6156,100 @@ function App() {
       window.history.pushState({}, "", targetUrl);
     }
     setActive(section);
+  }
+
+  function resetBankAccountModal() {
+    setBankAccountModal(null);
+    setBankAccountForm(defaultBankAccountForm());
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+  }
+
+  function openBankAccountCreate() {
+    setBankAccountModal({ mode: "create", title: "Create Bank Account" });
+    setBankAccountForm(defaultBankAccountForm());
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+  }
+
+  function openBankAccountEdit(bankAccount) {
+    setBankAccountModal({ mode: "edit", title: "Edit Bank Account", bankAccount });
+    setBankAccountForm(defaultBankAccountForm(bankAccount));
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+  }
+
+  function openBankAccountStatus(bankAccount, targetStatus) {
+    setBankAccountModal({
+      mode: "status",
+      title: `${targetStatus} Bank Account`,
+      bankAccount,
+      targetStatus,
+    });
+    setBankAccountForm(defaultBankAccountForm({ ...bankAccount, status: targetStatus }));
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+  }
+
+  function updateBankAccountForm(field, value) {
+    setBankAccountForm((current) => ({ ...current, [field]: value }));
+    setBankAccountPreview(null);
+    setBankAccountErrors([]);
+  }
+
+  function resetCashLedgerEntryModal() {
+    setCashLedgerEntryModal(null);
+    setCashLedgerEntryForm(defaultCashLedgerEntryForm());
+    setCashLedgerEntryPreview(null);
+    setCashLedgerEntryErrors([]);
+  }
+
+  function openCashLedgerEntryCreate() {
+    const activeBank = bankAccounts.find((account) => account.status === "Active") ?? bankAccounts[0] ?? null;
+    setCashLedgerEntryModal({ mode: "create", title: "Create Cash Ledger Entry" });
+    setCashLedgerEntryForm(defaultCashLedgerEntryForm({}, activeBank));
+    setCashLedgerEntryPreview(null);
+    setCashLedgerEntryErrors([]);
+  }
+
+  function openCashLedgerEntryAction(entry, action) {
+    setCashLedgerEntryModal({
+      mode: "action",
+      title: action === "void" ? "Void Cash Ledger Entry" : "Post Cash Ledger Entry",
+      entry,
+      action,
+    });
+    setCashLedgerEntryForm(defaultCashLedgerEntryForm(entry));
+    setCashLedgerEntryPreview(null);
+    setCashLedgerEntryErrors([]);
+  }
+
+  function updateCashLedgerEntryForm(field, value) {
+    setCashLedgerEntryForm((current) => {
+      if (field === "bank_account_id") {
+        const bankAccount = bankAccounts.find((account) => account.bank_account_id === value);
+        return {
+          ...current,
+          bank_account_id: value,
+          bank_account_code: bankAccount?.bank_account_code ?? "",
+          currency: bankAccount?.currency ?? current.currency,
+          debit_account_code: bankAccount?.gl_account_code ?? current.debit_account_code,
+        };
+      }
+      return { ...current, [field]: value };
+    });
+    setCashLedgerEntryPreview(null);
+    setCashLedgerEntryErrors([]);
+  }
+
+  function updateCashPositionFilter(field, value) {
+    setCashPositionFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetCashPositionFilters() {
+    const nextFilters = defaultCashPositionFilters();
+    setCashPositionFilters(nextFilters);
+    fetchCashPositionReport(nextFilters);
   }
 
   function resetChartAccountModal() {
@@ -7820,6 +8326,8 @@ function App() {
             <div className="public-dashboard-note">
               {active === "General Ledger"
                 ? "General Ledger: accounts, fiscal periods, and journals use modal preview, confirmed commit, CSV persistence, and workflow audit append."
+                : active === "Cash Management"
+                ? "Cash Management: bank accounts and cash ledger entries use modal preview, confirmed commit, CSV persistence, cash position reporting, and workflow audit append."
                 : active === "Accounts Payable"
                 ? "Accounts Payable: vendors, AP invoices, and payment runs use modal preview, confirmed commit, CSV persistence, matching/payment controls, and workflow audit append."
                 : active === "Procurement"
@@ -7904,6 +8412,50 @@ function App() {
           />
         )}
 
+        {active === "Cash Management" && (
+          <CashManagementPage
+            accounts={chartAccounts}
+            bankAccountBusy={bankAccountBusy}
+            bankAccountErrors={bankAccountErrors}
+            bankAccountForm={bankAccountForm}
+            bankAccountLoading={bankAccountsLoading}
+            bankAccountModal={bankAccountModal}
+            bankAccountPreview={bankAccountPreview}
+            bankAccounts={bankAccounts}
+            cashLedgerEntries={cashLedgerEntries}
+            cashLedgerEntryBusy={cashLedgerEntryBusy}
+            cashLedgerEntryErrors={cashLedgerEntryErrors}
+            cashLedgerEntryForm={cashLedgerEntryForm}
+            cashLedgerEntryLoading={cashLedgerEntriesLoading}
+            cashLedgerEntryModal={cashLedgerEntryModal}
+            cashLedgerEntryPreview={cashLedgerEntryPreview}
+            cashPositionError={cashPositionError}
+            cashPositionFilters={cashPositionFilters}
+            cashPositionLoading={cashPositionLoading}
+            cashPositionReport={cashPositionReport}
+            fiscalPeriods={fiscalPeriods}
+            onBankAccountFormChange={updateBankAccountForm}
+            onBankAccountStatusChange={openBankAccountStatus}
+            onCashLedgerEntryAction={openCashLedgerEntryAction}
+            onCashLedgerEntryFormChange={updateCashLedgerEntryForm}
+            onCashPositionFilterChange={updateCashPositionFilter}
+            onCashPositionRefresh={() => fetchCashPositionReport(cashPositionFilters)}
+            onCashPositionReset={resetCashPositionFilters}
+            onCloseBankAccountModal={resetBankAccountModal}
+            onCloseCashLedgerEntryModal={resetCashLedgerEntryModal}
+            onCommitBankAccount={commitBankAccountWorkflow}
+            onCommitCashLedgerEntry={commitCashLedgerEntryWorkflow}
+            onCreateBankAccount={openBankAccountCreate}
+            onCreateCashLedgerEntry={openCashLedgerEntryCreate}
+            onEditBankAccount={openBankAccountEdit}
+            onPreviewBankAccount={previewBankAccountWorkflow}
+            onPreviewCashLedgerEntry={previewCashLedgerEntryWorkflow}
+            onRefreshBankAccounts={loadBankAccounts}
+            onRefreshCashLedgerEntries={loadCashLedgerEntries}
+            onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
+          />
+        )}
+
         {active === "Financial Reporting" && (
           <FinancialReportingPage
             apAgingError={apAgingError}
@@ -7961,6 +8513,10 @@ function App() {
             cashFlowStatementFilters={cashFlowStatementFilters}
             cashFlowStatementLoading={cashFlowStatementLoading}
             cashFlowStatementReport={cashFlowStatementReport}
+            cashPositionError={cashPositionError}
+            cashPositionFilters={cashPositionFilters}
+            cashPositionLoading={cashPositionLoading}
+            cashPositionReport={cashPositionReport}
             onArAgingFilterChange={updateArAgingFilter}
             onArAgingReset={resetArAgingFilters}
             onArAgingRun={() => fetchArAgingReport(arAgingFilters)}
@@ -7998,6 +8554,10 @@ function App() {
             onCashFlowStatementFilterChange={updateCashFlowStatementFilter}
             onCashFlowStatementReset={resetCashFlowStatementFilters}
             onCashFlowStatementRun={() => fetchCashFlowStatementReport(cashFlowStatementFilters)}
+            onCashPositionFilterChange={updateCashPositionFilter}
+            onCashPositionReset={resetCashPositionFilters}
+            onCashPositionRun={() => fetchCashPositionReport(cashPositionFilters)}
+            onOpenCashManagement={() => navigateToSection("Cash Management")}
             onApAgingFilterChange={updateApAgingFilter}
             onApAgingReset={resetApAgingFilters}
             onApAgingRun={() => fetchApAgingReport(apAgingFilters)}
@@ -8069,6 +8629,7 @@ function App() {
             onPreviewCashReceipt={previewCashReceiptWorkflow}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenArReports={() => navigateToSection("Financial Reporting")}
+            onOpenCashManagement={() => navigateToSection("Cash Management")}
             onRefresh={loadCustomers}
             onRefreshArInvoices={loadArInvoices}
             onRefreshCashReceipts={loadCashReceipts}
@@ -8121,6 +8682,7 @@ function App() {
             onEditPaymentRun={openPaymentRunEdit}
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenApReports={() => navigateToSection("Financial Reporting")}
+            onOpenCashManagement={() => navigateToSection("Cash Management")}
             onPaymentRunAction={openPaymentRunAction}
             onPaymentRunFormChange={updatePaymentRunForm}
             onPaymentRunLineChange={updatePaymentRunLine}
@@ -8389,7 +8951,7 @@ function App() {
           />
         )}
 
-        {active !== "General Ledger" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "ERP Administration" && erpPageConfig[active] && (
+        {active !== "General Ledger" && active !== "Cash Management" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "ERP Administration" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
@@ -8775,6 +9337,953 @@ function GeneralLedgerPage({
   );
 }
 
+function CashManagementPage({
+  accounts,
+  bankAccountBusy,
+  bankAccountErrors,
+  bankAccountForm,
+  bankAccountLoading,
+  bankAccountModal,
+  bankAccountPreview,
+  bankAccounts,
+  cashLedgerEntries,
+  cashLedgerEntryBusy,
+  cashLedgerEntryErrors,
+  cashLedgerEntryForm,
+  cashLedgerEntryLoading,
+  cashLedgerEntryModal,
+  cashLedgerEntryPreview,
+  cashPositionError,
+  cashPositionFilters,
+  cashPositionLoading,
+  cashPositionReport,
+  fiscalPeriods,
+  onBankAccountFormChange,
+  onBankAccountStatusChange,
+  onCashLedgerEntryAction,
+  onCashLedgerEntryFormChange,
+  onCashPositionFilterChange,
+  onCashPositionRefresh,
+  onCashPositionReset,
+  onCloseBankAccountModal,
+  onCloseCashLedgerEntryModal,
+  onCommitBankAccount,
+  onCommitCashLedgerEntry,
+  onCreateBankAccount,
+  onCreateCashLedgerEntry,
+  onEditBankAccount,
+  onPreviewBankAccount,
+  onPreviewCashLedgerEntry,
+  onRefreshBankAccounts,
+  onRefreshCashLedgerEntries,
+  onOpenFinancialReporting,
+}) {
+  const sortedBankAccounts = [...bankAccounts].sort((left, right) =>
+    String(left.bank_account_code).localeCompare(String(right.bank_account_code)),
+  );
+  const sortedLedgerEntries = [...cashLedgerEntries].sort((left, right) =>
+    String(right.transaction_date).localeCompare(String(left.transaction_date)) ||
+    String(right.cash_entry_number).localeCompare(String(left.cash_entry_number)),
+  );
+  const activeBankCount = bankAccounts.filter((account) => account.status === "Active").length;
+  const draftLedgerCount = cashLedgerEntries.filter((entry) => entry.status === "Draft").length;
+  const postedLedgerCount = cashLedgerEntries.filter((entry) => entry.status === "Posted").length;
+  const unreconciledCount = cashLedgerEntries.filter(
+    (entry) => entry.status === "Posted" && entry.reconciled_status !== "Reconciled",
+  ).length;
+  const currentBalance = bankAccounts.reduce((total, account) => total + Number(account.current_balance || 0), 0);
+
+  return (
+    <>
+      <section className="status-strip compact" aria-label="Cash Management status">
+        <Metric label="Bank accounts" value={formatNumber(bankAccounts.length)} tone="teal" />
+        <Metric label="Active banks" value={formatNumber(activeBankCount)} tone="green" />
+        <Metric label="Cash ledger" value={formatNumber(cashLedgerEntries.length)} tone="teal" />
+        <Metric label="Draft entries" value={formatNumber(draftLedgerCount)} tone="amber" />
+        <Metric label="Posted entries" value={formatNumber(postedLedgerCount)} tone="green" />
+        <Metric label="Unreconciled" value={formatNumber(unreconciledCount)} tone="violet" />
+        <Metric label="Book cash" value={formatMoney(currentBalance)} tone="green" />
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Bank Accounts" meta={bankAccountLoading ? "loading" : `${bankAccounts.length} accounts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Maintain bank and petty cash accounts with GL cash account mappings, status controls, CSV persistence, and audit-backed commits.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={bankAccountBusy} onClick={onRefreshBankAccounts} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button className="control-button compact primary" disabled={bankAccountBusy} onClick={onCreateBankAccount} type="button">
+                <Plus size={16} />
+                <span>Create Bank Account</span>
+              </button>
+            </div>
+          </div>
+
+          {bankAccountErrors.length > 0 && !bankAccountModal && <ValidationErrors errors={bankAccountErrors} />}
+
+          {sortedBankAccounts.length ? (
+            <BankAccountsTable
+              bankAccounts={sortedBankAccounts}
+              busy={bankAccountBusy}
+              onEdit={onEditBankAccount}
+              onStatusChange={onBankAccountStatusChange}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No bank accounts exist yet. Create an Active account with a GL cash account mapping before posting cash ledger entries.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Cash Controls" meta="ERP-11 active">
+          <ReadinessCards
+            cards={[
+              ["Preview", "Active", "Bank account and cash ledger actions validate before CSV writes."],
+              ["Commit", "Confirmed", "Commit actions send X-Confirm-Generation: true before audit append."],
+              ["GL Mapping", "Required", "Active bank accounts must reference Active posting Chart of Accounts records."],
+              ["Reconciliation", "Deferred", "External bank feeds and reconciliation are explicitly left for later sprints."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>Cash Position is a Cash Management report; Cash Flow remains GL statement reporting.</strong>
+            <button className="control-button compact" onClick={onOpenFinancialReporting} type="button">
+              <ClipboardList size={16} />
+              <span>Open Financial Reporting</span>
+            </button>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Cash Ledger" meta={cashLedgerEntryLoading ? "loading" : `${cashLedgerEntries.length} entries`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Create draft receipts, disbursements, transfers, adjustments, and opening entries, then post or void through controlled modal preview.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cashLedgerEntryBusy} onClick={onRefreshCashLedgerEntries} type="button">
+                <RefreshCw size={16} />
+                <span>Refresh</span>
+              </button>
+              <button
+                className="control-button compact primary"
+                disabled={cashLedgerEntryBusy || activeBankCount === 0}
+                onClick={onCreateCashLedgerEntry}
+                type="button"
+              >
+                <CircleDollarSign size={16} />
+                <span>Create Cash Entry</span>
+              </button>
+            </div>
+          </div>
+
+          {cashLedgerEntryErrors.length > 0 && !cashLedgerEntryModal && <ValidationErrors errors={cashLedgerEntryErrors} />}
+
+          {sortedLedgerEntries.length ? (
+            <CashLedgerEntriesTable
+              busy={cashLedgerEntryBusy}
+              entries={sortedLedgerEntries}
+              onAction={onCashLedgerEntryAction}
+            />
+          ) : (
+            <div className="empty-state tall">
+              No cash ledger entries exist yet. Create a draft entry after at least one Active bank account is configured.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Ledger Controls" meta="cash book">
+          <ReadinessCards
+            cards={[
+              ["Posting", "Open period", "Posting requires an Open fiscal period and an Active bank account."],
+              ["Balances", "Derived", "Posted inflows and outflows refresh bank current balances and Cash Position."],
+              ["Void", "Supported", "Posted entries can be voided with a reason; draft and voided entries do not affect cash."],
+            ]}
+          />
+          <div className="status-detail">
+            <strong>{formatNumber(draftLedgerCount)} draft cash entries are waiting for review.</strong>
+          </div>
+        </Panel>
+      </section>
+
+      <section className="content-grid">
+        <Panel title="Cash Position" meta={cashPositionLoading ? "loading" : `${cashPositionReport.account_count ?? 0} accounts`} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Review opening balance plus Posted cash ledger activity by bank account. Draft and Voided entries are excluded from the book cash total.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cashPositionLoading} onClick={onCashPositionReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact primary" disabled={cashPositionLoading} onClick={onCashPositionRefresh} type="button">
+                <ClipboardList size={16} />
+                <span>Run Position</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="filter-bar">
+            <label>
+              <span>As of</span>
+              <input
+                onChange={(event) => onCashPositionFilterChange("as_of_date", event.target.value)}
+                type="date"
+                value={cashPositionFilters.as_of_date}
+              />
+            </label>
+            <label>
+              <span>Bank</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("bank_account_code", event.target.value)}
+                value={cashPositionFilters.bank_account_code}
+              >
+                <option value="">All banks</option>
+                {bankAccounts.map((account) => (
+                  <option key={account.bank_account_id} value={account.bank_account_code}>
+                    {account.bank_account_code} - {account.bank_account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Currency</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("currency", event.target.value)}
+                value={cashPositionFilters.currency}
+              >
+                <option value="">All</option>
+                {vendorCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>
+                    {currency}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Type</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("account_type", event.target.value)}
+                value={cashPositionFilters.account_type}
+              >
+                <option value="">All</option>
+                {bankAccountTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("status", event.target.value)}
+                value={cashPositionFilters.status}
+              >
+                <option value="">Active default</option>
+                {bankAccountStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={cashPositionFilters.include_inactive}
+                onChange={(event) => onCashPositionFilterChange("include_inactive", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Inactive</span>
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={cashPositionFilters.include_zero_balance}
+                onChange={(event) => onCashPositionFilterChange("include_zero_balance", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Zero balances</span>
+            </label>
+          </div>
+
+          {cashPositionError && <ValidationErrors errors={[{ field: "cash_position", code: "load_failed", message: cashPositionError }]} />}
+
+          <div className="status-strip compact" aria-label="Cash Position totals">
+            <Metric label="Opening" value={formatMoney(cashPositionReport.total_opening_balance)} tone="teal" />
+            <Metric label="Inflows" value={formatMoney(cashPositionReport.total_inflows)} tone="green" />
+            <Metric label="Outflows" value={formatMoney(cashPositionReport.total_outflows)} tone="amber" />
+            <Metric label="Net activity" value={formatMoney(cashPositionReport.total_net_activity)} tone="violet" />
+            <Metric label="Cash balance" value={formatMoney(cashPositionReport.total_cash_balance)} tone="green" />
+          </div>
+
+          {cashPositionReport.rows?.length ? (
+            <CashPositionTable rows={cashPositionReport.rows} />
+          ) : (
+            <div className="empty-state tall">
+              No cash position rows match the current filters. Active bank accounts with opening balance or Posted ledger activity will appear here.
+            </div>
+          )}
+        </Panel>
+      </section>
+
+      {bankAccountModal && (
+        <BankAccountModal
+          accounts={accounts}
+          busy={bankAccountBusy}
+          errors={bankAccountErrors}
+          form={bankAccountForm}
+          modal={bankAccountModal}
+          onClose={onCloseBankAccountModal}
+          onCommit={onCommitBankAccount}
+          onFormChange={onBankAccountFormChange}
+          onPreview={onPreviewBankAccount}
+          preview={bankAccountPreview}
+        />
+      )}
+      {cashLedgerEntryModal && (
+        <CashLedgerEntryModal
+          accounts={accounts}
+          bankAccounts={bankAccounts}
+          busy={cashLedgerEntryBusy}
+          errors={cashLedgerEntryErrors}
+          fiscalPeriods={fiscalPeriods}
+          form={cashLedgerEntryForm}
+          modal={cashLedgerEntryModal}
+          onClose={onCloseCashLedgerEntryModal}
+          onCommit={onCommitCashLedgerEntry}
+          onFormChange={onCashLedgerEntryFormChange}
+          onPreview={onPreviewCashLedgerEntry}
+          preview={cashLedgerEntryPreview}
+        />
+      )}
+    </>
+  );
+}
+
+function BankAccountsTable({ bankAccounts, busy, onEdit, onStatusChange }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>Bank</th>
+            <th>Type</th>
+            <th>Currency</th>
+            <th>GL account</th>
+            <th>Balance</th>
+            <th>Status</th>
+            <th>Updated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bankAccounts.map((account) => (
+            <tr key={account.bank_account_id}>
+              <td>{account.bank_account_code}</td>
+              <td>{account.bank_account_name}</td>
+              <td>{account.bank_name || "Petty cash"}</td>
+              <td>{account.account_type}</td>
+              <td>{account.currency}</td>
+              <td>{account.gl_account_code || "Not mapped"}</td>
+              <td>{formatMoney(account.current_balance)}</td>
+              <td>
+                <StatusBadge status={account.status} />
+              </td>
+              <td>{account.updated_at || account.created_at || "Not updated"}</td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || account.status === "Closed"}
+                    onClick={() => onEdit(account)}
+                    title="Edit bank account"
+                    type="button"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  {bankAccountActionsFor(account).map(({ icon: Icon, label, status }) => (
+                    <button
+                      className="icon-button"
+                      disabled={busy}
+                      key={status}
+                      onClick={() => onStatusChange(account, status)}
+                      title={label}
+                      type="button"
+                    >
+                      <Icon size={15} />
+                    </button>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function bankAccountActionsFor(account) {
+  if (account.status === "Draft") {
+    return [
+      { status: "Active", label: "Activate bank account", icon: Play },
+      { status: "Inactive", label: "Inactivate bank account", icon: Lock },
+      { status: "Closed", label: "Close bank account", icon: Archive },
+    ];
+  }
+  if (account.status === "Active") {
+    return [
+      { status: "Inactive", label: "Inactivate bank account", icon: Lock },
+      { status: "Closed", label: "Close bank account", icon: Archive },
+    ];
+  }
+  if (account.status === "Inactive") {
+    return [
+      { status: "Active", label: "Reactivate bank account", icon: Unlock },
+      { status: "Closed", label: "Close bank account", icon: Archive },
+    ];
+  }
+  return [];
+}
+
+function CashLedgerEntriesTable({ busy, entries, onAction }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Entry</th>
+            <th>Bank</th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Direction</th>
+            <th>Amount</th>
+            <th>Period</th>
+            <th>Reconciled</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry) => (
+            <tr key={entry.cash_ledger_entry_id}>
+              <td>{entry.cash_entry_number}</td>
+              <td>
+                <div className="stacked-cell">
+                  <span>{entry.bank_account_code}</span>
+                  <small>{entry.bank_account_name || entry.bank_account_id}</small>
+                </div>
+              </td>
+              <td>{entry.posting_date || entry.transaction_date}</td>
+              <td>{entry.transaction_type}</td>
+              <td>{entry.direction}</td>
+              <td>{formatMoney(entry.amount)}</td>
+              <td>{entry.period_id || "Not posted"}</td>
+              <td>{entry.reconciled_status}</td>
+              <td>
+                <StatusBadge status={entry.status} />
+              </td>
+              <td>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    disabled={busy || entry.status !== "Draft"}
+                    onClick={() => onAction(entry, "post")}
+                    title="Post cash ledger entry"
+                    type="button"
+                  >
+                    <Play size={15} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={busy || entry.status !== "Posted"}
+                    onClick={() => onAction(entry, "void")}
+                    title="Void posted cash ledger entry"
+                    type="button"
+                  >
+                    <Archive size={15} />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CashPositionTable({ rows }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Bank</th>
+            <th>Type</th>
+            <th>Currency</th>
+            <th>Opening</th>
+            <th>Inflows</th>
+            <th>Outflows</th>
+            <th>Net</th>
+            <th>Cash balance</th>
+            <th>Unreconciled</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.bank_account_id}>
+              <td>
+                <div className="stacked-cell">
+                  <span>{row.bank_account_code}</span>
+                  <small>{row.bank_account_name}</small>
+                </div>
+              </td>
+              <td>{row.account_type}</td>
+              <td>{row.currency}</td>
+              <td>{formatMoney(row.opening_balance)}</td>
+              <td>{formatMoney(row.inflow_amount)}</td>
+              <td>{formatMoney(row.outflow_amount)}</td>
+              <td>{formatMoney(row.net_activity)}</td>
+              <td>{formatMoney(row.cash_balance)}</td>
+              <td>{formatNumber(row.unreconciled_activity_count)}</td>
+              <td>
+                <StatusBadge status={row.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BankAccountModal({ accounts, busy, errors, form, modal, onClose, onCommit, onFormChange, onPreview, preview }) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewAccount = preview?.preview?.bank_account;
+  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Cash Management</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "status" ? (
+          <div className="status-change-summary">
+            <span>Requested transition</span>
+            <strong>
+              {modal.bankAccount.bank_account_code} from {modal.bankAccount.status} to {modal.targetStatus}
+            </strong>
+            <p>Bank account status changes are previewed before confirmed commit and workflow audit append.</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Bank account code</span>
+              <input
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("bank_account_code", event.target.value)}
+                value={form.bank_account_code}
+              />
+            </label>
+            <label className="form-field">
+              <span>Name</span>
+              <input onChange={(event) => onFormChange("bank_account_name", event.target.value)} value={form.bank_account_name} />
+            </label>
+            <label className="form-field">
+              <span>Bank name</span>
+              <input onChange={(event) => onFormChange("bank_name", event.target.value)} value={form.bank_name} />
+            </label>
+            <label className="form-field">
+              <span>Type</span>
+              <select onChange={(event) => onFormChange("account_type", event.target.value)} value={form.account_type}>
+                {bankAccountTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Currency</span>
+              <select onChange={(event) => onFormChange("currency", event.target.value)} value={form.currency}>
+                {vendorCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>
+                    {currency}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>GL cash account</span>
+              <select onChange={(event) => onFormChange("gl_account_code", event.target.value)} value={form.gl_account_code}>
+                <option value="">Select account</option>
+                {postingAccounts.map((account) => (
+                  <option key={account.account_id} value={account.account_code}>
+                    {account.account_code} - {account.account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Status</span>
+              <select
+                disabled={modal.mode === "edit"}
+                onChange={(event) => onFormChange("status", event.target.value)}
+                value={form.status}
+              >
+                {bankAccountStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Opening balance</span>
+              <input min="0" onChange={(event) => onFormChange("opening_balance", event.target.value)} step="0.01" type="number" value={form.opening_balance} />
+            </label>
+            <label className="form-field">
+              <span>Opening date</span>
+              <input onChange={(event) => onFormChange("opening_balance_date", event.target.value)} type="date" value={form.opening_balance_date} />
+            </label>
+            <label className="form-field">
+              <span>Masked account</span>
+              <input onChange={(event) => onFormChange("masked_account_number", event.target.value)} value={form.masked_account_number} />
+            </label>
+            <label className="form-field">
+              <span>Routing reference</span>
+              <input onChange={(event) => onFormChange("routing_reference", event.target.value)} value={form.routing_reference} />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            <label className="form-field span-2">
+              <span>Notes</span>
+              <input onChange={(event) => onFormChange("notes", event.target.value)} value={form.notes} />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewAccount && (
+          <div className="preview-summary">
+            <div>
+              <span>Account</span>
+              <strong>{previewAccount.bank_account_code}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Opening</span>
+              <strong>{formatMoney(previewAccount.opening_balance)}</strong>
+            </div>
+            <div>
+              <span>GL account</span>
+              <strong>{previewAccount.gl_account_code || "Not mapped"}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function CashLedgerEntryModal({
+  accounts,
+  bankAccounts,
+  busy,
+  errors,
+  fiscalPeriods,
+  form,
+  modal,
+  onClose,
+  onCommit,
+  onFormChange,
+  onPreview,
+  preview,
+}) {
+  const canCommit = Boolean(preview?.validation?.valid);
+  const previewEntry = preview?.preview?.cash_ledger_entry;
+  const activeBanks = bankAccounts.filter((account) => account.status === "Active");
+  const postingAccounts = accounts.filter((account) => account.status === "Active" && account.is_posting_account);
+  const openPeriods = fiscalPeriods.filter((period) => period.status === "Open");
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="workflow-modal journal-modal" aria-modal="true" role="dialog">
+        <div className="modal-heading">
+          <div>
+            <span>Cash Ledger</span>
+            <h2>{modal.title}</h2>
+          </div>
+          <button className="icon-button" onClick={onClose} title="Close" type="button">
+            <X size={17} />
+          </button>
+        </div>
+
+        {modal.mode === "action" ? (
+          <div className="status-change-summary">
+            <span>Requested action</span>
+            <strong>
+              {modal.entry.cash_entry_number} {modal.action === "void" ? "void" : "post"}
+            </strong>
+            <p>Cash ledger actions are previewed before confirmed commit and audit append.</p>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            {modal.action === "post" ? (
+              <div className="form-grid">
+                <label className="form-field">
+                  <span>Posting date</span>
+                  <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+                </label>
+                <label className="form-field">
+                  <span>Fiscal period</span>
+                  <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                    <option value="">Select period</option>
+                    {openPeriods.map((period) => (
+                      <option key={period.period_id} value={period.period_id}>
+                        {period.period_name || period.period_id}
+                      </option>
+                    ))}
+                    {form.period_id && !openPeriods.some((period) => period.period_id === form.period_id) && (
+                      <option value={form.period_id}>{form.period_id}</option>
+                    )}
+                  </select>
+                </label>
+              </div>
+            ) : (
+              <label className="form-field">
+                <span>Void reason</span>
+                <input onChange={(event) => onFormChange("void_reason", event.target.value)} value={form.void_reason} />
+              </label>
+            )}
+          </div>
+        ) : (
+          <div className="form-grid">
+            <label className="form-field">
+              <span>Entry number</span>
+              <input onChange={(event) => onFormChange("cash_entry_number", event.target.value)} value={form.cash_entry_number} />
+            </label>
+            <label className="form-field">
+              <span>Bank account</span>
+              <select onChange={(event) => onFormChange("bank_account_id", event.target.value)} value={form.bank_account_id}>
+                <option value="">Select bank account</option>
+                {activeBanks.map((account) => (
+                  <option key={account.bank_account_id} value={account.bank_account_id}>
+                    {account.bank_account_code} - {account.bank_account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Transaction date</span>
+              <input onChange={(event) => onFormChange("transaction_date", event.target.value)} type="date" value={form.transaction_date} />
+            </label>
+            <label className="form-field">
+              <span>Posting date</span>
+              <input onChange={(event) => onFormChange("posting_date", event.target.value)} type="date" value={form.posting_date} />
+            </label>
+            <label className="form-field">
+              <span>Period</span>
+              <select onChange={(event) => onFormChange("period_id", event.target.value)} value={form.period_id}>
+                <option value="">Optional until post</option>
+                {openPeriods.map((period) => (
+                  <option key={period.period_id} value={period.period_id}>
+                    {period.period_name || period.period_id}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Transaction type</span>
+              <select onChange={(event) => onFormChange("transaction_type", event.target.value)} value={form.transaction_type}>
+                {cashTransactionTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Direction</span>
+              <select onChange={(event) => onFormChange("direction", event.target.value)} value={form.direction}>
+                {cashDirections.map((direction) => (
+                  <option key={direction} value={direction}>
+                    {direction}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Currency</span>
+              <select onChange={(event) => onFormChange("currency", event.target.value)} value={form.currency}>
+                {vendorCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>
+                    {currency}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Amount</span>
+              <input min="0" onChange={(event) => onFormChange("amount", event.target.value)} step="0.01" type="number" value={form.amount} />
+            </label>
+            <label className="form-field">
+              <span>Debit account</span>
+              <select onChange={(event) => onFormChange("debit_account_code", event.target.value)} value={form.debit_account_code}>
+                <option value="">Optional</option>
+                {postingAccounts.map((account) => (
+                  <option key={account.account_id} value={account.account_code}>
+                    {account.account_code} - {account.account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Credit account</span>
+              <select onChange={(event) => onFormChange("credit_account_code", event.target.value)} value={form.credit_account_code}>
+                <option value="">Optional</option>
+                {postingAccounts.map((account) => (
+                  <option key={account.account_id} value={account.account_code}>
+                    {account.account_code} - {account.account_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Payment method</span>
+              <select onChange={(event) => onFormChange("payment_method", event.target.value)} value={form.payment_method}>
+                <option value="">None</option>
+                {paymentMethods.map((method) => (
+                  <option key={method} value={method}>
+                    {method}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-field">
+              <span>Payment reference</span>
+              <input onChange={(event) => onFormChange("payment_reference", event.target.value)} value={form.payment_reference} />
+            </label>
+            <label className="form-field">
+              <span>Source module</span>
+              <input onChange={(event) => onFormChange("source_module", event.target.value)} value={form.source_module} />
+            </label>
+            <label className="form-field">
+              <span>Source document type</span>
+              <input onChange={(event) => onFormChange("source_document_type", event.target.value)} value={form.source_document_type} />
+            </label>
+            <label className="form-field">
+              <span>Source document ID</span>
+              <input onChange={(event) => onFormChange("source_document_id", event.target.value)} value={form.source_document_id} />
+            </label>
+            <label className="form-field">
+              <span>Actor</span>
+              <input onChange={(event) => onFormChange("actor", event.target.value)} type="email" value={form.actor} />
+            </label>
+            <label className="form-field span-2">
+              <span>Memo</span>
+              <input onChange={(event) => onFormChange("memo", event.target.value)} value={form.memo} />
+            </label>
+          </div>
+        )}
+
+        <ValidationErrors errors={errors} />
+
+        {previewEntry && (
+          <div className="preview-summary">
+            <div>
+              <span>Entry</span>
+              <strong>{previewEntry.cash_entry_number}</strong>
+            </div>
+            <div>
+              <span>Status</span>
+              <strong>
+                {preview.preview.status_before
+                  ? `${preview.preview.status_before} to ${preview.preview.status_after}`
+                  : preview.preview.status_after}
+              </strong>
+            </div>
+            <div>
+              <span>Amount</span>
+              <strong>{formatMoney(previewEntry.amount)}</strong>
+            </div>
+            <div>
+              <span>Cash effect</span>
+              <strong>{formatMoney(preview.preview.cash_effect)}</strong>
+            </div>
+            <div>
+              <span>Bank</span>
+              <strong>{previewEntry.bank_account_code}</strong>
+            </div>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          <button className="control-button compact" disabled={busy} onClick={onClose} type="button">
+            <X size={16} />
+            <span>Cancel</span>
+          </button>
+          <button className="control-button compact" disabled={busy} onClick={onPreview} type="button">
+            <Eye size={16} />
+            <span>Preview</span>
+          </button>
+          <button className="control-button compact primary" disabled={busy || !canCommit} onClick={onCommit} type="button">
+            <Save size={16} />
+            <span>Commit</span>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function AccountsReceivablePage({
   accounts,
   arInvoiceBusy,
@@ -8825,6 +10334,7 @@ function AccountsReceivablePage({
   onPreviewCashReceipt,
   onOpenFinancialClose,
   onOpenArReports,
+  onOpenCashManagement,
   onRefresh,
   onRefreshArInvoices,
   onRefreshCashReceipts,
@@ -9041,6 +10551,10 @@ function AccountsReceivablePage({
           />
           <div className="status-detail">
             <strong>{formatNumber(draftCashCount)} draft cash receipts are waiting for preview and post.</strong>
+            <button className="control-button compact" onClick={onOpenCashManagement} type="button">
+              <CircleDollarSign size={16} />
+              <span>Open Cash Management</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -9136,6 +10650,7 @@ function AccountsPayablePage({
   onFormChange,
   onOpenFinancialClose,
   onOpenApReports,
+  onOpenCashManagement,
   onPaymentRunAction,
   onPaymentRunFormChange,
   onPaymentRunLineChange,
@@ -9362,7 +10877,11 @@ function AccountsPayablePage({
             ]}
           />
           <div className="status-detail">
-            <strong>Cash Management, bank reconciliation, and payment reversal remain future integrations.</strong>
+            <strong>Payment reversal remains a future integration; Cash Management now hosts bank accounts and cash position.</strong>
+            <button className="control-button compact" onClick={onOpenCashManagement} type="button">
+              <CircleDollarSign size={16} />
+              <span>Open Cash Management</span>
+            </button>
           </div>
         </Panel>
       </section>
@@ -17610,6 +19129,10 @@ function FinancialReportingPage({
   cashFlowStatementFilters,
   cashFlowStatementLoading,
   cashFlowStatementReport,
+  cashPositionError,
+  cashPositionFilters,
+  cashPositionLoading,
+  cashPositionReport,
   onApAgingFilterChange,
   onApAgingReset,
   onApAgingRun,
@@ -17650,6 +19173,10 @@ function FinancialReportingPage({
   onCashFlowStatementFilterChange,
   onCashFlowStatementReset,
   onCashFlowStatementRun,
+  onCashPositionFilterChange,
+  onCashPositionReset,
+  onCashPositionRun,
+  onOpenCashManagement,
   onTrialBalanceFilterChange,
   onTrialBalanceReset,
   onTrialBalanceRun,
@@ -17671,6 +19198,7 @@ function FinancialReportingPage({
   const incomeStatementRows = incomeStatementReport?.rows ?? [];
   const balanceSheetRows = balanceSheetReport?.rows ?? [];
   const cashFlowRows = cashFlowStatementReport?.rows ?? [];
+  const cashPositionRows = cashPositionReport?.rows ?? [];
   const valuationRows = inventoryValuationReport?.rows ?? [];
   const apAgingRows = apAgingReport?.rows ?? [];
   const arAgingRows = arAgingReport?.rows ?? [];
@@ -17711,6 +19239,8 @@ function FinancialReportingPage({
         <Metric label="BS status" value={balanceSheetReport?.is_balanced ? "Balanced" : "Out"} tone={balanceSheetTone} />
         <Metric label="Cash flow" value={formatMoney(cashFlowStatementReport?.net_change_in_cash)} tone="green" />
         <Metric label="Cash recon" value={cashFlowStatementReport?.is_reconciled ? "Reconciled" : "Out"} tone={cashFlowTone} />
+        <Metric label="Cash position" value={formatMoney(cashPositionReport?.total_cash_balance)} tone="green" />
+        <Metric label="Bank accounts" value={formatNumber(cashPositionReport?.account_count)} tone="teal" />
         <Metric label="Value rows" value={formatNumber(inventoryValuationReport?.row_count ?? valuationRows.length)} tone="teal" />
         <Metric label="Inventory value" value={formatMoney(inventoryValuationReport?.total_inventory_value)} tone="green" />
         <Metric label="AP aging rows" value={formatNumber(apAgingReport?.row_count ?? apAgingRows.length)} tone="teal" />
@@ -17755,6 +19285,7 @@ function FinancialReportingPage({
             loading={financialCloseLoading}
             onCommit={onFinancialCloseCommit}
             onFormChange={onFinancialCloseFormChange}
+            onOpenCashManagement={onOpenCashManagement}
             onPreview={onFinancialClosePreview}
             onRefresh={onFinancialCloseRefresh}
             passes={closePasses}
@@ -17894,6 +19425,109 @@ function FinancialReportingPage({
           ) : (
             <div className="empty-state tall">
               No posted cash-account activity matches the current filters. Configure cash accounts or post General Ledger activity to populate this statement.
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Cash Position" meta={cashPositionLoading ? "loading" : cashPositionReport?.generated_at || "not run"} wide>
+          <div className="module-intro module-intro-actions">
+            <p>
+              Reads Cash Management bank accounts and Posted cash ledger entries to show book cash by bank account. Bank feeds and reconciliation remain future workflows.
+            </p>
+            <div className="table-actions">
+              <button className="control-button compact" disabled={cashPositionLoading} onClick={onCashPositionReset} type="button">
+                <RefreshCw size={16} />
+                <span>Reset</span>
+              </button>
+              <button className="control-button compact" disabled={cashPositionLoading} onClick={onOpenCashManagement} type="button">
+                <CircleDollarSign size={16} />
+                <span>Open Cash Management</span>
+              </button>
+              <button className="control-button compact primary" disabled={cashPositionLoading} onClick={onCashPositionRun} type="button">
+                <Play size={16} />
+                <span>Run Report</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="filter-bar">
+            <label>
+              <span>As of</span>
+              <input
+                onChange={(event) => onCashPositionFilterChange("as_of_date", event.target.value)}
+                type="date"
+                value={cashPositionFilters.as_of_date}
+              />
+            </label>
+            <label>
+              <span>Bank code</span>
+              <input
+                onChange={(event) => onCashPositionFilterChange("bank_account_code", event.target.value)}
+                value={cashPositionFilters.bank_account_code}
+              />
+            </label>
+            <label>
+              <span>Currency</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("currency", event.target.value)}
+                value={cashPositionFilters.currency}
+              >
+                <option value="">All</option>
+                {vendorCurrencies.map((currency) => (
+                  <option key={currency} value={currency}>
+                    {currency}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select
+                onChange={(event) => onCashPositionFilterChange("status", event.target.value)}
+                value={cashPositionFilters.status}
+              >
+                <option value="">Active default</option>
+                {bankAccountStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={cashPositionFilters.include_inactive}
+                onChange={(event) => onCashPositionFilterChange("include_inactive", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Inactive</span>
+            </label>
+            <label className="checkbox-field">
+              <input
+                checked={cashPositionFilters.include_zero_balance}
+                onChange={(event) => onCashPositionFilterChange("include_zero_balance", event.target.checked)}
+                type="checkbox"
+              />
+              <span>Zero balances</span>
+            </label>
+          </div>
+
+          {cashPositionError && (
+            <ValidationErrors errors={[{ field: "cash_position", code: "load_failed", message: cashPositionError }]} />
+          )}
+
+          <div className="status-strip compact" aria-label="Financial Reporting Cash Position totals">
+            <Metric label="Opening" value={formatMoney(cashPositionReport?.total_opening_balance)} tone="teal" />
+            <Metric label="Inflows" value={formatMoney(cashPositionReport?.total_inflows)} tone="green" />
+            <Metric label="Outflows" value={formatMoney(cashPositionReport?.total_outflows)} tone="amber" />
+            <Metric label="Cash balance" value={formatMoney(cashPositionReport?.total_cash_balance)} tone="green" />
+          </div>
+
+          {cashPositionRows.length ? (
+            <CashPositionTable rows={cashPositionRows} />
+          ) : (
+            <div className="empty-state tall">
+              No Cash Management bank-account activity matches the current filters. Create bank accounts or post cash ledger entries to populate this report.
             </div>
           )}
         </Panel>
@@ -18456,6 +20090,7 @@ function FinancialCloseDashboardPanel({
   loading,
   onCommit,
   onFormChange,
+  onOpenCashManagement,
   onPreview,
   onRefresh,
   passes,
@@ -18475,9 +20110,13 @@ function FinancialCloseDashboardPanel({
     <>
       <div className="module-intro module-intro-actions">
         <p>
-          Coordinate fiscal period close readiness across General Ledger, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
+          Coordinate fiscal period close readiness across General Ledger, Cash Management, AP, AR, Inventory, and Fixed Assets before controlled Soft Close or Final Close.
         </p>
         <div className="table-actions">
+          <button className="control-button compact" onClick={onOpenCashManagement} type="button">
+            <CircleDollarSign size={16} />
+            <span>Open Cash</span>
+          </button>
           <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
             <RefreshCw size={16} />
             <span>Refresh</span>

@@ -41,6 +41,15 @@ from app.backend.erp_ar_invoices import (
 )
 from app.backend.erp_ar_reports import ARReportFilters, ARReportsService
 from app.backend.erp_audit_log import AuditLogService
+from app.backend.erp_cash_management import (
+    BankAccountCreateRequest,
+    BankAccountStatusRequest,
+    BankAccountUpdateRequest,
+    CashLedgerEntryActionRequest,
+    CashLedgerEntryCreateRequest,
+    CashManagementService,
+    CashPositionFilters,
+)
 from app.backend.erp_cash_receipts import (
     CashReceiptActionRequest,
     CashReceiptApplyRequest,
@@ -622,6 +631,12 @@ cash_receipts_service = CashReceiptsService(
     customer_management_service=customer_management_service,
     ar_invoices_service=ar_invoices_service,
     fiscal_periods_service=fiscal_periods_service,
+)
+cash_management_service = CashManagementService(
+    accounts_service=chart_accounts_service,
+    fiscal_periods_service=fiscal_periods_service,
+    payment_runs_service=payment_runs_service,
+    cash_receipts_service=cash_receipts_service,
 )
 ar_reports_service = ARReportsService(
     customer_management_service=customer_management_service,
@@ -1581,6 +1596,31 @@ def cash_flow_statement_report(
             section=section.strip(),
             include_zero_activity=include_zero_activity,
             include_unposted=include_unposted,
+        )
+    )
+
+
+@app.get("/api/erp/reports/cash-position")
+def cash_position_report(
+    as_of_date: str = "",
+    bank_account_id: str = "",
+    bank_account_code: str = "",
+    currency: str = "",
+    account_type: str = "",
+    status: str = "",
+    include_inactive: bool = False,
+    include_zero_balance: bool = False,
+) -> dict[str, Any]:
+    return cash_management_service.cash_position_report(
+        CashPositionFilters(
+            as_of_date=as_of_date.strip(),
+            bank_account_id=bank_account_id.strip(),
+            bank_account_code=bank_account_code.strip(),
+            currency=currency.strip().upper(),
+            account_type=account_type.strip(),
+            status=status.strip(),
+            include_inactive=include_inactive,
+            include_zero_balance=include_zero_balance,
         )
     )
 
@@ -2834,6 +2874,126 @@ def commit_cash_receipt_action(
 ) -> dict[str, Any]:
     return cash_receipts_service.commit_action(
         cash_receipt_id,
+        action_key,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-accounts")
+def list_bank_accounts() -> dict[str, Any]:
+    bank_accounts = cash_management_service.list_bank_accounts()
+    return {"bank_accounts": bank_accounts, "count": len(bank_accounts)}
+
+
+@app.post("/api/erp/cash/bank-accounts/preview")
+def preview_create_bank_account(request: BankAccountCreateRequest) -> dict[str, Any]:
+    return cash_management_service.preview_create_bank_account(request)
+
+
+@app.post("/api/erp/cash/bank-accounts/commit")
+def commit_create_bank_account(
+    request: BankAccountCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_management_service.commit_create_bank_account(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/bank-accounts/{bank_account_id}")
+def get_bank_account(bank_account_id: str) -> dict[str, Any]:
+    return cash_management_service.get_bank_account(bank_account_id)
+
+
+@app.post("/api/erp/cash/bank-accounts/{bank_account_id}/preview")
+def preview_update_bank_account(
+    bank_account_id: str,
+    request: BankAccountUpdateRequest,
+) -> dict[str, Any]:
+    return cash_management_service.preview_update_bank_account(bank_account_id, request)
+
+
+@app.post("/api/erp/cash/bank-accounts/{bank_account_id}/commit")
+def commit_update_bank_account(
+    bank_account_id: str,
+    request: BankAccountUpdateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_management_service.commit_update_bank_account(
+        bank_account_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.post("/api/erp/cash/bank-accounts/{bank_account_id}/status/preview")
+def preview_bank_account_status(
+    bank_account_id: str,
+    request: BankAccountStatusRequest,
+) -> dict[str, Any]:
+    return cash_management_service.preview_bank_account_status(bank_account_id, request)
+
+
+@app.post("/api/erp/cash/bank-accounts/{bank_account_id}/status/commit")
+def commit_bank_account_status(
+    bank_account_id: str,
+    request: BankAccountStatusRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_management_service.commit_bank_account_status(
+        bank_account_id,
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/ledger-entries")
+def list_cash_ledger_entries() -> dict[str, Any]:
+    ledger_entries = cash_management_service.list_cash_ledger_entries()
+    return {"cash_ledger_entries": ledger_entries, "count": len(ledger_entries)}
+
+
+@app.post("/api/erp/cash/ledger-entries/preview")
+def preview_create_cash_ledger_entry(request: CashLedgerEntryCreateRequest) -> dict[str, Any]:
+    return cash_management_service.preview_create_cash_ledger_entry(request)
+
+
+@app.post("/api/erp/cash/ledger-entries/commit")
+def commit_create_cash_ledger_entry(
+    request: CashLedgerEntryCreateRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_management_service.commit_create_cash_ledger_entry(
+        request,
+        confirmation_header=x_confirm_generation,
+    )
+
+
+@app.get("/api/erp/cash/ledger-entries/{cash_ledger_entry_id}")
+def get_cash_ledger_entry(cash_ledger_entry_id: str) -> dict[str, Any]:
+    return cash_management_service.get_cash_ledger_entry(cash_ledger_entry_id)
+
+
+@app.post("/api/erp/cash/ledger-entries/{cash_ledger_entry_id}/{action_key}/preview")
+def preview_cash_ledger_action(
+    cash_ledger_entry_id: str,
+    action_key: str,
+    request: CashLedgerEntryActionRequest,
+) -> dict[str, Any]:
+    return cash_management_service.preview_cash_ledger_action(cash_ledger_entry_id, action_key, request)
+
+
+@app.post("/api/erp/cash/ledger-entries/{cash_ledger_entry_id}/{action_key}/commit")
+def commit_cash_ledger_action(
+    cash_ledger_entry_id: str,
+    action_key: str,
+    request: CashLedgerEntryActionRequest,
+    x_confirm_generation: str | None = Header(default=None, alias="X-Confirm-Generation"),
+) -> dict[str, Any]:
+    return cash_management_service.commit_cash_ledger_action(
+        cash_ledger_entry_id,
         action_key,
         request,
         confirmation_header=x_confirm_generation,

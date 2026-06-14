@@ -52,7 +52,7 @@ source_workflow
 source_operation_id
 ```
 
-Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, and the ERP-10 Administration configuration files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
+Those fields are present on the ERP-03 General Ledger operational files, the ERP-04 AP Vendor Management and Procurement files, the ERP-05 AP Invoice and Payment Run operational files, the ERP-06 Inventory Item Master, Warehouse, Transaction, and Cycle Count operational files, the ERP-07 Customer Management, AR Invoice, and Cash Receipt operational files, the ERP-08 Fixed Assets operational files, the ERP-09-03 Financial Close operational files, the ERP-10 Administration configuration files, and the ERP-11 Cash Management operational files, and should be reused by later operational ERP CSVs. ERP-09 read-only reports, including ERP-09-04 and ERP-09-05 Financial Statements, do not add new operational CSV files. ERP-09-05 adds `data/erp/financial_statement_mappings.json` as a configurable reporting scaffold, not an operational transaction file. ERP-10-02 adds `data/erp/rbac_matrix.json` as a role/permission scaffold, not a transactional workflow file. ERP-10-03 adds `data/erp/analytics_event_taxonomy.json` as a read-only analytics metadata scaffold, not a transactional workflow file.
 
 ## NetSuite-Like Source Tables
 
@@ -164,6 +164,7 @@ AP
 Procurement
 Inventory
 AR
+Cash Management
 Fixed Assets
 Financial Close
 Administration
@@ -2518,6 +2519,8 @@ Some roadmap domain files are not present yet.
 | `data/erp/ar_invoice_distributions.csv` | Present | None found |
 | `data/erp/cash_receipts.csv` | Present | `data/synthetic/netsuite/payments.csv` |
 | `data/erp/cash_receipt_applications.csv` | Present | None found |
+| `data/erp/bank_accounts.csv` | Present | Bank references in simulator payment/vendor data |
+| `data/erp/cash_ledger_entries.csv` | Present | `data/synthetic/netsuite/payments.csv`, transaction lines |
 | `data/erp/requisitions.csv` | Present | None found |
 | `data/erp/requisition_lines.csv` | Present | None found |
 | `data/erp/purchase_orders.csv` | Present | `data/synthetic/netsuite/purchase_orders.csv` |
@@ -2545,6 +2548,94 @@ Some roadmap domain files are not present yet.
 | `data/erp/module_settings.json` | Present | Simulator environment config only |
 | `data/erp/rbac_matrix.json` | Present | Monitoring user-access schemas and roadmap role model |
 | `metadata/workflow_operations.json` | Present | ERP workflow operation audit ledger |
+
+## ERP-11-01 Cash Management Operational Files
+
+`data/erp/bank_accounts.csv` stores committed bank account master records.
+
+Fields:
+
+```text
+bank_account_id
+bank_account_code
+bank_account_name
+bank_name
+account_type
+currency
+gl_account_code
+status
+opening_balance
+opening_balance_date
+current_balance
+last_activity_date
+masked_account_number
+routing_reference
+notes
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported bank account statuses:
+
+```text
+Draft
+Active
+Inactive
+Closed
+```
+
+`data/erp/cash_ledger_entries.csv` stores committed cash book entries. Posting and voiding update the entry status and refresh the related bank account current balance.
+
+Fields:
+
+```text
+cash_ledger_entry_id
+cash_entry_number
+bank_account_id
+bank_account_code
+transaction_date
+posting_date
+period_id
+transaction_type
+direction
+source_module
+source_document_type
+source_document_id
+payment_method
+payment_reference
+currency
+amount
+debit_account_code
+credit_account_code
+status
+reconciled_status
+memo
+posted_at
+posted_by
+voided_at
+voided_by
+void_reason
+created_at
+created_by
+updated_at
+updated_by
+source_workflow
+source_operation_id
+```
+
+Supported cash ledger statuses:
+
+```text
+Draft
+Posted
+Voided
+```
+
+The Cash Position report is derived and does not create a separate operational CSV. It reads opening balances plus Posted cash ledger activity.
 
 ## Data Model Recommendation
 

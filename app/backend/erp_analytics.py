@@ -287,6 +287,28 @@ DATASETS: tuple[ERPRecordDataset, ...] = (
         valid_statuses=_statuses("Readiness Complete", "Soft Closed", "Closed", "Blocked"),
     ),
     ERPRecordDataset(
+        "bank_accounts.csv",
+        "bank_account",
+        "bank_account_id",
+        ("bank_account_code",),
+        "Cash Management",
+        "Cash Management",
+        "Bank Accounts",
+        valid_statuses=_statuses("Draft", "Active", "Inactive", "Closed"),
+        amount_fields=("opening_balance", "current_balance"),
+    ),
+    ERPRecordDataset(
+        "cash_ledger_entries.csv",
+        "cash_ledger_entry",
+        "cash_ledger_entry_id",
+        ("cash_entry_number",),
+        "Cash Management",
+        "Cash Management",
+        "Cash Ledger",
+        valid_statuses=_statuses("Draft", "Posted", "Voided"),
+        amount_fields=("amount",),
+    ),
+    ERPRecordDataset(
         "module_settings.json",
         "module_setting",
         "setting_id",
@@ -323,6 +345,7 @@ def default_taxonomy() -> dict[str, Any]:
         "AR",
         "Fixed Assets",
         "Financial Close",
+        "Cash Management",
         "Administration",
         "Reporting",
     ]
@@ -980,7 +1003,7 @@ def _subject_from_domain(domain: Any) -> str:
         return "AP"
     if text == "Accounts Receivable":
         return "AR"
-    if text in {"Administration", "Procurement", "Inventory", "Fixed Assets", "Financial Close"}:
+    if text in {"Administration", "Procurement", "Inventory", "Fixed Assets", "Financial Close", "Cash Management"}:
         return text
     return "Reporting" if "Report" in text else "Unassigned"
 

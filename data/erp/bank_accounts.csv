@@ -1,0 +1,1 @@
+bank_account_id,bank_account_code,bank_account_name,bank_name,account_type,currency,gl_account_code,status,opening_balance,opening_balance_date,current_balance,last_activity_date,masked_account_number,routing_reference,notes,created_at,created_by,updated_at,updated_by,source_workflow,source_operation_id
