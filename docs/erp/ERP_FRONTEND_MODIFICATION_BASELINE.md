@@ -306,3 +306,37 @@ Validation update:
 | Local Vite preview route smoke | Passed for all ERP and simulator routes listed in this baseline. |
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
+## ERP-FE-02 Implementation Update
+
+Task: `ERP-FE-02`
+Date: 2026-06-15
+Status: implemented
+
+`ERP-FE-02` implemented mobile dense-route usability polish without deployment, DNS, `erp.teemails.com` activation, backend workflow logic changes, schema changes, package changes, or new UI libraries.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added a small responsive table label annotator that derives `data-label` values from rendered table headers and keeps them current as child route tables load. |
+| `app/frontend/src/styles.css` | Added narrow-screen table card layout, shell/header wrapping, modal sticky header/action treatment, action-bar wrapping, and mobile viewport overflow protection. |
+| `docs/erp/ERP_FE02_MOBILE_DENSE_ROUTE_SUMMARY.md` | Added implementation and validation summary. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this FE-02 implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Marked mobile dense-route work complete and updated the remaining backlog. |
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `npm --prefix app/frontend run check` | Not defined; no check script exists. |
+| `npm --prefix app/frontend run build` | Passed under Vite 8.0.16; known large JS chunk warning remains at 987.51 kB. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette TestClient deprecation warning. |
+| `.\.venv\Scripts\python.exe -m ruff check .` | Still fails on the same known unrelated Python/import issues; not fixed in this frontend task. |
+| `npx --no-install playwright --version` | Playwright is not installed/configured without fetching packages. |
+| Local Vite preview route smoke | Passed for all ERP and simulator routes listed in this baseline. |
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.

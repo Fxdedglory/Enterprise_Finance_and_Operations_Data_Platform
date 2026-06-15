@@ -242,6 +242,23 @@ function tableCellValue(value) {
   return String(value);
 }
 
+function annotateResponsiveTables() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".table-wrap table, .table-scroll table").forEach((table) => {
+    const headers = Array.from(table.querySelectorAll("thead th")).map((header) => header.textContent?.trim() ?? "");
+    if (!headers.length) return;
+    table.querySelectorAll("tbody tr").forEach((row) => {
+      let columnOffset = 0;
+      Array.from(row.children).forEach((cell, index) => {
+        const header = headers[index + columnOffset] ?? headers[index] ?? "";
+        if (header) cell.setAttribute("data-label", header);
+        const span = Number(cell.getAttribute("colspan") ?? "1");
+        if (span > 1) columnOffset += span - 1;
+      });
+    });
+  });
+}
+
 const emptySummary = {
   status: "empty",
   version: "0.1.0",
@@ -6572,6 +6589,21 @@ function App() {
       loadAuditLog();
     }
   }, [active, loadAuditLog]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    let frame = window.requestAnimationFrame(annotateResponsiveTables);
+    const scheduleAnnotation = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(annotateResponsiveTables);
+    };
+    const observer = new MutationObserver(scheduleAnnotation);
+    observer.observe(document.querySelector(".workspace") ?? document.body, { childList: true, subtree: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, []);
 
   const totalRows = useMemo(() => sumCounts(summary.row_counts), [summary]);
   const validationTone = validation.status === "passed" ? "green" : "red";

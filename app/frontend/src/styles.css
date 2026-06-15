@@ -25,6 +25,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 button,
@@ -2088,9 +2089,220 @@ td {
   }
 }
 
+@media (max-width: 720px) {
+  .workspace,
+  .title-block,
+  .topbar,
+  .topbar-tools,
+  .public-dashboard-note,
+  .panel,
+  .module-hero,
+  .workflow-modal {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .workspace {
+    gap: 16px;
+  }
+
+  .topbar p,
+  .module-hero p,
+  .module-intro p {
+    line-height: 1.5;
+  }
+
+  .route-meta-row span {
+    flex: 1 1 138px;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .erp-role-switcher,
+  .toolbar-status,
+  .public-dashboard-note {
+    width: 100%;
+  }
+
+  .toolbar-status {
+    justify-content: center;
+  }
+
+  .panel-heading,
+  .modal-heading,
+  .modal-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .panel-heading .table-actions,
+  .panel-heading .control-grid.compact,
+  .module-intro-actions .table-actions,
+  .hero-actions,
+  .action-row,
+  .table-actions,
+  .row-actions {
+    justify-content: flex-start;
+  }
+
+  .status-strip.compact,
+  .snapshot-grid,
+  .erp-module-grid,
+  .readiness-grid,
+  .preview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .metric,
+  .snapshot-card,
+  .metric-card,
+  .erp-module-card,
+  .readiness-card {
+    min-height: auto;
+  }
+
+  .status-badge {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .table-wrap,
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .table-wrap table,
+  .table-scroll table,
+  .table-wrap tbody,
+  .table-scroll tbody,
+  .table-wrap tr,
+  .table-scroll tr,
+  .table-wrap td,
+  .table-scroll td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .table-wrap table,
+  .table-scroll table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .table-wrap thead,
+  .table-scroll thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .table-wrap tbody,
+  .table-scroll tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .table-wrap tbody tr,
+  .table-scroll tbody tr {
+    display: grid;
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #ffffff;
+    box-shadow: 0 8px 22px rgba(26, 36, 44, 0.06);
+  }
+
+  .table-wrap tbody tr:hover td,
+  .table-scroll tbody tr:hover td {
+    background: transparent;
+  }
+
+  .table-wrap td,
+  .table-scroll td {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(98px, 0.4fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    padding: 8px 0;
+    border-bottom: 1px solid #edf1f3;
+    white-space: normal;
+  }
+
+  .table-wrap td:last-child,
+  .table-scroll td:last-child {
+    border-bottom: 0;
+  }
+
+  .table-wrap td::before,
+  .table-scroll td::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 760;
+    line-height: 1.35;
+    text-transform: uppercase;
+  }
+
+  .table-wrap td:not([data-label])::before,
+  .table-scroll td:not([data-label])::before {
+    content: "";
+    display: none;
+  }
+
+  .table-wrap td[data-label="Actions"],
+  .table-scroll td[data-label="Actions"] {
+    grid-template-columns: 1fr;
+  }
+
+  .table-wrap td[data-label="Actions"]::before,
+  .table-scroll td[data-label="Actions"]::before {
+    margin-bottom: 2px;
+  }
+
+  .workflow-modal {
+    width: min(100%, calc(100dvw - 24px));
+    max-height: calc(100dvh - 24px);
+  }
+
+  .modal-heading,
+  .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #ffffff;
+  }
+
+  .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: #ffffff;
+  }
+
+  .selector-list {
+    max-height: 40dvh;
+  }
+
+  .module-intro,
+  .panel-heading,
+  .form-grid,
+  .preview-panel,
+  .selector-list,
+  .modal-actions,
+  .status-change-summary {
+    padding: 14px;
+  }
+}
+
 @media (max-width: 560px) {
   .workspace {
-    padding: 16px;
+    padding: 12px;
   }
 
   nav {
@@ -2129,6 +2341,21 @@ td {
   .row-actions,
   .control-grid.compact {
     width: 100%;
+  }
+
+  .table-wrap td,
+  .table-scroll td {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .table-wrap td::before,
+  .table-scroll td::before {
+    font-size: 10px;
+  }
+
+  .status-notice {
+    grid-template-columns: 1fr;
   }
 
   .modal-backdrop {

@@ -132,3 +132,38 @@ Alternative next sprint:
 ```text
 ERP-FE-PERF - Chunk-size review and route-level code splitting
 ```
+
+## ERP-FE-02 Completion Update
+
+Task: `ERP-FE-02`
+Date: 2026-06-15
+Status: mobile dense-route polish implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Mobile dense-route interaction pass | Added narrow-screen route/header wrapping, table card behavior, action wrapping, and modal scrolling improvements. |
+| Mobile compact card alternatives for very wide tables | Implemented a safe CSS-driven labeled table-card pattern under 720px while preserving all columns and actions. |
+| Planning/report/export mobile clarity | Metric, snapshot, readiness, module, and preview grids collapse predictably; report/filter controls inherit mobile wrapping. |
+| Admin/RBAC/audit mobile clarity | Admin, diagnostics, audit, and RBAC surfaces inherit labeled mobile table cards and action/filter wrapping. |
+| Modal mobile usability | Workflow modal headers and action footers stay understandable in bounded mobile scrolling contexts. |
+
+Remaining recommended backlog after `ERP-FE-02`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Route modularization and code splitting | `defer` | Vite build passes, but the large JS chunk warning remains at 987.51 kB; dedicate `ERP-FE-PERF` to safe dynamic imports. |
+| 2 | Workflow modal deep consistency pass | `safe_now` | Review each module modal title, confirmation language, validation ordering, and preview summary content after mobile shell/table polish. |
+| 3 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but browser screenshot/click evidence still needs approved tooling or manual artifact policy. |
+| 4 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 5 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 6 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 7 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 8 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next sprint:
+
+```text
+ERP-FE-PERF - Chunk-size review and route-level code splitting
+```
