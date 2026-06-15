@@ -1,0 +1,249 @@
+# ERP Frontend Modification Baseline
+
+Task: `ERP-FRONTEND-MOD-00`
+Date: 2026-06-15
+Status: baseline and planning only
+
+## Boundaries
+
+This task prepares the next ERP frontend modification sprint. It does not implement `ERP-FE-01`, deploy ERP, create DNS records, activate `erp.teemails.com`, modify `teemails_website`, modify Clinical or HR repositories, change backend ERP workflow logic, change database schema, add UI libraries, or remediate dependencies.
+
+The repository is implementation evidence, not the source of truth. Product decisions, hosting, DNS, TLS, persistence/environment approval, and Product/Security/Ops approvals remain explicit gates before live ERP launcher behavior changes.
+
+## Source-Control Baseline
+
+Initial command:
+
+```powershell
+git status --short
+```
+
+Initial result:
+
+```text
+?? erp_data_expansion_result.md
+```
+
+Repository guidance:
+
+| Item | Result |
+| --- | --- |
+| `AGENTS.md` | Not present in this repository. |
+| Protected local file | `erp_data_expansion_result.md` is present and untracked. |
+| Package files | `app/frontend/package.json` and `app/frontend/package-lock.json` had no diff. |
+
+Protected file handling:
+
+| File | Status | Handling |
+| --- | --- | --- |
+| `erp_data_expansion_result.md` | Untracked local evidence file | Preserve exactly; do not modify, format, stage, or commit. |
+
+No unrelated dirty files were present at task start.
+
+## Frontend Stack
+
+| Area | Current implementation |
+| --- | --- |
+| App framework | React 19 SPA under `app/frontend`. |
+| Build system | Vite 6.4.2 via `npm --prefix app/frontend run build`. |
+| Entry points | `app/frontend/src/main.jsx`, `app/frontend/src/App.jsx`. |
+| Route model | Browser-history SPA routing defined in `sectionRoutes` in `App.jsx`; `/` redirects/replaces to `/erp-dashboard`. |
+| Base path support | `detectAppBasePath()` supports `/ERP` and `/ERP/*` compatibility path routing. |
+| API base | `VITE_API_BASE_URL`; same-origin mode falls back to current base path. |
+| Auth context | Local topbar fields persist `erpUser` and `erpRole` to localStorage and send `X-ERP-User` / `X-ERP-Role`. |
+| Icons | `lucide-react`. |
+| Styling | Single stylesheet at `app/frontend/src/styles.css`; charcoal/teal enterprise shell, responsive breakpoints at 980px and 560px. |
+| Build output | `app/frontend/dist`; generated output is not part of this baseline commit. |
+| Local frontend | `npm --prefix app/frontend run dev` serves Vite on `0.0.0.0` by package script. |
+| Local preview | `npm --prefix app/frontend run preview`. |
+| Backend | FastAPI at `app.backend.main:app`, startup helper `.\.venv\Scripts\python.exe scripts\start_app_service.py`. |
+
+`npm run check`, lint, typecheck, Playwright, Cypress, Puppeteer, Selenium, Vitest, and DOM test scripts are not defined in `app/frontend/package.json`.
+
+## Route Inventory
+
+Route map source: `app/frontend/src/App.jsx` and `docs/erp/erp-site-integration-manifest.json`.
+
+| Route | Section | Nav group | Current surface |
+| --- | --- | --- | --- |
+| `/` | ERP Dashboard fallback | ERP Home | Redirects/replaces to `/erp-dashboard`. |
+| `/erp-dashboard` | ERP Dashboard | ERP Home | Module launcher cards and workflow foundation summary. |
+| `/finance/general-ledger` | General Ledger | Finance | Chart of Accounts, Fiscal Periods, Journal Entries, GL workflow modals. |
+| `/finance/subledger-posting` | Subledger Posting | Finance | Eligible documents, posting runs, exceptions, GL links, posting action modals. |
+| `/finance/cash-management` | Cash Management | Finance | Bank accounts, cash ledger, cash position, statements, bank reconciliation, status report. |
+| `/finance/accounts-payable` | Accounts Payable | Finance | Vendors, AP invoices, payment runs, matching and payment workflow modals. |
+| `/finance/accounts-receivable` | Accounts Receivable | Finance | Customers, AR invoices, cash receipts, billing/cash application workflow modals. |
+| `/procurement` | Procurement | Procurement | Purchase requisitions, purchase orders, receiving workflows. |
+| `/inventory` | Inventory | Inventory | Items, warehouses, inventory transactions, stock balances, cycle counts. |
+| `/finance/fixed-assets` | Fixed Assets | Finance | Asset register, depreciation, transfers, disposals, capitalization lifecycle. |
+| `/reporting` | Financial Reporting | Reporting | Financial close dashboard, statements, GL/AP/AR/inventory/fixed asset reports. |
+| `/planning/budget-management` | Budget Management | Reporting | Budget versions, budget lines, Budget vs Actual, approval actions. |
+| `/planning/forecast-management` | Forecast Management | Reporting | Forecast versions, lines, assumptions, Forecast vs Budget/Actual. |
+| `/administration` | ERP Administration | Administration | ERP config, RBAC matrix, Analytics Readiness, Accounting Configuration Diagnostics, resolvers. |
+| `/administration/audit-log` | Audit Log | Administration | Filtered workflow audit ledger over `metadata/workflow_operations.json`. |
+| `/dashboard` | Simulator Dashboard | Simulator | Synthetic source generation, validation, export, and source status controls. |
+| `/customers` | Customers | Simulator | NetSuite-like customer and sales order samples. |
+| `/vendors` | Vendors | Simulator | NetSuite-like vendor and purchase order samples. |
+| `/items` | Items | Simulator | SAP-like material master and material cost samples. |
+| `/simulator/inventory` | Simulator Inventory | Simulator | SAP-like inventory movements and batches/lots samples. |
+| `/production-orders` | Production Orders | Simulator | SAP-like production order and site status samples. |
+| `/finance` | Simulator Finance | Simulator | NetSuite-like invoice and GL line samples. |
+| `/simulator/procurement` | Simulator Procurement | Simulator | NetSuite-like purchase order and vendor bill samples. |
+| `/quality` | Quality | Simulator | SAP-like nonconformance and inspection lot samples. |
+| `/exports` | Exports | Simulator | Latest manifest, export batches, export files. |
+| `/health` | Simulator Health | Simulator | Health, validation issues, generation logs. |
+
+## Layout And Component Inventory
+
+| Surface | Components / files | Notes |
+| --- | --- | --- |
+| App shell | `App`, sidebar nav, topbar, workspace in `App.jsx` and `styles.css` | Two-column shell on desktop; collapses at 980px. |
+| Portfolio links | `portfolioLinks` in `App.jsx` | Links to Home, ERP, HR, Clinical, Monitor, Analytics. ERP launch remains governed by site-wide launcher approval, not this repo. |
+| Navigation | `navGroups`, `sectionRoutes`, `routeToSection` | ERP Home, Finance, Procurement, Inventory, Reporting, Administration, Simulator groups. |
+| Header/context | Topbar title, route description, toolbar status, local user/role switcher | Role context is local header-based simulation, not production SSO. |
+| Dashboard | `ErpDashboardPage.jsx` | ERP module cards and workflow readiness cards. |
+| General Ledger | `GeneralLedgerPage` in `App.jsx` | Chart accounts, fiscal periods, journals, workflow readiness. |
+| Subledger Posting | `SubledgerPostingWorkbenchPage.jsx` | Dedicated workbench with setup readiness and posting modal flows. |
+| Cash Management | `CashManagementPage` in `App.jsx`; `BankReconciliationWorkflow.jsx` | Bank account, ledger, statement, reconciliation tables and modals. |
+| AP/AR | `AccountsPayablePage`, `AccountsReceivablePage` in `App.jsx` | Vendors, customers, invoices, payment/cash receipt workflows. |
+| Procurement | `ProcurementPage` in `App.jsx` | Requisition, purchase order, receiving workflows. |
+| Inventory | `InventoryPage` in `App.jsx` | Item/warehouse master, transactions, balances, cycle counts. |
+| Fixed Assets | `FixedAssetsPage` in `App.jsx` | Asset register and depreciation/transfer/disposal lifecycle. |
+| Planning | `BudgetManagementPage.jsx`, `ForecastManagementPage.jsx` | Version, line, assumption, variance report workflows. |
+| Reporting | `FinancialReportingPage` in `App.jsx` | Financial close dashboard, statement/report filters, report tables. |
+| Administration | `ErpAdministrationPage`, `RolePermissionMatrix`, `AnalyticsReadinessSection`, `AccountingConfigurationDiagnosticsSection.jsx` | Configuration CRUD, RBAC matrix, analytics readiness, diagnostics/remediation/resolvers. |
+| Audit | `AuditLogPage` in `App.jsx` | Read-only audit filters and audit event table. |
+| Simulator | `Dashboard`, `DomainPage`, `ExportsPage`, `HealthPage` in `App.jsx` | Existing simulator operations and source sample views. |
+| Shared primitives | `Panel`, `Metric`, `ReadinessCards`, `StatusNotice`, `StatusBadge`, `ValidationErrors`, `DataTable`, `SimpleList`, `PreviewSummary`, modal headings/actions | Several modules duplicate local versions of these primitives rather than using a single shared component file. |
+| Tables | `.table-wrap`, plain `<table>`, domain-specific table components | Tables use horizontal overflow; many cells use `white-space: nowrap`. |
+| Forms | `.form-grid`, `.report-filter-grid`, `.line-editor`, `.control-grid`, modal-specific editors | Dense two-column modal forms and line grids. |
+| Modals | `.modal-backdrop`, `.workflow-modal`, `.journal-modal`, modal-specific preview/commit actions | Most ERP workflows follow Preview -> Commit and send `X-Confirm-Generation: true` in commit helpers. |
+| Status badges | `.status-badge` with status-token classes | Coverage is broad but tokenization is string-based and duplicated across component files. |
+| Empty/loading/error | `empty-state`, `StatusNotice`, `ValidationErrors`, per-module loading/error states | Strong baseline exists; wording and consistency vary by module. |
+
+## Visual Evidence
+
+Existing evidence:
+
+| Location | Contents |
+| --- | --- |
+| `docs/erp/ERP_SCREENSHOT_ALIGNMENT.md` | Current UI shape, screenshot gap, design-system observations, and screenshot needs. |
+| `docs/erp/ERP_BROWSER_SMOKE_RESULTS.md` | Prior route/API/RBAC smoke fallback results and manual DOM QA limitations. |
+| `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md` | Manual browser QA checklist. |
+| `docs/erp/ERP_MANUAL_BROWSER_QA_RESULTS.md` | Records that signed manual browser DOM QA evidence is not available. |
+| `docs/erp/erp-site-integration-manifest.json` | Launcher and route manifest. |
+
+No committed screenshot or browser automation artifact was found. Screenshots were not refreshed because browser automation tooling is not present and binary screenshot artifacts are not an established committed repository artifact.
+
+## Frontend Health Validation
+
+Validation was run from the current worktree, preserving `erp_data_expansion_result.md`.
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed in 79.06s; known Starlette TestClient deprecation warning remains. |
+| `npm --prefix app/frontend run build` | Passed under Vite 6.4.2; known large chunk warning remains for `index-BOp-qs1U.js` at 979.00 kB. |
+| `npm --prefix app/frontend audit --audit-level=high` | Failed: 2 high findings from `esbuild` via Vite. Dependency remediation was out of scope. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check: `app.backend.main:app`. |
+| `.\.venv\Scripts\python.exe -m ruff --version` | Available: ruff 0.15.13. |
+| `.\.venv\Scripts\python.exe -m ruff check .` | Failed on existing unrelated Python/import issues in `app/backend/monitor_publisher.py`, `scripts/historical_date_semantics.py`, and `tests/test_erp_site_integration_manifest.py`; not remediated in this frontend docs task. |
+| Local Vite preview route smoke | Passed for all routes listed in the route inventory; each returned HTTP 200 and the SPA root. |
+| `npm run check` / frontend lint / typecheck | Not defined in `app/frontend/package.json`; no tooling was invented. |
+| `git diff --check` | Passed after documentation updates. |
+| `git diff --cached --check` | Passed before commit. |
+
+Route smoke result:
+
+```text
+/ -> 200
+/erp-dashboard -> 200
+/finance/general-ledger -> 200
+/finance/subledger-posting -> 200
+/finance/cash-management -> 200
+/finance/accounts-payable -> 200
+/finance/accounts-receivable -> 200
+/procurement -> 200
+/inventory -> 200
+/finance/fixed-assets -> 200
+/reporting -> 200
+/planning/budget-management -> 200
+/planning/forecast-management -> 200
+/administration -> 200
+/administration/audit-log -> 200
+/dashboard -> 200
+/customers -> 200
+/vendors -> 200
+/items -> 200
+/simulator/inventory -> 200
+/production-orders -> 200
+/finance -> 200
+/simulator/procurement -> 200
+/quality -> 200
+/exports -> 200
+/health -> 200
+```
+
+## UX Inventory
+
+| Area | Current observation | Recommended handling |
+| --- | --- | --- |
+| Navigation clarity | The route map is complete and grouped, but the sidebar mixes production ERP modules and simulator legacy routes. | Add clearer grouping, route metadata, and simulator boundary copy in `ERP-FE-01`. |
+| Module density | ERP module pages are operationally rich, with many tables, filters, modals, and action groups. | Improve scan hierarchy and action grouping without broad redesign. |
+| Dashboard clarity | ERP dashboard provides module launcher cards and workflow readiness, but production launch/deployment gating is mostly outside the app. | Add concise deployment/launch-disabled context while preserving route cards. |
+| Finance/procurement/inventory tables | Tables are functional but dense; many cells are nowrap and horizontal-scroll dependent. | Improve table scroll affordances, mobile behavior, and column grouping. |
+| GL/subledger workflow clarity | Preview -> Commit pattern is present; subledger readiness is strong. | Normalize preview summaries and dependency/error language across GL and subledger surfaces. |
+| Financial close/readiness UX | Close dashboard exists under Financial Reporting; close controls and evidence are implemented. | Make close state and blocked/ready reasons easier to scan. |
+| Budget/forecast/report UX | Budget and Forecast pages are dedicated modules with variance report filters. | Standardize report filter layout, reset/apply actions, empty states, and variance labeling. |
+| Configuration messaging | ERP Administration is rich but dense, especially diagnostics/remediation/resolver content. | Separate admin configuration, analytics readiness, diagnostics, and resolver surfaces more clearly. |
+| RBAC/permission messaging | Local role switcher and RBAC matrix are visible; restricted admin commit messaging exists. | Clarify local role simulation vs production SSO/RBAC approval. |
+| Audit/log visibility | Audit Log route exists and filters workflow operation events. | Add clearer empty-state guidance and common filters. |
+| Export controls and disabled states | Exports route is simulator-oriented; ERP launch/export readiness copy is scattered in docs. | Align export state labels and disabled explanations. |
+| Empty/loading/error states | Baseline components exist, but copy varies across module-specific tables and modals. | Standardize wording and status notice patterns. |
+| Accessibility/contrast | Enterprise contrast is generally strong; icon-only row actions rely heavily on titles and dense tables. | Add focus/touch target review and accessible row-action labels in a later sprint. |
+| Copy clarity | Many messages are technically precise but long. | Tighten operational copy by route without hiding workflows. |
+| Deployment readiness messaging | Manifest says launcher action remains disabled until hosting/DNS/TLS/approvals; app surface does not consistently expose that boundary. | Add route-level or dashboard-level launch-disabled context only after product wording approval. |
+| Enterprise platform consistency | UI uses restrained internal-tool styling, but color tokens read charcoal/teal rather than the broader navy/blue platform direction. | Keep restrained enterprise density; consider token alignment after route-level polish. |
+
+## Safe Frontend Changes
+
+These are suitable for `ERP-FE-01` without backend/schema/package/deployment changes:
+
+- Add route metadata and clearer module context to page headings.
+- Improve sidebar grouping and simulator boundary wording.
+- Standardize table scroll notes, table shell spacing, and mobile dense-table behavior.
+- Normalize status badge labels/tokens across module-specific components.
+- Tighten modal titles, dependency notes, validation summaries, and preview result copy.
+- Improve report filter grouping and reset/apply affordances.
+- Add launch-disabled/deployment-pending messaging that does not activate links.
+- Improve focus-visible and touch target treatment for icon/action buttons.
+- Preserve all current routes and visible workflows.
+
+## Risky Or Blocked Changes
+
+| Change type | Reason |
+| --- | --- |
+| `https://erp.teemails.com` activation | Requires ERP hosting, DNS, TLS, health checks, persistence/environment approval, and Product/Security/Ops approval. |
+| Dependency remediation | `npm audit` fails, but dependency changes are out of scope for this planning task. |
+| Backend workflow or schema changes | Explicitly out of scope for ERP-FRONTEND-MOD-00. |
+| Production SSO/RBAC/session behavior | Requires auth/deployment approval and security architecture. |
+| Deep route modularization or code splitting | Useful later, but broad and higher risk before route-level UI polish. |
+| Browser automation/screenshot tooling | Needs explicit tooling decision; repo currently uses fallback smoke evidence. |
+| Use or commit `erp_data_expansion_result.md` | Protected untracked local file; not part of committed evidence. |
+
+## Recommended Next Sprint
+
+Recommended next implementation sprint:
+
+```text
+ERP-FE-01 - ERP route-level refinement and dense module usability polish
+```
+
+Recommended acceptance criteria:
+
+- Preserve all existing routes and visible workflows.
+- Do not activate `erp.teemails.com` or add live launch links.
+- Do not modify backend workflow logic, database schema, package files, or other repos.
+- Add route-level heading/context, table readability, modal copy, status, and disabled-state polish.
+- Keep Preview -> Commit controls visible and clearly guarded.
+- Run preflight, pytest, frontend build, npm audit, route smoke, startup check, ruff where appropriate, and diff checks.
