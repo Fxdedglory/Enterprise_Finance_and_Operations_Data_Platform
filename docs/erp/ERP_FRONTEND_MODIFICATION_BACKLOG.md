@@ -336,3 +336,45 @@ Recommended next performance sprint:
 ```text
 ERP-FE-PERF-04 - Split AP, AR, General Ledger, and Administration/Audit route modules
 ```
+
+## ERP-FE-PERF-04 Completion Update
+
+Task: `ERP-FE-PERF-04`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Extract Accounts Payable route module | Extracted AP into `app/frontend/src/AccountsPayablePage.jsx` while preserving state/callback ownership in `App.jsx`. |
+| Extract Accounts Receivable route module | Extracted AR into `app/frontend/src/AccountsReceivablePage.jsx` while preserving state/callback ownership in `App.jsx`. |
+| Extract General Ledger route module | Extracted GL into `app/frontend/src/GeneralLedgerPage.jsx` while preserving chart account, fiscal period, and journal callbacks in `App.jsx`. |
+| Extract Administration/Audit route modules | Extracted Administration and Audit Log into lazy route modules while preserving RBAC, analytics, diagnostics, and audit behavior. |
+| Chunk-size review | Captured before/after build metrics and documented warning elimination. |
+| Preserve package/backend boundaries | Package files, backend workflow logic, database schema, API contracts, deployment, DNS, and launch links were not changed. |
+
+Chunk-size result:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 545.63 kB | 388.70 kB | -156.93 kB |
+| Largest JS gzip | 123.75 kB | 102.19 kB | -21.56 kB |
+
+Remaining recommended backlog after `ERP-FE-PERF-04`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Monitor future bundle growth | `safe_now` | The Vite warning is eliminated; add simulator route splitting only if warning returns or route evidence shows user-facing latency. |
+| 2 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but browser screenshot/click evidence still needs approved tooling or manual artifact policy. |
+| 3 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 4 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 5 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 6 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 7 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next step:
+
+```text
+ERP frontend route split performance track can pause; proceed to visual QA evidence, deployment provisioning, or site-wide follow-up when approved.
+```

@@ -307,6 +307,48 @@ Validation update:
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
 
+## ERP-FE-PERF-04 Implementation Update
+
+Task: `ERP-FE-PERF-04`
+Date: 2026-06-15
+Status: implemented
+
+`ERP-FE-PERF-04` extracted the AP, AR, General Ledger, Administration, and Audit Log route renderers from `App.jsx` into lazy route modules.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added lazy route bindings for AP, AR, GL, Administration, and Audit Log and removed moved renderers from the root bundle. |
+| `app/frontend/src/GeneralLedgerPage.jsx` | Route module for Chart of Accounts, Fiscal Periods, Journal Entries, and GL modals. |
+| `app/frontend/src/AccountsPayablePage.jsx` | Route module for Vendor Management, AP Invoices, Payment Runs, and related modals. |
+| `app/frontend/src/AccountsReceivablePage.jsx` | Route module for Customer Management, AR Invoices, Cash Receipts, and related modals. |
+| `app/frontend/src/AdministrationPage.jsx` | Route module for ERP Administration configuration, RBAC, analytics readiness, and accounting diagnostics. |
+| `app/frontend/src/AuditLogPage.jsx` | Route module for read-only workflow audit log filters and table. |
+| `docs/erp/ERP_FE_PERF_04_AP_AR_GL_ADMIN_SPLIT.md` | Added extraction inventory, chunk metrics, validation matrix, and follow-up plan. |
+| `docs/erp/ERP_FE_PERF_CHUNK_SIZE_REVIEW.md` | Recorded PERF-04 chunk metrics and warning-elimination result. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Updated remaining performance backlog. |
+
+Chunk-size update:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 545.63 kB | 388.70 kB | -156.93 kB |
+| Largest JS gzip | 123.75 kB | 102.19 kB | -21.56 kB |
+
+New lazy chunks:
+
+```text
+AuditLogPage-BZKoj_iw.js             7.11 kB | gzip: 1.83 kB
+AdministrationPage-CGykOZUM.js      30.20 kB | gzip: 7.59 kB
+GeneralLedgerPage-BeTgcXeA.js       32.21 kB | gzip: 5.97 kB
+AccountsPayablePage-BDTGPj9W.js     47.92 kB | gzip: 8.61 kB
+AccountsReceivablePage-C4ka__yj.js  51.24 kB | gzip: 8.53 kB
+```
+
+The Vite large chunk warning is eliminated. Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
 ## ERP-FE-PERF-01 Implementation Update
 
 Task: `ERP-FE-PERF-01`

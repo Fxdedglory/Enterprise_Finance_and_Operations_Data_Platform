@@ -325,3 +325,51 @@ Recommended follow-up:
 ```text
 ERP-FE-PERF-04 - Split AP, AR, General Ledger, and Administration/Audit route modules
 ```
+
+## ERP-FE-PERF-04 Update
+
+Task: `ERP-FE-PERF-04`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-04` moved the in-file AP, AR, General Ledger, Administration, and Audit Log route renderers out of `App.jsx` and into lazy modules:
+
+- `app/frontend/src/GeneralLedgerPage.jsx`
+- `app/frontend/src/AccountsPayablePage.jsx`
+- `app/frontend/src/AccountsReceivablePage.jsx`
+- `app/frontend/src/AdministrationPage.jsx`
+- `app/frontend/src/AuditLogPage.jsx`
+
+Preserved:
+
+- Route paths `/finance/general-ledger`, `/finance/accounts-payable`, `/finance/accounts-receivable`, `/administration`, and `/administration/audit-log`.
+- State and workflow callback ownership in `App.jsx`.
+- GL, AP, AR, admin configuration, RBAC, analytics readiness, and audit log rendering behavior.
+- Preview-to-Commit flows, status badges, modal behavior, and mobile table behavior.
+- Backend contracts, package files, deployment state, DNS state, and inactive `erp.teemails.com` launch state.
+
+Before:
+
+```text
+dist/assets/index-DhzFpNu5.js   545.63 kB | gzip: 123.75 kB
+```
+
+After implementation build:
+
+```text
+dist/assets/index-CMZKfj5I.js                         388.70 kB | gzip: 102.19 kB
+dist/assets/AuditLogPage-BZKoj_iw.js                    7.11 kB | gzip:   1.83 kB
+dist/assets/AdministrationPage-CGykOZUM.js              30.20 kB | gzip:   7.59 kB
+dist/assets/GeneralLedgerPage-BeTgcXeA.js               32.21 kB | gzip:   5.97 kB
+dist/assets/AccountsPayablePage-BDTGPj9W.js             47.92 kB | gzip:   8.61 kB
+dist/assets/AccountsReceivablePage-C4ka__yj.js          51.24 kB | gzip:   8.53 kB
+```
+
+Improvement:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 545.63 kB | 388.70 kB | -156.93 kB |
+| Largest JS gzip | 123.75 kB | 102.19 kB | -21.56 kB |
+
+The Vite large chunk warning is eliminated. Remaining performance follow-up should focus on monitoring future bundle growth and splitting simulator routes only if the warning returns.
