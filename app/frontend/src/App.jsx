@@ -182,6 +182,66 @@ const navGroups = [
   },
 ];
 
+const sectionNavGroup = navGroups.reduce((acc, group) => {
+  group.items.forEach(([label]) => {
+    acc[label] = group.label;
+  });
+  return acc;
+}, {});
+
+const routeHelperText = {
+  "ERP Dashboard": "Launcher cards stay internal to this app; production launch is still gated outside this repo.",
+  "General Ledger": "Maintain accounts, fiscal periods, and journal workflows with preview before commit.",
+  "Subledger Posting": "Post eligible AP, AR, Cash, Inventory, and Fixed Asset sources into linked GL journals.",
+  "Cash Management": "Review bank setup, ledger activity, cash position, statements, and reconciliation readiness.",
+  "Accounts Payable": "Manage vendor eligibility, invoice matching, payment runs, and audit-backed liabilities.",
+  "Accounts Receivable": "Manage customer eligibility, invoice posting, credit holds, receipts, and open balances.",
+  Procurement: "Convert requisitions to purchase orders, receive goods, and preserve purchasing audit evidence.",
+  Inventory: "Maintain item and warehouse masters, post movements, review stock, and track cycle-count readiness.",
+  "Fixed Assets": "Control asset capitalization, depreciation, transfers, disposals, and register reporting.",
+  "Financial Reporting": "Read posted ERP records into close, statement, aging, valuation, and register views.",
+  "Budget Management": "Govern budget versions and lines, then compare approved plans to posted GL actuals.",
+  "Forecast Management": "Govern forecast versions, assumptions, and variance reporting against budget and actuals.",
+  "ERP Administration": "Configure ERP foundations and review RBAC without changing production identity policy.",
+  "Audit Log": "Filter append-only workflow operations without mutating records or weakening audit controls.",
+  "Simulator Dashboard": "Generate and inspect local demo source data that feeds the simulator views.",
+  Customers: "Inspect generated customer and sales-order source records.",
+  Vendors: "Inspect generated vendor and purchase-order source records.",
+  Items: "Inspect generated item master and costing source records.",
+  "Simulator Inventory": "Inspect generated inventory movement, batch, and lot source records.",
+  "Production Orders": "Inspect generated manufacturing order and plant status source records.",
+  "Simulator Finance": "Inspect generated invoice and GL line source records.",
+  "Simulator Procurement": "Inspect generated purchase order and vendor bill source records.",
+  Quality: "Inspect generated inspection and nonconformance source records.",
+  Exports: "Review local export batches and manifest files without deploying production integrations.",
+  "Simulator Health": "Review local generator, validation, and source-data health signals.",
+};
+
+function workflowModeForSection(section) {
+  if (section === "Audit Log") return "Read-only audit";
+  if (section === "ERP Administration") return "Admin/RBAC review";
+  if (section === "Financial Reporting") return "Read-only reporting";
+  if (section === "ERP Dashboard") return "Module launcher";
+  if (isErpSection(section)) return "Preview -> Commit";
+  return "Simulator data";
+}
+
+function statusToken(value) {
+  return String(value || "unknown")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function tableCellValue(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return `${value.length} item${value.length === 1 ? "" : "s"}`;
+  if (typeof value === "object") return "Structured value";
+  return String(value);
+}
+
 const emptySummary = {
   status: "empty",
   version: "0.1.0",
@@ -6517,6 +6577,11 @@ function App() {
   const validationTone = validation.status === "passed" ? "green" : "red";
   const activeDescription = sectionDescription(active);
   const activeMode = isErpSection(active) ? "Transactional ERP" : "ERP Simulator";
+  const activeGroup = sectionNavGroup[active] ?? "Workspace";
+  const activeRoute = sectionRoutes[active] ?? sectionRoutes["ERP Dashboard"];
+  const activeWorkflowMode = workflowModeForSection(active);
+  const activeHelper = routeHelperText[active] ?? "Review the current ERP workspace without changing production launch state.";
+  const showLaunchBoundary = isErpSection(active);
   const seedAction = {
     confirmMessage: "Seed generation replaces the active generated source files. Continue?",
     requiresConfirmation: true,
@@ -8865,7 +8930,18 @@ function App() {
               <span>{activeMode}</span>
             </div>
             <h1>{active}</h1>
+            <div className="route-meta-row" aria-label="Route context">
+              <span>{activeGroup}</span>
+              <span>{activeRoute}</span>
+              <span>{activeWorkflowMode}</span>
+            </div>
             <p>{activeDescription}</p>
+            <p className="route-helper-row">{activeHelper}</p>
+            {showLaunchBoundary && (
+              <p className="launch-boundary-note">
+                Production launch remains disabled until ERP hosting, DNS, TLS, health checks, persistence/environment approval, and Product/Security/Ops signoff are complete.
+              </p>
+            )}
           </div>
           <div className="topbar-tools">
             <div className="erp-role-switcher" aria-label="ERP local role context">
@@ -16901,7 +16977,7 @@ function statusActionsFor(account) {
 }
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge ${String(status).toLowerCase()}`}>{status}</span>;
+  return <span className={`status-badge ${statusToken(status)}`}>{status}</span>;
 }
 
 function FiscalPeriodsTable({ busy, onEdit, onStatusChange, periods }) {
@@ -26023,7 +26099,7 @@ function DataTable({ columns, empty = "No rows available", rows }) {
           {rows.map((row, index) => (
             <tr key={row.source_primary_key ?? row.id ?? `${columns[0]}-${index}`}>
               {columns.map((column) => (
-                <td key={column}>{String(row[column] ?? "")}</td>
+                <td key={column}>{tableCellValue(row[column])}</td>
               ))}
             </tr>
           ))}

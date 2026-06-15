@@ -86,3 +86,49 @@ Status: recommended backlog for future ERP frontend implementation sprints
 | Manual browser DOM QA remains pending | Route fallback smoke passes, but click flows, modal rendering, console health, and responsive visual states still need manual or approved automation evidence. |
 | `erp.teemails.com` hosting/DNS/TLS/approvals missing | ERP launch action must remain disabled in the site-wide launcher. |
 | Protected untracked `erp_data_expansion_result.md` | Must remain unmodified and unstaged unless explicitly scoped later. |
+
+## ERP-FE-01 Completion Update
+
+Task: `ERP-FE-01`
+Date: 2026-06-15
+Status: route-level polish implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Route heading and module context pass | Added route group, path, workflow mode, helper text, and launch-disabled boundary copy to the shared topbar. |
+| Dense table usability pass | Added shared `table-wrap`, `table-scroll`, and `data-table` treatment for wrapping, scanability, compact tables, and horizontal overflow. |
+| Status badge vocabulary alignment | Normalized status token generation across app/module files and added multi-word ERP status styles. |
+| Modal copy and preview summary consistency | Added shared modal header, wide modal, preview panel, preview grid, selector list, and validation-list styling. |
+| Budget Management route polish | Improved shared form, action-bar, status, table, and responsive behavior used by the route. |
+| Forecast Management route polish | Improved shared form, action-bar, status, table, and responsive behavior used by the route. |
+| Subledger Posting workbench refinement | Added shared module hero, metric cards, table, action, modal, and selector styling. |
+| ERP Administration organization pass | Added shared diagnostics/admin table, metric, action, status, and preview styling. |
+| Audit Log usability pass | Improved shared route context and dense filter/action styling used by admin/audit surfaces. |
+
+Remaining recommended backlog after `ERP-FE-01`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Mobile dense-route interaction pass | `needs_design_decision` | Decide whether wide finance/planning tables should remain horizontal-scroll tables or gain compact card/summary alternatives. |
+| 2 | Workflow modal deep consistency pass | `safe_now` | Review each module modal title, confirmation language, validation ordering, and preview summary content now that the shared shell is aligned. |
+| 3 | Route modularization and code splitting | `defer` | Vite build passes, but the large JS chunk warning remains at 986.75 kB; dedicate `ERP-FE-PERF` to safe dynamic imports. |
+| 4 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but click/modal/responsive browser evidence still needs approved tooling or manual QA artifact policy. |
+| 5 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 6 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 7 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 8 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 9 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next sprint:
+
+```text
+ERP-FE-02 - Mobile dense-route interaction and compact table/card decision
+```
+
+Alternative next sprint:
+
+```text
+ERP-FE-PERF - Chunk-size review and route-level code splitting
+```

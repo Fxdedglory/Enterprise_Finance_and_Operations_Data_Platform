@@ -270,3 +270,39 @@ Recommended acceptance criteria:
 - Add route-level heading/context, table readability, modal copy, status, and disabled-state polish.
 - Keep Preview -> Commit controls visible and clearly guarded.
 - Run preflight, pytest, frontend build, npm audit, route smoke, startup check, ruff where appropriate, and diff checks.
+
+## ERP-FE-01 Implementation Update
+
+Task: `ERP-FE-01`
+Date: 2026-06-15
+Status: implemented
+
+`ERP-FE-01` implemented the recommended route-level refinement and dense module usability polish without deployment, DNS, `erp.teemails.com` activation, backend workflow logic changes, schema changes, package changes, or new UI libraries.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added shared route context metadata, route helper text, launch-disabled boundary copy, normalized status tokens, and safer generic table cell rendering. |
+| `app/frontend/src/styles.css` | Added shared route header, dense table, action-bar, modal, form, status badge, empty-state, focus, and responsive polish. |
+| `app/frontend/src/BudgetManagementPage.jsx` | Normalized status badge token handling. |
+| `app/frontend/src/ForecastManagementPage.jsx` | Normalized status badge token handling. |
+| `app/frontend/src/SubledgerPostingWorkbenchPage.jsx` | Normalized status badge token handling. |
+| `app/frontend/src/BankReconciliationWorkflow.jsx` | Normalized status badge token handling. |
+| `app/frontend/src/AccountingConfigurationDiagnosticsSection.jsx` | Normalized status badge token handling. |
+| `docs/erp/ERP_FE01_ROUTE_POLISH_SUMMARY.md` | Added implementation and validation summary. |
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `npm --prefix app/frontend run check` | Not defined; no check script exists. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette TestClient deprecation warning. |
+| `npm --prefix app/frontend run build` | Passed under Vite 8.0.16; known large JS chunk warning remains at 986.75 kB. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe -m ruff check .` | Still fails on the same known unrelated Python/import issues; not fixed in this frontend task. |
+| Local Vite preview route smoke | Passed for all ERP and simulator routes listed in this baseline. |
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.

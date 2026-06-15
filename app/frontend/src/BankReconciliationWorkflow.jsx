@@ -34,7 +34,12 @@ function formatMoney(value) {
 }
 
 function StatusBadge({ status }) {
-  return <span className={`status-badge ${String(status).toLowerCase()}`}>{status}</span>;
+  const token = String(status || "unknown")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return <span className={`status-badge ${token}`}>{status}</span>;
 }
 
 function ValidationErrors({ errors }) {
