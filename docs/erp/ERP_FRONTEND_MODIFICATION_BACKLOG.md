@@ -292,3 +292,47 @@ Recommended next performance sprint:
 ```text
 ERP-FE-PERF-03 - Split Cash Management and Procurement route modules
 ```
+
+## ERP-FE-PERF-03 Completion Update
+
+Task: `ERP-FE-PERF-03`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Extract `CashManagementPage` into a lazy route module | Extracted Cash Management into `app/frontend/src/CashManagementPage.jsx` while preserving state/callback ownership in `App.jsx` and the existing bank workflow lazy split. |
+| Extract `ProcurementPage` into a lazy route module | Extracted Procurement into `app/frontend/src/ProcurementPage.jsx` while preserving state/callback ownership in `App.jsx`. |
+| Chunk-size review | Captured before/after build metrics and documented remaining large root-bundle contributors. |
+| Preserve package/backend boundaries | Package files, backend workflow logic, database schema, API contracts, deployment, DNS, and launch links were not changed. |
+
+Chunk-size result:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 611.23 kB | 545.63 kB | -65.60 kB |
+| Largest JS gzip | 132.95 kB | 123.75 kB | -9.20 kB |
+
+Remaining recommended backlog after `ERP-FE-PERF-03`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Extract Accounts Payable route module | `safe_now` | Remaining finance route; include route-local AP invoice/payment modal renderers if dependency boundaries stay clean. |
+| 2 | Extract Accounts Receivable route module | `safe_now` | Remaining finance route; include route-local customer, AR invoice, and cash receipt modal renderers if dependency boundaries stay clean. |
+| 3 | Extract General Ledger route module | `safe_now` | Smaller route but useful for crossing the 500 kB Vite threshold. |
+| 4 | Extract Administration/Audit route modules | `safe_now` | Useful if AP/AR/GL do not fully eliminate the warning; analytics/diagnostics helpers need careful inventory. |
+| 5 | Consider simulator route split | `defer` | Simulator pages are smaller but may be useful after operational route modules are extracted. |
+| 6 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but browser screenshot/click evidence still needs approved tooling or manual artifact policy. |
+| 7 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 8 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 9 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 10 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 11 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-04 - Split AP, AR, General Ledger, and Administration/Audit route modules
+```

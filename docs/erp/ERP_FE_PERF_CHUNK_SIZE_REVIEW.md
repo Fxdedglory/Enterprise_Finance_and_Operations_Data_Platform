@@ -277,3 +277,51 @@ Recommended follow-up:
 ```text
 ERP-FE-PERF-03 - Split Cash Management and Procurement route modules
 ```
+
+## ERP-FE-PERF-03 Update
+
+Task: `ERP-FE-PERF-03`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-03` moved the large in-file `CashManagementPage` and `ProcurementPage` renderers out of `App.jsx` and into lazy modules:
+
+- `app/frontend/src/CashManagementPage.jsx`
+- `app/frontend/src/ProcurementPage.jsx`
+
+Preserved:
+
+- Route paths `/finance/cash-management`, `/procurement`, and `/simulator/procurement`.
+- State and workflow callback ownership in `App.jsx`.
+- Cash management and procurement tables, modals, Preview-to-Commit flows, status badges, and mobile table behavior.
+- Existing `BankReconciliationWorkflow.jsx` lazy split for cash-management nested components.
+- Backend contracts, package files, deployment state, DNS state, and inactive `erp.teemails.com` launch state.
+
+Before:
+
+```text
+dist/assets/index-B0SJvz2l.js   611.23 kB | gzip: 132.95 kB
+```
+
+After implementation build:
+
+```text
+dist/assets/index-DhzFpNu5.js              545.63 kB | gzip: 123.75 kB
+dist/assets/CashManagementPage-CH73U6Z-.js  25.84 kB | gzip:   5.49 kB
+dist/assets/ProcurementPage-CO9uw2Nr.js     43.43 kB | gzip:   7.37 kB
+```
+
+Improvement:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 611.23 kB | 545.63 kB | -65.60 kB |
+| Largest JS gzip | 132.95 kB | 123.75 kB | -9.20 kB |
+
+The Vite large chunk warning remains. Remaining root-bundle contributors include AP, AR, General Ledger, Administration/Audit, and simulator route renderers still embedded in `App.jsx`.
+
+Recommended follow-up:
+
+```text
+ERP-FE-PERF-04 - Split AP, AR, General Ledger, and Administration/Audit route modules
+```

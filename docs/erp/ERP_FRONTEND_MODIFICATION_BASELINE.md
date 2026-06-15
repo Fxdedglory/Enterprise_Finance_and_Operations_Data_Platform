@@ -347,6 +347,48 @@ ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
 
 Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
 
+## ERP-FE-PERF-03 Implementation Update
+
+Task: `ERP-FE-PERF-03`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-03` extracted the large in-file Cash Management and Procurement route renderers from `App.jsx` into lazy modules.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added lazy `CashManagementPage` and `ProcurementPage` route loading and removed both route renderers from the initial bundle. |
+| `app/frontend/src/CashManagementPage.jsx` | New route module for bank accounts, cash ledger, cash position, statements, reconciliations, and nested bank workflow lazy components. |
+| `app/frontend/src/ProcurementPage.jsx` | New route module for purchase requisitions, purchase orders, receiving, and related modals. |
+| `docs/erp/ERP_FE_PERF_03_CASH_PROCUREMENT_SPLIT.md` | Added extraction inventory, chunk metrics, validation matrix, and follow-up plan. |
+| `docs/erp/ERP_FE_PERF_CHUNK_SIZE_REVIEW.md` | Recorded PERF-03 chunk metrics. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Updated remaining performance backlog. |
+
+Chunk-size update:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 611.23 kB | 545.63 kB | -65.60 kB |
+| Largest JS gzip | 132.95 kB | 123.75 kB | -9.20 kB |
+
+New lazy chunks:
+
+```text
+CashManagementPage-CH73U6Z-.js   25.84 kB | gzip: 5.49 kB
+ProcurementPage-CO9uw2Nr.js      43.43 kB | gzip: 7.37 kB
+```
+
+The Vite large chunk warning remains because additional route renderers still live inside `App.jsx`. Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-04 - Split AP, AR, General Ledger, and Administration/Audit route modules
+```
+
+Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
 ## ERP-FE-PERF-02 Implementation Update
 
 Task: `ERP-FE-PERF-02`
