@@ -186,3 +186,47 @@ Route smoke result:
 /exports -> 200
 /health -> 200
 ```
+
+## ERP-FE-PERF-01 Update
+
+Task: `ERP-FE-PERF-01`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-01` moved the large in-file `FinancialReportingPage` renderer out of `App.jsx` and into `app/frontend/src/FinancialReportingPage.jsx`, loaded with the existing `React.lazy` route module pattern.
+
+Preserved:
+
+- Route path `/reporting`.
+- Report state and API fetch callbacks in `App.jsx`.
+- Report tables, filters, close dashboard rendering, and navigation callbacks.
+- Preview-to-Commit workflow behavior and backend contracts.
+- Package files, deployment state, DNS state, and inactive `erp.teemails.com` launch state.
+
+Before:
+
+```text
+dist/assets/index-CWmTrF8l.js   825.19 kB | gzip: 161.24 kB
+```
+
+After implementation build:
+
+```text
+dist/assets/index-DdMgWewo.js                       718.69 kB | gzip: 148.03 kB
+dist/assets/FinancialReportingPage-BD6ZCYl5.js      108.41 kB | gzip:  13.41 kB
+```
+
+Improvement:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 825.19 kB | 718.69 kB | -106.50 kB |
+| Largest JS gzip | 161.24 kB | 148.03 kB | -13.21 kB |
+
+The Vite large chunk warning remains. Remaining root-bundle contributors include `FixedAssetsPage`, `InventoryPage`, `CashManagementPage`, `ProcurementPage`, `ErpAdministrationPage`, `AuditLogPage`, and simulator route renderers still embedded in `App.jsx`.
+
+Recommended follow-up:
+
+```text
+ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
+```

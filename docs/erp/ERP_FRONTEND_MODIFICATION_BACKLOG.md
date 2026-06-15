@@ -207,3 +207,45 @@ Recommended next performance sprint:
 ```text
 ERP-FE-PERF-01 - Split large in-file App.jsx route components into lazy route modules
 ```
+
+## ERP-FE-PERF-01 Completion Update
+
+Task: `ERP-FE-PERF-01`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Split large in-file `App.jsx` route components into route modules | Extracted `FinancialReportingPage` into `app/frontend/src/FinancialReportingPage.jsx` and lazy-loaded `/reporting`. |
+| Chunk-size review | Captured before/after build metrics and documented remaining large root-bundle contributors. |
+| Preserve package/backend boundaries | Package files, backend workflow logic, database schema, API contracts, deployment, DNS, and launch links were not changed. |
+
+Chunk-size result:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 825.19 kB | 718.69 kB | -106.50 kB |
+| Largest JS gzip | 161.24 kB | 148.03 kB | -13.21 kB |
+
+Remaining recommended backlog after `ERP-FE-PERF-01`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Extract `InventoryPage` into a lazy route module | `safe_now` | High bundle value, but requires careful handling of item, warehouse, transaction, stock balance, and cycle count modal/editor helpers. |
+| 2 | Extract `FixedAssetsPage` into a lazy route module | `safe_now` | High bundle value, but requires careful handling of asset, depreciation, transfer, disposal, and account-field helpers. |
+| 3 | Consider Administration/Audit route split | `defer` | Lower bundle impact than Inventory/Fixed Assets; useful after larger operational modules are split. |
+| 4 | Workflow modal deep consistency pass | `safe_now` | Review each module modal title, confirmation language, validation ordering, and preview summary content after performance splits stabilize. |
+| 5 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but browser screenshot/click evidence still needs approved tooling or manual artifact policy. |
+| 6 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 7 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 8 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 9 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 10 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
+```

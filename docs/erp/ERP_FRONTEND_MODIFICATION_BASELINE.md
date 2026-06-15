@@ -307,6 +307,46 @@ Validation update:
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
 
+## ERP-FE-PERF-01 Implementation Update
+
+Task: `ERP-FE-PERF-01`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-01` extracted the large in-file Financial Reporting route renderer from `App.jsx` into `app/frontend/src/FinancialReportingPage.jsx` and lazy-loaded it with the existing route module pattern.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added lazy `FinancialReportingPage` route loading and removed the report renderer from the initial bundle. |
+| `app/frontend/src/FinancialReportingPage.jsx` | New route module for `/reporting` report filters, close dashboard rendering, and report tables. |
+| `docs/erp/ERP_FE_PERF_01_ROUTE_MODULE_SPLIT.md` | Added route split inventory, before/after chunk metrics, validation matrix, and follow-up plan. |
+| `docs/erp/ERP_FE_PERF_CHUNK_SIZE_REVIEW.md` | Recorded PERF-01 chunk metrics. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Updated remaining performance backlog. |
+
+Chunk-size update:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 825.19 kB | 718.69 kB | -106.50 kB |
+| Largest JS gzip | 161.24 kB | 148.03 kB | -13.21 kB |
+
+New lazy chunk:
+
+```text
+FinancialReportingPage-BD6ZCYl5.js   108.41 kB | gzip: 13.41 kB
+```
+
+The Vite large chunk warning remains because additional large route renderers still live inside `App.jsx`. Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
+```
+
+Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
 ## ERP-FE-PERF-00 Implementation Update
 
 Task: `ERP-FE-PERF-00`
