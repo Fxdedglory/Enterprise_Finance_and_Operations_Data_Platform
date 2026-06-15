@@ -18,7 +18,7 @@ After this ERP-16-04 document is committed, the Product Owner should verify the 
 
 Status: Automated/Fallback QA Passed; Manual Browser DOM QA Pending
 
-RC1 is ready for Product Owner tag decision review, but it is not fully manually accepted from a browser UI perspective. No manual browser DOM evidence has been added after the ERP-16-03 handoff package.
+RC1 is ready for Product Owner tag decision review, but it is not fully manually accepted from a browser UI perspective. ERP-16-05 adds a manual browser QA results document with Pending/Not Tested route status because no manual browser DOM evidence is available.
 
 ## Validation Summary
 
@@ -64,6 +64,8 @@ Manual browser QA status: Pending
 
 Manual checklist: `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md`
 
+Manual results: `docs/erp/ERP_MANUAL_BROWSER_QA_RESULTS.md`
+
 Pending evidence:
 
 - Sidebar click navigation.
@@ -77,6 +79,8 @@ Pending evidence:
 - Optional screenshots if a screenshot evidence policy is approved.
 
 Do not claim full manual UI acceptance until the manual checklist is executed and signed off.
+
+ERP-16-05 confirms that no manual browser evidence was available to convert the pending status to passed.
 
 ## Known Warnings
 

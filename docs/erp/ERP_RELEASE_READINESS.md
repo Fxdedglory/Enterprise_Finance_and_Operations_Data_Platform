@@ -4,6 +4,8 @@ Date: 2026-06-14
 
 Status: RC1 Automated/Fallback QA Passed; Manual Browser DOM QA Pending; Product Owner tag decision required.
 
+Manual Browser QA Results: Pending in `docs/erp/ERP_MANUAL_BROWSER_QA_RESULTS.md`.
+
 ## Release Scope
 
 ERP-16-01 is not a new business workflow sprint. It hardens the completed ERP-00 through ERP-15-02 platform for an internal release candidate by verifying preview and commit safety, RBAC enforcement, audit compatibility, configuration resolver behavior, numbering idempotency, report read-only behavior, subledger posting integrity, financial close readiness, analytics/data quality readiness, frontend build stability, and source-control hygiene.
@@ -133,3 +135,16 @@ Product Owner decision options:
 - Approve RC1 tag after manual browser QA.
 - Approve RC1 tag with manual browser QA pending.
 - Hold RC1 for remediation.
+
+## ERP-16-05 Manual Browser QA Results
+
+ERP-16-05 adds `docs/erp/ERP_MANUAL_BROWSER_QA_RESULTS.md`.
+
+Manual browser QA evidence status:
+
+- No signed manual browser DOM QA evidence is available in the repository.
+- Route-level manual checks are recorded as Not Tested, not Pass.
+- RC1 status remains Automated/Fallback QA Passed; Manual Browser DOM QA Pending.
+- No new P0/P1/P2 defects are documented from manual QA because no manual QA execution evidence was available.
+- Product Owner manual browser QA remains required before full manual UI acceptance.
+- No git tag is created by ERP-16-05.
