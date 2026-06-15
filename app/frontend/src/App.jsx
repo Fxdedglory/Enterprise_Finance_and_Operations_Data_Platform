@@ -26,21 +26,33 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  BankAccountModal,
-  BankReconciliationModal,
-  BankReconciliationStatusTable,
-  BankReconciliationsTable,
-  BankStatementModal,
-  BankStatementsTable,
-  CashLedgerEntryModal,
-} from "./BankReconciliationWorkflow.jsx";
-import { AccountingConfigurationDiagnosticsSection } from "./AccountingConfigurationDiagnosticsSection.jsx";
-import { BudgetManagementPage } from "./BudgetManagementPage.jsx";
-import { ErpDashboardPage } from "./ErpDashboardPage.jsx";
-import { ForecastManagementPage } from "./ForecastManagementPage.jsx";
-import { SubledgerPostingWorkbenchPage } from "./SubledgerPostingWorkbenchPage.jsx";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+
+function lazyNamed(loader, exportName) {
+  return lazy(() => loader().then((module) => ({ default: module[exportName] })));
+}
+
+const AccountingConfigurationDiagnosticsSection = lazyNamed(
+  () => import("./AccountingConfigurationDiagnosticsSection.jsx"),
+  "AccountingConfigurationDiagnosticsSection",
+);
+const BankAccountModal = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "BankAccountModal");
+const BankReconciliationModal = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "BankReconciliationModal");
+const BankReconciliationStatusTable = lazyNamed(
+  () => import("./BankReconciliationWorkflow.jsx"),
+  "BankReconciliationStatusTable",
+);
+const BankReconciliationsTable = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "BankReconciliationsTable");
+const BankStatementModal = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "BankStatementModal");
+const BankStatementsTable = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "BankStatementsTable");
+const BudgetManagementPage = lazyNamed(() => import("./BudgetManagementPage.jsx"), "BudgetManagementPage");
+const CashLedgerEntryModal = lazyNamed(() => import("./BankReconciliationWorkflow.jsx"), "CashLedgerEntryModal");
+const ErpDashboardPage = lazyNamed(() => import("./ErpDashboardPage.jsx"), "ErpDashboardPage");
+const ForecastManagementPage = lazyNamed(() => import("./ForecastManagementPage.jsx"), "ForecastManagementPage");
+const SubledgerPostingWorkbenchPage = lazyNamed(
+  () => import("./SubledgerPostingWorkbenchPage.jsx"),
+  "SubledgerPostingWorkbenchPage",
+);
 
 function detectAppBasePath() {
   if (typeof window === "undefined") return "";
@@ -9032,11 +9044,12 @@ function App() {
           />
         )}
 
-        {active === "ERP Dashboard" && <ErpDashboardPage onNavigate={navigateToSection} />}
+        <Suspense fallback={<RouteLoadingFallback active={active} />}>
+          {active === "ERP Dashboard" && <ErpDashboardPage onNavigate={navigateToSection} />}
 
-        {active === "Subledger Posting" && <SubledgerPostingWorkbenchPage onNavigate={navigateToSection} />}
+          {active === "Subledger Posting" && <SubledgerPostingWorkbenchPage onNavigate={navigateToSection} />}
 
-        {active === "General Ledger" && (
+          {active === "General Ledger" && (
           <GeneralLedgerPage
             accounts={chartAccounts}
             busy={chartAccountBusy}
@@ -9092,9 +9105,9 @@ function App() {
             onRefreshFiscalPeriods={loadFiscalPeriods}
             onRefreshJournalEntries={loadJournalEntries}
           />
-        )}
+          )}
 
-        {active === "Cash Management" && (
+          {active === "Cash Management" && (
           <CashManagementPage
             accounts={chartAccounts}
             bankAccountBusy={bankAccountBusy}
@@ -9180,9 +9193,9 @@ function App() {
             onRefreshCashLedgerEntries={loadCashLedgerEntries}
             onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
           />
-        )}
+          )}
 
-        {active === "Financial Reporting" && (
+          {active === "Financial Reporting" && (
           <FinancialReportingPage
             apAgingError={apAgingError}
             apAgingFilters={apAgingFilters}
@@ -9306,9 +9319,9 @@ function App() {
             vendorBalanceLoading={vendorBalanceLoading}
             vendorBalanceReport={vendorBalanceReport}
           />
-        )}
+          )}
 
-        {active === "Accounts Receivable" && (
+          {active === "Accounts Receivable" && (
           <AccountsReceivablePage
             accounts={chartAccounts}
             arInvoiceBusy={arInvoiceBusy}
@@ -9368,9 +9381,9 @@ function App() {
             onStatusChange={openCustomerStatus}
             preview={customerPreview}
           />
-        )}
+          )}
 
-        {active === "Accounts Payable" && (
+          {active === "Accounts Payable" && (
           <AccountsPayablePage
             busy={vendorBusy}
             errors={vendorErrors}
@@ -9432,9 +9445,9 @@ function App() {
             paymentRuns={paymentRuns}
             receipts={receipts}
           />
-        )}
+          )}
 
-        {active === "Procurement" && (
+          {active === "Procurement" && (
           <ProcurementPage
             accounts={chartAccounts}
             requisitionBusy={purchaseRequisitionBusy}
@@ -9492,9 +9505,9 @@ function App() {
             requisitions={purchaseRequisitions}
             vendors={vendors}
           />
-        )}
+          )}
 
-        {active === "Inventory" && (
+          {active === "Inventory" && (
           <InventoryPage
             accounts={chartAccounts}
             cycleCountBusy={cycleCountBusy}
@@ -9571,9 +9584,9 @@ function App() {
             warehousePreview={warehousePreview}
             warehouses={warehouses}
           />
-        )}
+          )}
 
-        {active === "Fixed Assets" && (
+          {active === "Fixed Assets" && (
           <FixedAssetsPage
             accounts={chartAccounts}
             assets={fixedAssets}
@@ -9642,26 +9655,26 @@ function App() {
             transfers={fixedAssetTransfers}
             preview={fixedAssetPreview}
           />
-        )}
+          )}
 
-        {active === "Budget Management" && (
+          {active === "Budget Management" && (
           <BudgetManagementPage
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
             onOpenForecastManagement={() => navigateToSection("Forecast Management")}
             onOpenGeneralLedger={() => navigateToSection("General Ledger")}
           />
-        )}
+          )}
 
-        {active === "Forecast Management" && (
+          {active === "Forecast Management" && (
           <ForecastManagementPage
             onOpenFinancialClose={() => navigateToSection("Financial Reporting")}
             onOpenFinancialReporting={() => navigateToSection("Financial Reporting")}
             onOpenGeneralLedger={() => navigateToSection("General Ledger")}
           />
-        )}
+          )}
 
-        {active === "ERP Administration" && (
+          {active === "ERP Administration" && (
           <ErpAdministrationPage
             analytics={{
               dataQuality: analyticsDataQuality,
@@ -9699,17 +9712,17 @@ function App() {
             records={adminConfigRecords}
             role={erpRole}
           />
-        )}
+          )}
 
-        {active !== "General Ledger" && active !== "Cash Management" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "Budget Management" && active !== "Forecast Management" && active !== "ERP Administration" && erpPageConfig[active] && (
+          {active !== "General Ledger" && active !== "Cash Management" && active !== "Financial Reporting" && active !== "Accounts Payable" && active !== "Accounts Receivable" && active !== "Procurement" && active !== "Inventory" && active !== "Fixed Assets" && active !== "Budget Management" && active !== "Forecast Management" && active !== "ERP Administration" && erpPageConfig[active] && (
           <ErpPlaceholderPage
             description={erpPageConfig[active].description}
             statusCards={erpPageConfig[active].statusCards}
             title={active}
           />
-        )}
+          )}
 
-        {active === "Audit Log" && (
+          {active === "Audit Log" && (
           <AuditLogPage
             error={auditLogError}
             events={auditLogEvents}
@@ -9720,9 +9733,9 @@ function App() {
             onReset={resetAuditLogFilters}
             role={erpRole}
           />
-        )}
+          )}
 
-        {active === "Simulator Dashboard" && (
+          {active === "Simulator Dashboard" && (
           <Dashboard
             exports={exports}
             freshness={freshness}
@@ -9741,20 +9754,20 @@ function App() {
             validation={validation}
             validationTone={validationTone}
           />
-        )}
+          )}
 
-        {sampleConfig[active] && (
+          {sampleConfig[active] && (
           <DomainPage
             active={active}
             config={sampleConfig[active]}
             samples={samples}
             summary={summary.domains?.[domainSummaryKey(active)] ?? {}}
           />
-        )}
+          )}
 
-        {active === "Exports" && <ExportsPage batches={exports} files={exportFiles} />}
+          {active === "Exports" && <ExportsPage batches={exports} files={exportFiles} />}
 
-        {active === "Simulator Health" && (
+          {active === "Simulator Health" && (
           <HealthPage
             freshness={freshness}
             generationLogs={generationLogs}
@@ -9762,7 +9775,8 @@ function App() {
             summary={summary}
             validation={validation}
           />
-        )}
+          )}
+        </Suspense>
       </section>
     </main>
   );
@@ -26071,6 +26085,16 @@ function StatusNotice({ message, title, tone }) {
         <span>{message}</span>
       </div>
     </section>
+  );
+}
+
+function RouteLoadingFallback({ active }) {
+  return (
+    <StatusNotice
+      tone="teal"
+      title="Loading route module"
+      message={`${active} is loading its frontend bundle. Workflow state and route context are preserved.`}
+    />
   );
 }
 

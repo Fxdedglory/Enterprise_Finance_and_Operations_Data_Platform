@@ -307,6 +307,58 @@ Validation update:
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
 
+## ERP-FE-PERF-00 Implementation Update
+
+Task: `ERP-FE-PERF-00`
+Date: 2026-06-15
+Status: safe partial chunk-size improvement implemented
+
+`ERP-FE-PERF-00` implemented safe route/module-level code splitting without deployment, DNS, `erp.teemails.com` activation, backend workflow logic changes, schema changes, package changes, dependency remediation, or new UI libraries.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Replaced selected static module imports with `React.lazy` wrappers, added `Suspense`, and added an existing-style route module loading fallback. |
+| `docs/erp/ERP_FE_PERF_CHUNK_SIZE_REVIEW.md` | Added chunk-size inventory, before/after build metrics, split approach, remaining warning analysis, and next performance backlog. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this performance implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Marked safe lazy module splitting complete and moved broader in-file route splitting to a follow-up sprint. |
+
+Chunk-size update:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 987.51 kB | 825.19 kB | -162.32 kB |
+| Largest JS gzip | 189.68 kB | 161.24 kB | -28.44 kB |
+
+Lazy chunks now emitted:
+
+```text
+ErpDashboardPage
+SubledgerPostingWorkbenchPage
+BudgetManagementPage
+ForecastManagementPage
+AccountingConfigurationDiagnosticsSection
+BankReconciliationWorkflow
+```
+
+The Vite large chunk warning remains because many large ERP route implementations still live inside `App.jsx`. Splitting those in-file route components is deferred to `ERP-FE-PERF-01`.
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `npm --prefix app/frontend run build` | Passed; largest JS chunk improved to 825.19 kB, warning remains. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed. |
+| `npm --prefix app/frontend run check` | Not defined; no check script exists. |
+| `.\.venv\Scripts\python.exe -m ruff check .` | Still fails on the same known unrelated Python/import issues; not fixed in this frontend task. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette TestClient deprecation warning. |
+| Local Vite preview route smoke | Passed for all ERP and simulator routes listed in this baseline. |
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
 ## ERP-FE-02 Implementation Update
 
 Task: `ERP-FE-02`

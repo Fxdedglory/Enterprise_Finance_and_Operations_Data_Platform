@@ -167,3 +167,43 @@ Recommended next sprint:
 ```text
 ERP-FE-PERF - Chunk-size review and route-level code splitting
 ```
+
+## ERP-FE-PERF-00 Completion Update
+
+Task: `ERP-FE-PERF-00`
+Date: 2026-06-15
+Status: safe partial performance improvement implemented
+
+Completed from this backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Route-level dynamic imports/code splitting | Added `React.lazy` splitting for separate route/module files imported by `App.jsx`. |
+| Chunk-size review | Captured before/after chunk inventory and documented remaining main-bundle contributors. |
+| Route smoke after performance change | Vite preview route smoke remains required for all ERP and simulator routes. |
+
+Chunk-size result:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 987.51 kB | 825.19 kB | -162.32 kB |
+| Largest JS gzip | 189.68 kB | 161.24 kB | -28.44 kB |
+
+Remaining recommended backlog after `ERP-FE-PERF-00`:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Split large in-file `App.jsx` route components into route modules | `defer` | Needed to further reduce the 825.19 kB root chunk; broader because route components share state, handlers, constants, and helpers. |
+| 2 | Workflow modal deep consistency pass | `safe_now` | Review each module modal title, confirmation language, validation ordering, and preview summary content after performance split stabilizes. |
+| 3 | Browser DOM QA or screenshot evidence workflow | `needs_design_decision` | Route smoke passes, but browser screenshot/click evidence still needs approved tooling or manual artifact policy. |
+| 4 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local role headers remain a simulation; production identity requires a separate approved architecture. |
+| 5 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 6 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved production environment and persistence contract. |
+| 7 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing issues are outside frontend scope but still block a fully clean ruff baseline. |
+| 8 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-01 - Split large in-file App.jsx route components into lazy route modules
+```
