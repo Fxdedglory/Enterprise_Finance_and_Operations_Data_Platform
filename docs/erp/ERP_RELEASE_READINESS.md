@@ -2,7 +2,7 @@
 
 Date: 2026-06-14
 
-Status: RC1 Automated/Fallback QA Passed; Manual Browser DOM QA Pending.
+Status: RC1 Automated/Fallback QA Passed; Manual Browser DOM QA Pending; Product Owner tag decision required.
 
 ## Release Scope
 
@@ -113,3 +113,23 @@ ERP-16-03 adds the RC1 closure and handoff package:
 - `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md`
 
 The closure package documents release scope, validation evidence, deployment assumptions, known warnings, rollback guidance, source-control hygiene, manual QA requirements, and recommended future tag commands. No tag is created by ERP-16-03.
+
+## ERP-16-04 Final Acceptance Gate
+
+ERP-16-04 adds `docs/erp/ERP_RC1_FINAL_ACCEPTANCE_GATE.md` for Product Owner tag-readiness review.
+
+Current gate status:
+
+- Automated/fallback QA passed.
+- Browser smoke fallback passed.
+- Manual browser DOM QA remains pending.
+- No open P0/P1/P2 defects are documented.
+- Known P3 warnings remain Vite chunk-size and Starlette TestClient deprecation warnings.
+- Product Owner approval is required before creating `erp-rc1`.
+- No tag is created by ERP-16-04.
+
+Product Owner decision options:
+
+- Approve RC1 tag after manual browser QA.
+- Approve RC1 tag with manual browser QA pending.
+- Hold RC1 for remediation.

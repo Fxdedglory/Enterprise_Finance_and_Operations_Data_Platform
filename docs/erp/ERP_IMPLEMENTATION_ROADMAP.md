@@ -67,6 +67,7 @@ Already present:
 - ERP-16-01 Enterprise Regression Hardening and Release Candidate Readiness with cross-cutting API smoke coverage, preview/commit safety checks, RBAC verification, audit schema compatibility, numbering idempotency, subledger duplicate prevention, financial close guard checks, analytics/data-quality readiness checks, RC documentation, and defect log.
 - ERP-16-02 Browser Smoke QA and RC Defect Remediation with local HTTP SPA route fallback smoke, built asset smoke, representative API smoke, RBAC smoke, smoke results documentation, and no P0/P1/P2 defects found.
 - ERP-16-03 RC1 Closure and Handoff Package with closure report, release notes, handoff checklist, deployment readiness notes, rollback guidance, manual browser QA checklist, and current RC defect/readiness updates.
+- ERP-16-04 RC1 Final Acceptance Gate and Tag Readiness Review with final acceptance gate documentation, source-control hygiene evidence, manual browser QA pending status, Product Owner decision options, and tag command guidance without creating a tag.
 
 Not present yet:
 
@@ -1629,9 +1630,32 @@ Explicitly not implemented in ERP-16-03:
 - Browser automation dependency installation.
 - External integrations, database persistence, analytics warehouse integration, or deployment/tag creation.
 
+## ERP-16-04 RC1 Final Acceptance Gate and Tag Readiness Review
+
+ERP-16-04 implemented:
+
+- `docs/erp/ERP_RC1_FINAL_ACCEPTANCE_GATE.md`.
+- RC readiness update for Product Owner tag-readiness decision.
+- RC defect log update confirming no known P0/P1/P2 defects, preserving manual browser DOM QA as a pending evidence item, and recording that no tag was created.
+
+ERP-16-04 status:
+
+- Automated/fallback QA passed.
+- Browser smoke fallback passed.
+- Manual browser DOM QA remains pending.
+- Product Owner tag decision options are documented: approve after manual browser QA, approve with manual browser QA pending, or hold for remediation.
+- Recommended tag commands are documented only; no tag is created.
+- `erp_data_expansion_result.md` remains a pre-existing untracked file that is intentionally untouched.
+
+Explicitly not implemented in ERP-16-04:
+
+- New ERP business workflows.
+- Browser automation dependency installation.
+- External integrations, database persistence, analytics warehouse integration, or git tag creation.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, Browser Smoke QA and RC Defect Remediation, RC1 Closure and Handoff Package, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, Browser Smoke QA and RC Defect Remediation, RC1 Closure and Handoff Package, RC1 Final Acceptance Gate and Tag Readiness Review, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

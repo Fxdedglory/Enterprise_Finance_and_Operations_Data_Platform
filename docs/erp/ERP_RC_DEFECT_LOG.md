@@ -1,12 +1,12 @@
 # ERP RC Defect Log
 
-Date: 2026-06-14
+Date: 2026-06-15
 
 This log tracks defects and release notes found during ERP-16 enterprise regression hardening and browser smoke QA.
 
 ## Open P0/P1/P2 Defects
 
-No open P0, P1, or P2 defects are known after ERP-16-03 RC1 closure documentation.
+No open P0, P1, or P2 defects are known after ERP-16-04 final acceptance gate review documentation.
 
 | Severity | Count | RC decision |
 | --- | ---: | --- |
@@ -29,6 +29,7 @@ No open P0, P1, or P2 defects are known after ERP-16-03 RC1 closure documentatio
 | RC-NOTE-002 | Note | Browser smoke documentation | Budget and Forecast smoke plan routes were corrected from `/reporting/...` to the actual navigation routes under `/planning/...`. | Closed | Documentation correction only; no product route defect found. |
 | RC-NOTE-003 | Note | RC1 handoff | Manual browser DOM QA remains pending after automated/fallback QA. | Open evidence item | Internal RC1 handoff can proceed with this limitation documented; external sign-off needs manual browser QA execution. |
 | RC-NOTE-004 | Note | Release tagging | ERP-16-03 documents recommended `erp-rc1` tag commands but does not create a tag. | Planned only | Create the tag only after explicit release approval. |
+| RC-NOTE-005 | Note | Final acceptance gate | ERP-16-04 documents Product Owner tag decision options and preserves Manual Browser DOM QA Pending status. | Open decision item | Do not create `erp-rc1` until the Product Owner explicitly approves one of the tag options. |
 
 ## ERP-16-02 Smoke Outcome
 
@@ -53,6 +54,18 @@ No open P0, P1, or P2 defects are known after ERP-16-03 RC1 closure documentatio
 | Deployment readiness | Added |
 | Rollback plan | Added |
 | Manual browser QA checklist | Added |
+| New P0/P1/P2 defects | None known |
+| New dependencies | None |
+| New business workflow code | None |
+
+## ERP-16-04 Final Acceptance Gate Outcome
+
+| Area | Outcome |
+| --- | --- |
+| Final acceptance gate document | Added |
+| Manual browser QA status | Pending |
+| Product Owner tag options | Documented |
+| Tag created | No |
 | New P0/P1/P2 defects | None known |
 | New dependencies | None |
 | New business workflow code | None |
