@@ -41,7 +41,7 @@ Status: recommended backlog for future ERP frontend implementation sprints
 | 20 | Deployment/launch-disabled messaging | `needs_design_decision` | Add in-app wording only after Product decides exact launch-gating copy. |
 | 21 | Mobile compact card alternatives for very wide tables | `needs_design_decision` | Current tables can scroll; converting dense finance tables to mobile cards needs approved pattern. |
 | 22 | Browser screenshot/visual-regression workflow | `needs_design_decision` | Existing repo has no browser automation or committed screenshot policy. |
-| 23 | Dependency remediation for Vite/esbuild audit | `needs_design_decision` | `npm audit` reports 2 high findings; remediation requires explicit package-change scope. |
+| 23 | Dependency remediation for Vite/esbuild audit | `safe_now` | Completed by `ERP-FRONTEND-SEC-00`; Vite and plugin-react were updated and `npm audit --audit-level=high` now reports 0 vulnerabilities. |
 | 24 | Production SSO/RBAC/session UI | `needs_auth_or_deployment_approval` | Local header role switcher is not production identity. |
 | 25 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Requires hosting, DNS, TLS, health checks, environment/persistence approval, and signoff. |
 | 26 | Durable production persistence/environment status controls | `needs_backend_contract` | Requires approved persistence/environment contract and production health endpoints. |
@@ -60,7 +60,7 @@ Status: recommended backlog for future ERP frontend implementation sprints
 | `ERP-FE-03` | Workflow modal consistency across GL, subledger, AP, AR, procurement, inventory, fixed assets, cash, budget, forecast, and admin. |
 | `ERP-FE-04` | Administration, Analytics Readiness, Accounting Configuration Diagnostics, resolver, RBAC, and audit-log usability hardening. |
 | `ERP-FE-05` | Financial reporting and close package polish across statements, reports, filters, and close evidence. |
-| `ERP-FRONTEND-SEC-00` | Explicit dependency remediation sprint for Vite/esbuild audit findings if Product approves package changes. |
+| `ERP-FRONTEND-SEC-00` | Completed targeted Vite/plugin-react remediation for npm audit high findings. |
 | `ERP-QA-01` | Browser automation or manual screenshot evidence workflow if Product approves tooling and artifact policy. |
 | `ERP-CONTRACT-01` | Backend/product contract pass for record detail routes, production persistence/environment signals, and any new workflow actions. |
 | `ERP-LAUNCH-01` | Hosting, DNS, TLS, CORS/session, persistence, health-check, and launch-link activation after approvals. |
@@ -81,7 +81,7 @@ Status: recommended backlog for future ERP frontend implementation sprints
 
 | Blocker | Impact |
 | --- | --- |
-| `npm audit --audit-level=high` reports 2 high findings via Vite/esbuild | Blocks a clean frontend security baseline until an approved dependency remediation sprint runs. |
+| Frontend npm audit high findings | Resolved by `ERP-FRONTEND-SEC-00`; audit now reports 0 vulnerabilities. |
 | `ruff check .` reports 3 existing unrelated Python/import issues | Blocks a fully clean ruff baseline; not fixed in frontend docs scope. |
 | Manual browser DOM QA remains pending | Route fallback smoke passes, but click flows, modal rendering, console health, and responsive visual states still need manual or approved automation evidence. |
 | `erp.teemails.com` hosting/DNS/TLS/approvals missing | ERP launch action must remain disabled in the site-wide launcher. |

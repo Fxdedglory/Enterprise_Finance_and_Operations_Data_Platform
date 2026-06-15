@@ -45,7 +45,7 @@ No unrelated dirty files were present at task start.
 | Area | Current implementation |
 | --- | --- |
 | App framework | React 19 SPA under `app/frontend`. |
-| Build system | Vite 6.4.2 via `npm --prefix app/frontend run build`. |
+| Build system | Vite 8.0.16 via `npm --prefix app/frontend run build` after `ERP-FRONTEND-SEC-00`. |
 | Entry points | `app/frontend/src/main.jsx`, `app/frontend/src/App.jsx`. |
 | Route model | Browser-history SPA routing defined in `sectionRoutes` in `App.jsx`; `/` redirects/replaces to `/erp-dashboard`. |
 | Base path support | `detectAppBasePath()` supports `/ERP` and `/ERP/*` compatibility path routing. |
@@ -153,6 +153,29 @@ Validation was run from the current worktree, preserving `erp_data_expansion_res
 | `git diff --check` | Passed after documentation updates. |
 | `git diff --cached --check` | Passed before commit. |
 
+### ERP-FRONTEND-SEC-00 Update
+
+`ERP-FRONTEND-SEC-00` remediated the npm audit high findings with a targeted frontend toolchain update:
+
+| Package | Before | After |
+| --- | --- | --- |
+| `vite` | `^6.0.7` / resolved `6.4.2` | `^8.0.16` / resolved `8.0.16` |
+| `@vitejs/plugin-react` | `^4.3.4` / resolved `4.7.0` | `^6.0.2` / resolved `6.0.2` |
+
+Updated validation:
+
+| Command | Result |
+| --- | --- |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed in 77.00s; known Starlette TestClient deprecation warning remains. |
+| `npm --prefix app/frontend run build` | Passed under Vite `8.0.16`; existing large single JS chunk warning remains at 982.80 kB. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check: `app.backend.main:app`. |
+| Local Vite preview route smoke | Passed for all manifest routes. |
+| `.\.venv\Scripts\python.exe -m ruff check .` | Still fails on known unrelated Python/import issues; no Python files were changed in this security task. |
+
+`ERP-FE-01` is now unblocked from the frontend npm audit perspective. Launch, DNS, hosting, TLS, environment/persistence approval, Product/Security/Ops signoff, manual browser DOM QA, and unrelated ruff cleanup remain separate blockers.
+
 Route smoke result:
 
 ```text
@@ -224,7 +247,7 @@ These are suitable for `ERP-FE-01` without backend/schema/package/deployment cha
 | Change type | Reason |
 | --- | --- |
 | `https://erp.teemails.com` activation | Requires ERP hosting, DNS, TLS, health checks, persistence/environment approval, and Product/Security/Ops approval. |
-| Dependency remediation | `npm audit` fails, but dependency changes are out of scope for this planning task. |
+| Dependency remediation | Completed by `ERP-FRONTEND-SEC-00`; `npm audit --audit-level=high` now reports 0 vulnerabilities. Keep future package work explicitly scoped. |
 | Backend workflow or schema changes | Explicitly out of scope for ERP-FRONTEND-MOD-00. |
 | Production SSO/RBAC/session behavior | Requires auth/deployment approval and security architecture. |
 | Deep route modularization or code splitting | Useful later, but broad and higher risk before route-level UI polish. |
