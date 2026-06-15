@@ -2,11 +2,11 @@
 
 Date: 2026-06-14
 
-This log tracks defects and release notes found during ERP-16-01 enterprise regression hardening.
+This log tracks defects and release notes found during ERP-16 enterprise regression hardening and browser smoke QA.
 
 ## Open P0/P1/P2 Defects
 
-No open P0, P1, or P2 defects are known at documentation time.
+No open P0, P1, or P2 defects are known after ERP-16-02 browser smoke fallback execution.
 
 | Severity | Count | RC decision |
 | --- | ---: | --- |
@@ -26,6 +26,20 @@ No open P0, P1, or P2 defects are known at documentation time.
 | ID | Severity | Area | Summary | Status | RC decision |
 | --- | --- | --- | --- | --- | --- |
 | RC-NOTE-001 | Note | Local workspace | `erp_data_expansion_result.md` is a pre-existing untracked local file. | Not modified | Do not stage or modify as part of ERP-16-01. |
+| RC-NOTE-002 | Note | Browser smoke documentation | Budget and Forecast smoke plan routes were corrected from `/reporting/...` to the actual navigation routes under `/planning/...`. | Closed | Documentation correction only; no product route defect found. |
+
+## ERP-16-02 Smoke Outcome
+
+| Area | Outcome |
+| --- | --- |
+| SPA route fallback smoke | Pass: 16 routes, 0 failures |
+| Built asset smoke | Pass: 2 assets, 0 failures |
+| API smoke | Pass: 32 endpoints, 0 failures |
+| RBAC smoke | Pass: 3 checks, 0 failures |
+| P0/P1 remediation required | None |
+| P2/P3 defects newly found | None |
+| Existing P3 warnings | Vite chunk-size warning and Starlette TestClient deprecation warning remain documented. |
+| Manual browser DOM checks | Still required because no browser automation tooling exists in the repository. |
 
 ## Defect Handling Rules
 

@@ -2,7 +2,7 @@
 
 Date: 2026-06-14
 
-Status: Internal release-candidate readiness hardening for ERP-16-01.
+Status: Internal release-candidate readiness hardening with ERP-16-02 browser smoke fallback evidence.
 
 ## Release Scope
 
@@ -77,8 +77,26 @@ Ruff should also be run against changed backend and test files when available.
 
 ## Open Defects
 
-No open P0, P1, or P2 defects were identified during ERP-16-01 hardening at documentation time. Non-blocking P3 warnings are tracked in `docs/erp/ERP_RC_DEFECT_LOG.md`.
+No open P0, P1, or P2 defects are known after ERP-16-02 browser smoke fallback execution. Non-blocking P3 warnings are tracked in `docs/erp/ERP_RC_DEFECT_LOG.md`.
+
+## ERP-16-02 Browser Smoke Evidence
+
+ERP-16-02 executed the browser smoke plan using the strongest available repository-consistent fallback because no browser automation tooling exists in the project.
+
+Evidence:
+
+- Frontend build passed with the existing Vite chunk-size warning.
+- Local FastAPI/Uvicorn served the built SPA from `app/frontend/dist`.
+- 16 primary SPA routes returned HTTP 200 with the built app shell and no raw JSON response.
+- 2 built frontend assets returned HTTP 200.
+- 32 representative ERP API GET endpoints returned expected status codes.
+- 3 RBAC smoke checks returned expected allow/deny responses.
+- No P0/P1/P2 defects were found.
+- No code remediation was required.
+- Screenshots were not captured because no browser automation tooling exists and binary screenshot artifacts are not an established committed repository artifact.
+
+Manual browser DOM checks still remain for click navigation, table/card rendering, modal opening, preview rendering, validation display, browser console inspection, and responsive overflow review. These are documented in `docs/erp/ERP_BROWSER_SMOKE_RESULTS.md`.
 
 ## Release Decision
 
-ERP-16-01 is intended to mark the current platform as internally release-candidate ready when the validation commands above pass and no P0/P1 defects are present.
+ERP-16-02 keeps the current platform internally release-candidate ready when the validation commands above pass and no P0/P1 defects are present. A real browser DOM interaction pass remains the next evidence upgrade before external release sign-off.

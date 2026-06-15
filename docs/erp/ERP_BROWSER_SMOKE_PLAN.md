@@ -51,8 +51,8 @@ Open each route in the built application. Confirm that the page renders, navigat
 | `/procurement` | Procurement workflows render. |
 | `/inventory` | Inventory workflows and reports render. |
 | `/reporting` | Financial Reporting page and report selectors render. |
-| `/reporting/budget-management` | Budget Management page renders. |
-| `/reporting/forecast-management` | Forecast Management page renders. |
+| `/planning/budget-management` | Budget Management page renders. |
+| `/planning/forecast-management` | Forecast Management page renders. |
 | `/administration` | ERP Administration configuration, diagnostics, remediation, resolver, analytics links, and RBAC-related surfaces render. |
 | `/administration/audit-log` | Audit Log table and filters render against `metadata/workflow_operations.json`. |
 

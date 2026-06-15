@@ -65,6 +65,7 @@ Already present:
 - ERP-15-01 Enterprise Configuration Integration Phase 1 with shared configuration resolver helpers, read-only resolver endpoints, safe document-number previews, confirmed-commit sequence consumption, Active configuration validation, approval-rule metadata, posting-rule resolver visibility, ERP Administration diagnostics panel, and analytics taxonomy coverage.
 - ERP-15-02 Enterprise Configuration Integration Phase 2 with broader safe numbering coverage, payment terms due-date metadata, tax code lookup/calculation preview, reason-code source metadata, module setting default/configured evidence, expanded approval-rule metadata, and richer audit summary configuration evidence.
 - ERP-16-01 Enterprise Regression Hardening and Release Candidate Readiness with cross-cutting API smoke coverage, preview/commit safety checks, RBAC verification, audit schema compatibility, numbering idempotency, subledger duplicate prevention, financial close guard checks, analytics/data-quality readiness checks, RC documentation, and defect log.
+- ERP-16-02 Browser Smoke QA and RC Defect Remediation with local HTTP SPA route fallback smoke, built asset smoke, representative API smoke, RBAC smoke, smoke results documentation, and no P0/P1/P2 defects found.
 
 Not present yet:
 
@@ -1575,9 +1576,37 @@ Explicitly not implemented in ERP-16-01:
 - Broad module rewrites.
 - External integrations, database persistence, analytics warehouse integration, or UI route rewrites.
 
+## ERP-16-02 Browser Smoke QA and RC Defect Remediation
+
+ERP-16-02 implemented:
+
+- `docs/erp/ERP_BROWSER_SMOKE_RESULTS.md` with route, API, RBAC, screenshot, defect, and manual-browser evidence.
+- Browser smoke plan route correction for Budget Management and Forecast Management to match actual `/planning/...` navigation paths.
+- RC readiness and defect log updates for browser smoke execution.
+
+ERP-16-02 validation evidence:
+
+- Browser automation tooling was not present, so no new dependency was added.
+- Local FastAPI/Uvicorn served the built SPA from `app/frontend/dist`.
+- 16 primary SPA routes returned the built app shell with no raw JSON response.
+- 2 built frontend assets returned HTTP 200.
+- 32 representative ERP API GET endpoints returned expected status codes.
+- 3 RBAC checks returned expected allow/deny responses.
+- No P0/P1/P2 defects were found and no code remediation was required.
+
+Manual checks still required:
+
+- Browser click navigation, DOM rendering, modal open/close behavior, preview and validation rendering, runtime console inspection, screenshots, and responsive overflow review require a future browser automation or manual visual pass.
+
+Explicitly not implemented in ERP-16-02:
+
+- New ERP business workflows.
+- Browser automation dependency installation.
+- Broad UI rewrites, external integrations, database persistence, analytics warehouse integration, or feature-code remediation.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, Browser Smoke QA and RC Defect Remediation, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.
