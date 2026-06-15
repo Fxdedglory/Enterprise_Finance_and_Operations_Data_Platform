@@ -347,6 +347,48 @@ ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
 
 Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
 
+## ERP-FE-PERF-02 Implementation Update
+
+Task: `ERP-FE-PERF-02`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-02` extracted the large in-file Inventory and Fixed Assets route renderers from `App.jsx` into lazy modules.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Added lazy `InventoryPage` and `FixedAssetsPage` route loading and removed both route renderers from the initial bundle. |
+| `app/frontend/src/InventoryPage.jsx` | New route module for item/warehouse master data, transactions, stock balances, cycle counts, and related modals. |
+| `app/frontend/src/FixedAssetsPage.jsx` | New route module for asset register, depreciation schedules, transfers, disposals, and lifecycle modals. |
+| `docs/erp/ERP_FE_PERF_02_INVENTORY_FIXED_ASSETS_SPLIT.md` | Added extraction inventory, chunk metrics, validation matrix, and follow-up plan. |
+| `docs/erp/ERP_FE_PERF_CHUNK_SIZE_REVIEW.md` | Recorded PERF-02 chunk metrics. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BASELINE.md` | Recorded this implementation update. |
+| `docs/erp/ERP_FRONTEND_MODIFICATION_BACKLOG.md` | Updated remaining performance backlog. |
+
+Chunk-size update:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 718.69 kB | 611.23 kB | -107.46 kB |
+| Largest JS gzip | 148.03 kB | 132.95 kB | -15.08 kB |
+
+New lazy chunks:
+
+```text
+InventoryPage-HlFqFiGR.js     52.20 kB | gzip: 8.28 kB
+FixedAssetsPage-CRCBYark.js   57.21 kB | gzip: 8.46 kB
+```
+
+The Vite large chunk warning remains because additional route renderers still live inside `App.jsx`. Recommended next performance sprint:
+
+```text
+ERP-FE-PERF-03 - Split Cash Management and Procurement route modules
+```
+
+Package files remained unchanged, backend contracts remained unchanged, deployment/DNS/link activation were not performed, and `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
 ## ERP-FE-PERF-00 Implementation Update
 
 Task: `ERP-FE-PERF-00`

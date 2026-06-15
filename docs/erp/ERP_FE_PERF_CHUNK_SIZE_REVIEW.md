@@ -230,3 +230,50 @@ Recommended follow-up:
 ```text
 ERP-FE-PERF-02 - Split Inventory and Fixed Assets route modules
 ```
+
+## ERP-FE-PERF-02 Update
+
+Task: `ERP-FE-PERF-02`
+Date: 2026-06-15
+Status: safe route module extraction implemented
+
+`ERP-FE-PERF-02` moved the large in-file `InventoryPage` and `FixedAssetsPage` renderers out of `App.jsx` and into lazy modules:
+
+- `app/frontend/src/InventoryPage.jsx`
+- `app/frontend/src/FixedAssetsPage.jsx`
+
+Preserved:
+
+- Route paths `/inventory`, `/finance/fixed-assets`, and `/simulator/inventory`.
+- State and workflow callback ownership in `App.jsx`.
+- Inventory and fixed-asset tables, modals, Preview-to-Commit flows, status badges, and mobile table behavior.
+- Backend contracts, package files, deployment state, DNS state, and inactive `erp.teemails.com` launch state.
+
+Before:
+
+```text
+dist/assets/index-DdMgWewo.js   718.69 kB | gzip: 148.03 kB
+```
+
+After implementation build:
+
+```text
+dist/assets/index-B0SJvz2l.js              611.23 kB | gzip: 132.95 kB
+dist/assets/InventoryPage-HlFqFiGR.js       52.20 kB | gzip:   8.28 kB
+dist/assets/FixedAssetsPage-CRCBYark.js     57.21 kB | gzip:   8.46 kB
+```
+
+Improvement:
+
+| Metric | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Largest JS chunk | 718.69 kB | 611.23 kB | -107.46 kB |
+| Largest JS gzip | 148.03 kB | 132.95 kB | -15.08 kB |
+
+The Vite large chunk warning remains. Remaining root-bundle contributors include `CashManagementPage`, `ProcurementPage`, `ErpAdministrationPage`, `AuditLogPage`, AP/AR/GL route renderers, and simulator route renderers still embedded in `App.jsx`.
+
+Recommended follow-up:
+
+```text
+ERP-FE-PERF-03 - Split Cash Management and Procurement route modules
+```
