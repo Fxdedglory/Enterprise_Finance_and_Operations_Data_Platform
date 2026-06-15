@@ -66,6 +66,7 @@ Already present:
 - ERP-15-02 Enterprise Configuration Integration Phase 2 with broader safe numbering coverage, payment terms due-date metadata, tax code lookup/calculation preview, reason-code source metadata, module setting default/configured evidence, expanded approval-rule metadata, and richer audit summary configuration evidence.
 - ERP-16-01 Enterprise Regression Hardening and Release Candidate Readiness with cross-cutting API smoke coverage, preview/commit safety checks, RBAC verification, audit schema compatibility, numbering idempotency, subledger duplicate prevention, financial close guard checks, analytics/data-quality readiness checks, RC documentation, and defect log.
 - ERP-16-02 Browser Smoke QA and RC Defect Remediation with local HTTP SPA route fallback smoke, built asset smoke, representative API smoke, RBAC smoke, smoke results documentation, and no P0/P1/P2 defects found.
+- ERP-16-03 RC1 Closure and Handoff Package with closure report, release notes, handoff checklist, deployment readiness notes, rollback guidance, manual browser QA checklist, and current RC defect/readiness updates.
 
 Not present yet:
 
@@ -1604,9 +1605,33 @@ Explicitly not implemented in ERP-16-02:
 - Browser automation dependency installation.
 - Broad UI rewrites, external integrations, database persistence, analytics warehouse integration, or feature-code remediation.
 
+## ERP-16-03 RC1 Closure and Handoff Package
+
+ERP-16-03 implemented:
+
+- `docs/erp/ERP_RC1_CLOSURE_REPORT.md`.
+- `docs/erp/ERP_RC1_RELEASE_NOTES.md`.
+- `docs/erp/ERP_RC1_HANDOFF_CHECKLIST.md`.
+- `docs/erp/ERP_DEPLOYMENT_READINESS.md`.
+- `docs/erp/ERP_ROLLBACK_PLAN.md`.
+- `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md`.
+- RC readiness, defect log, and roadmap updates for RC1 handoff status.
+
+ERP-16-03 status:
+
+- RC1 is positioned as Automated/Fallback QA Passed; Manual Browser DOM QA Pending.
+- The closure package documents local build/run assumptions, Azure App Service readiness notes, quota blocker status, rollback guidance, and future tag commands.
+- `erp_data_expansion_result.md` remains a pre-existing untracked file that is intentionally untouched.
+
+Explicitly not implemented in ERP-16-03:
+
+- New ERP business workflows.
+- Browser automation dependency installation.
+- External integrations, database persistence, analytics warehouse integration, or deployment/tag creation.
+
 ## Later Domain Sprints
 
-After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, Browser Smoke QA and RC Defect Remediation, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
+After workflow foundation, shell, GL workflows, GL reports, Subledger Posting, Accounting Configuration Diagnostics and Remediation, Enterprise Configuration Integration Phase 2, Enterprise Regression Hardening and Release Candidate Readiness, Browser Smoke QA and RC Defect Remediation, RC1 Closure and Handoff Package, AP Vendor Management, Procurement workflows, Receiving, AP Invoices, Payment Runs, AP reports, Inventory, AR, Fixed Assets, Financial Close, Financial Statements, ERP Administration configuration, RBAC hardening, Audit Log browsing, Analytics Readiness, Cash Management foundation, Bank Reconciliation, Budget Management, and Forecast Management are stable:
 
 1. Posted journal reversal workflow.
 2. Vendor payment files, external bank feeds, and AP payment reversals.

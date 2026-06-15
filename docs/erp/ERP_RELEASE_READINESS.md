@@ -2,7 +2,7 @@
 
 Date: 2026-06-14
 
-Status: Internal release-candidate readiness hardening with ERP-16-02 browser smoke fallback evidence.
+Status: RC1 Automated/Fallback QA Passed; Manual Browser DOM QA Pending.
 
 ## Release Scope
 
@@ -99,4 +99,17 @@ Manual browser DOM checks still remain for click navigation, table/card renderin
 
 ## Release Decision
 
-ERP-16-02 keeps the current platform internally release-candidate ready when the validation commands above pass and no P0/P1 defects are present. A real browser DOM interaction pass remains the next evidence upgrade before external release sign-off.
+ERP-16-03 closes the RC1 handoff package when the validation commands above pass and no P0/P1 defects are present. RC1 remains appropriate for internal handoff as automated/fallback-QA-passed, but it is not a fully manually accepted UI release until `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md` is executed.
+
+## ERP-16-03 RC1 Closure Package
+
+ERP-16-03 adds the RC1 closure and handoff package:
+
+- `docs/erp/ERP_RC1_CLOSURE_REPORT.md`
+- `docs/erp/ERP_RC1_RELEASE_NOTES.md`
+- `docs/erp/ERP_RC1_HANDOFF_CHECKLIST.md`
+- `docs/erp/ERP_DEPLOYMENT_READINESS.md`
+- `docs/erp/ERP_ROLLBACK_PLAN.md`
+- `docs/erp/ERP_MANUAL_BROWSER_QA_CHECKLIST.md`
+
+The closure package documents release scope, validation evidence, deployment assumptions, known warnings, rollback guidance, source-control hygiene, manual QA requirements, and recommended future tag commands. No tag is created by ERP-16-03.
