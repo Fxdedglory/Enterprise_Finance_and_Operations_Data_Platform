@@ -2,7 +2,18 @@
 
 Task: `ERP-FRONTEND-QA-00`
 Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
-Status: rendered route remediation complete; workflow probe follow-up remains
+Status: rendered route and workflow probe remediation complete
+
+## ERP-QA-REMEDIATION-01 Update
+
+`ERP-QA-REMEDIATION-01` reconciled the five remaining workflow probe gaps.
+
+| Evidence | Result |
+| --- | --- |
+| Focused browser QA | 15 route/viewport checks and 5 workflow probes passed with 0 failures and 0 console events. |
+| Full rendered browser QA | 78 route/viewport checks and modal/workflow probes passed with 0 failures and 0 console events after the temporary QA harness used stable probe hooks. |
+| Subledger create run | Classified as intentionally gated; button is present and disabled when no unlinked Ready or Skipped source documents exist, with helper text visible. |
+| AR, Procurement, Budget, Admin probes | Modals open with Preview and Commit controls visible. |
 
 ## ERP-QA-REMEDIATION-00 Update
 
@@ -13,7 +24,7 @@ Status: rendered route remediation complete; workflow probe follow-up remains
 | Focused browser QA | `/finance/cash-management`, `/reporting`, and `/administration/audit-log` passed desktop/tablet/mobile checks with 0 failures and 0 console events. |
 | Full rendered browser QA | 78 route/viewport checks passed with 0 route failures and 0 console events. |
 | Inventory modal probe | Prior `itemTypes` ReferenceError fixed. |
-| Remaining modal probes | 5 label/state follow-ups remain: Subledger, AR, Procurement, Budget, and Admin. |
+| Remaining modal probes | 0 unresolved after `ERP-QA-REMEDIATION-01`; Subledger is intentionally data-gated. |
 
 ## QA Environment
 
@@ -38,7 +49,7 @@ Generated screenshot metadata is local evidence output and was not staged. No he
 | High | `/finance/cash-management` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-finance-cash-management-*`; console `ReferenceError: vendorCurrencies is not defined` in `CashManagementPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
 | High | `/reporting` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-reporting-*`; console `ReferenceError: vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
 | High | `/administration/audit-log` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-administration-audit-log-*`; console `ReferenceError: CheckCircle2 is not defined` in `AuditLogPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
-| Medium | Five workflow probes did not find/open expected modal actions. | `modal-subledger-create-run-desktop.png`, `modal-ar-create-customer-desktop.png`, `modal-procurement-create-requisition-desktop.png`, `modal-budget-create-version-desktop.png`, `modal-admin-create-config-desktop.png`. | Follow-up in `ERP-QA-REMEDIATION-01`. |
+| Medium | Five workflow probes previously did not find/open expected modal actions. | `modal-subledger-create-run-desktop.png`, `modal-ar-create-customer-desktop.png`, `modal-procurement-create-requisition-desktop.png`, `modal-budget-create-version-desktop.png`, `modal-admin-create-config-desktop.png`. | Resolved or classified in `ERP-QA-REMEDIATION-01`. |
 
 ## Checklist
 
@@ -50,15 +61,15 @@ Generated screenshot metadata is local evidence output and was not staged. No he
 | 4 | Dense tables and workbenches | Tables remain readable, wrapped, or horizontally contained. | Pass | Full rendered rerun found no page-level horizontal overflow on captured routes. |
 | 5 | Mobile responsive layout | Header, nav, chips, action bars, tables, and cards stack at mobile width. | Pass | Full rendered rerun passed at `390x844` after lazy-route remediation. |
 | 6 | General Ledger workflows | GL tables render and create journal modal exposes Preview and Commit. | Pass | `Create Journal Entry` modal captured with Preview and Commit controls. |
-| 7 | Subledger posting workflows | Workbench renders and posting run workflow is findable/openable when eligible. | Follow-up | Route renders; probe did not find `Create Posting Run`. |
-| 8 | AP/AR workflows | AP and AR routes render; create/edit workflows are visible. | Pass with follow-up | AP Create Vendor passes; AR create customer probe did not find a button. |
-| 9 | Procurement and receiving workflows | Procurement route renders and receiving/requisition workflows remain visible. | Follow-up | Route renders; `Create Requisition` probe did not find a button. |
+| 7 | Subledger posting workflows | Workbench renders and posting run workflow is findable/openable when eligible. | Pass with gated workflow | `Create Posting Run` is present but disabled because no selectable source documents exist; helper text explains the gate. |
+| 8 | AP/AR workflows | AP and AR routes render; create/edit workflows are visible. | Pass | AP Create Vendor and AR Create Customer modals expose Preview and Commit controls. |
+| 9 | Procurement and receiving workflows | Procurement route renders and receiving/requisition workflows remain visible. | Pass | `Create Requisition` modal exposes Preview and Commit controls. |
 | 10 | Inventory and fixed asset workflows | Inventory/fixed assets routes render and lifecycle workflows are usable. | Pass | Fixed Assets renders; Inventory `Create Item` probe no longer fails after inventory option lists were localized. |
 | 11 | Cash management and bank reconciliation workflows | Cash management route renders bank/reconciliation content. | Pass | `vendorCurrencies` scope fixed; route renders across desktop/tablet/mobile. |
-| 12 | Budget and forecast workflows | Budget/forecast routes render planning views and workflows. | Pass with follow-up | Both routes render; Budget create-version probe did not find a button. |
+| 12 | Budget and forecast workflows | Budget/forecast routes render planning views and workflows. | Pass | `Create Version` opens `Create Budget Version` with Preview and Commit controls. |
 | 13 | Reporting and exports | Reporting route renders close/reporting content; Exports route renders export evidence. | Pass | Static reporting option lists localized; route renders across desktop/tablet/mobile. |
 | 14 | Administration, RBAC, and audit log | Admin/RBAC and audit ledger render. | Pass | `CheckCircle2` import fixed; Audit Log route renders across desktop/tablet/mobile. |
-| 15 | Modal Preview to Commit clarity | Representative modals show Preview and Commit controls. | Pass with follow-up | GL and AP pass; remaining probes require label/state review. |
+| 15 | Modal Preview to Commit clarity | Representative modals show Preview and Commit controls. | Pass | GL, AP, AR, Procurement, Budget, Admin, and Inventory modal probes pass; Subledger is intentionally gated. |
 | 16 | Status badge consistency | Status indicators render consistently on module and simulator routes. | Pass | Full rendered rerun found remediated route status indicators visible. |
 | 17 | Loading/empty/error states | Routes avoid stale loading, hidden errors, or raw browser error overlays. | Pass | Full rendered rerun found 0 route failures and 0 console events. |
 | 18 | Keyboard/focus/disabled states | Visible controls remain focusable and disabled states are not hidden. | Follow-up | No automated focus traversal was added; disabled launch state remains visible. |
@@ -73,7 +84,7 @@ Generated screenshot metadata is local evidence output and was not staged. No he
 | Module chip wrapping | Pass on rendered routes. |
 | Action-bar wrapping | Pass on rendered routes. |
 | Mobile table/card behavior | Pass on rendered routes; no page-level horizontal overflow detected. |
-| Modal body scroll | Pass for GL/AP representative modals; other modal probes require follow-up. |
+| Modal body scroll | Pass for representative modal probes; Subledger has no modal while gated. |
 | Workflow panel readability | Pass on rendered routes, including remediated cash/report/audit pages. |
 | Planning/report/export cards | Budget, Forecast, Reporting, and Exports render. |
 | Admin/audit table usability | Administration and Audit Log render after remediation. |
@@ -95,16 +106,16 @@ The production build still passes under Vite 8.0.16 and emits lazy chunks withou
 | `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check: `app.backend.main:app`. |
 | `npm --prefix app/frontend run check` | Failed as expected: no `check` script is defined. |
 | Local Vite preview route smoke | Passed for all 26 requested routes with HTTP 200 and SPA root. |
-| Browser/CDP route QA | Remediation rerun passed all rendered routes; 5 modal probe gaps remain. |
+| Browser/CDP route QA | Remediation-01 rerun passed rendered routes and workflow probes; Subledger classified as gated. |
 
 `ruff check .` was not run for this QA documentation task; known unrelated ruff/Python/import issues remain carried forward and were not fixed.
 
 ## QA Decision
 
-The rendered lazy-route exceptions are fixed. Do not treat ERP as fully deployment-ready until the five remaining modal-probe follow-ups are reconciled and the broader deployment approval gates are satisfied.
+The rendered lazy-route exceptions and workflow probe gaps are fixed or classified. Do not treat ERP as fully deployment-ready until the broader deployment approval gates are satisfied.
 
 Recommended next step:
 
 ```text
-ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
+ERP accessibility/focus QA or ERP deployment provisioning after required approvals
 ```

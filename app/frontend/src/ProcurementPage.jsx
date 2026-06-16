@@ -218,7 +218,14 @@ export function ProcurementPage({
                 <RefreshCw size={16} />
                 <span>Refresh</span>
               </button>
-              <button className="control-button compact primary" disabled={requisitionBusy} onClick={onCreate} type="button">
+              <button
+                aria-label="Create Requisition"
+                className="control-button compact primary"
+                data-workflow-probe="procurement-create-requisition"
+                disabled={requisitionBusy}
+                onClick={onCreate}
+                type="button"
+              >
                 <Plus size={16} />
                 <span>Create Requisition</span>
               </button>

@@ -470,7 +470,14 @@ export function BudgetManagementPage({ onOpenFinancialReporting, onOpenForecastM
                 <RefreshCw size={16} />
                 <span>Refresh</span>
               </button>
-              <button className="control-button compact primary" disabled={busy} onClick={openVersionCreate} type="button">
+              <button
+                aria-label="Create Version"
+                className="control-button compact primary"
+                data-workflow-probe="budget-create-version"
+                disabled={busy}
+                onClick={openVersionCreate}
+                type="button"
+              >
                 <Plus size={16} />
                 <span>Create Version</span>
               </button>

@@ -289,7 +289,14 @@ export function AccountsReceivablePage({
                 <RefreshCw size={16} />
                 <span>Refresh</span>
               </button>
-              <button className="control-button compact primary" disabled={busy} onClick={onCreate} type="button">
+              <button
+                aria-label="Create Customer"
+                className="control-button compact primary"
+                data-workflow-probe="ar-create-customer"
+                disabled={busy}
+                onClick={onCreate}
+                type="button"
+              >
                 <Plus size={16} />
                 <span>Create Customer</span>
               </button>

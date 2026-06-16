@@ -2,7 +2,7 @@
 
 Task: `ERP-QA-REMEDIATION-00`
 Date: 2026-06-16
-Status: rendered lazy-route exceptions fixed; workflow probe follow-up remains
+Status: rendered lazy-route exceptions fixed; workflow probes reconciled by `ERP-QA-REMEDIATION-01`
 
 ## Scope And Boundaries
 
@@ -106,17 +106,19 @@ Full rendered QA result:
 
 The prior Inventory `Create Item` modal ReferenceError was fixed during this task. The remaining modal probe failures are label/state follow-ups, not rendered route failures.
 
-## Remaining Workflow Probe Gaps
+## Workflow Probe Follow-Up Status
 
-| Probe | Status |
+`ERP-QA-REMEDIATION-01` reconciled the five remaining workflow probe gaps without backend contract changes.
+
+| Probe | Status after `ERP-QA-REMEDIATION-01` |
 | --- | --- |
-| Subledger `Create Posting Run` | Button not found by existing probe. |
-| AR `Create Customer` | Button not found by existing probe. |
-| Procurement `Create Requisition` | Button not found by existing probe. |
-| Budget `Create Version` | Button not found by existing probe. |
-| Admin `Create Config` | Button not found by existing probe. |
+| Subledger `Create Posting Run` | Button present but intentionally disabled when no selectable unlinked Ready or Skipped source documents exist; helper text added. |
+| AR `Create Customer` | Modal opens with Preview and Commit controls; stable probe metadata added. |
+| Procurement `Create Requisition` | Modal opens with Preview and Commit controls; stable probe metadata added. |
+| Budget `Create Version` | `Create Budget Version` modal opens with Preview and Commit controls; stable probe metadata added. |
+| Admin `Create Config` | Label clarified from generic `Create`; modal opens with Preview and Commit controls; RBAC gate preserved. |
 
-These remain deferred to `ERP-QA-REMEDIATION-01`. No backend contracts or workflow actions were added in this task.
+No backend contracts or workflow actions were added.
 
 ## Validation Results
 
@@ -131,7 +133,7 @@ These remain deferred to `ERP-QA-REMEDIATION-01`. No backend contracts or workfl
 | `npm --prefix app/frontend run check` | Not defined; npm reported missing `check` script. |
 | Vite preview route smoke | Passed all 26 requested routes with HTTP 200 and SPA root. |
 | Focused rendered browser QA | Passed 9 route/viewport checks with 0 failures and 0 console events. |
-| Full rendered browser QA | Passed 78 route/viewport checks with 0 route failures and 0 console events; 5 modal probe gaps remain. |
+| Full rendered browser QA | Passed 78 route/viewport checks with 0 route failures and 0 console events; workflow probes reconciled by `ERP-QA-REMEDIATION-01`. |
 
 `ruff check .` was not run; known unrelated ruff/Python/import findings remain deferred.
 
@@ -140,5 +142,5 @@ These remain deferred to `ERP-QA-REMEDIATION-01`. No backend contracts or workfl
 Recommended next task:
 
 ```text
-ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
+ERP accessibility/focus QA or ERP deployment provisioning after required approvals
 ```

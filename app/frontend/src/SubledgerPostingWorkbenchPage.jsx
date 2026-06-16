@@ -180,6 +180,10 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
     () => readyDocuments.reduce((total, document) => total + Number(document.debit_total || 0), 0),
     [readyDocuments],
   );
+  const canCreatePostingRun = selectableDocuments.length > 0;
+  const createPostingRunDisabledReason = loading
+    ? "Posting run creation is waiting for workbench refresh to finish."
+    : "Posting run creation requires at least one unlinked Ready or Skipped source document.";
 
   function updateFilter(field, value) {
     setFilters((current) => ({ ...current, [field]: value }));
@@ -348,7 +352,15 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
           <button className="control-button compact" disabled={loading} onClick={loadWorkbench} type="button">
             <RefreshCw size={15} /> Refresh
           </button>
-          <button className="control-button compact primary" disabled={loading || selectableDocuments.length === 0} onClick={openCreateModal} type="button">
+          <button
+            aria-label="Create Posting Run"
+            className="control-button compact primary"
+            data-workflow-probe="subledger-create-run"
+            disabled={loading || !canCreatePostingRun}
+            onClick={openCreateModal}
+            title={loading || !canCreatePostingRun ? createPostingRunDisabledReason : "Create Posting Run"}
+            type="button"
+          >
             <ClipboardList size={15} /> Create Posting Run
           </button>
         </div>
@@ -363,6 +375,12 @@ export function SubledgerPostingWorkbenchPage({ onNavigate }) {
       </section>
 
       {message && <StatusNotice title="Workbench status" message={message} />}
+      {!loading && !canCreatePostingRun && (
+        <StatusNotice
+          title="Posting run creation gated"
+          message="No unlinked Ready or Skipped source documents are available. Resolve posting exceptions or clear filters before creating a posting run."
+        />
+      )}
       {errors.length > 0 && <ValidationList errors={errors} />}
 
       <section className="panel">

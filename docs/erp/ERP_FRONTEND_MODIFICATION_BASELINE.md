@@ -603,11 +603,49 @@ Deployment, DNS, `erp.teemails.com` activation, package changes, backend workflo
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted. Generated `metadata/visual_audit/` evidence remained untracked and was not staged.
 
+## ERP-QA-REMEDIATION-01 Workflow Probe Update
+
+Task: `ERP-QA-REMEDIATION-01`
+Date: 2026-06-16
+Status: workflow probe gaps reconciled
+
+`ERP-QA-REMEDIATION-01` resolved or formally classified the five remaining workflow probe gaps after rendered route remediation.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/SubledgerPostingWorkbenchPage.jsx` | Added stable probe metadata and visible helper copy for the intentionally gated `Create Posting Run` state. |
+| `app/frontend/src/AccountsReceivablePage.jsx` | Added stable probe metadata and accessible label for `Create Customer`. |
+| `app/frontend/src/ProcurementPage.jsx` | Added stable probe metadata and accessible label for `Create Requisition`. |
+| `app/frontend/src/BudgetManagementPage.jsx` | Added stable probe metadata and accessible label for `Create Version`. |
+| `app/frontend/src/AdministrationPage.jsx` | Clarified admin create buttons as `Create Config` while preserving RBAC gating. |
+| `docs/erp/ERP_QA_REMEDIATION_01_WORKFLOW_PROBES.md` | Added remediation root cause, validation, and browser QA evidence summary. |
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `..venv\Scripts\python.exe scripts\preflight_check.py` | Failed because `..venv` is not a valid path from this repository. |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette TestClient deprecation warning. |
+| `npm --prefix app/frontend run build` | Passed under Vite 8.0.16; no large chunk warning. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check. |
+| `npm --prefix app/frontend run check` | Not defined; npm reported missing `check` script. |
+| Built Vite preview route smoke | Passed all 26 requested routes with HTTP 200 and SPA root. |
+| Focused rendered browser QA | Passed 15 route/viewport checks and 5 workflow probes. |
+| Full rendered browser QA | Passed 78 route/viewport checks and modal/workflow probes with 0 console events. |
+
+Package files, backend workflow logic, database schema, deployment, DNS, launch links, unrelated ruff findings, and other repositories were not changed.
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted. Generated `metadata/visual_audit/` evidence remained untracked and was not staged.
+
 ## ERP-QA-REMEDIATION-00 Rendered Route Fix Update
 
 Task: `ERP-QA-REMEDIATION-00`
 Date: 2026-06-16
-Status: rendered lazy-route exceptions fixed; workflow probe follow-up remains
+Status: rendered lazy-route exceptions fixed; workflow probe follow-up superseded by `ERP-QA-REMEDIATION-01`
 
 `ERP-QA-REMEDIATION-00` fixed the three blank lazy routes discovered during `ERP-FRONTEND-QA-00` and one additional inventory modal scope issue found during the full rendered rerun.
 
@@ -628,7 +666,7 @@ Browser QA update:
 | --- | --- |
 | Focused rendered browser QA | Passed 9 route/viewport checks for `/finance/cash-management`, `/reporting`, and `/administration/audit-log` with 0 failures and 0 console events. |
 | Full rendered browser QA | Passed 78 route/viewport checks with 0 route failures and 0 console events. |
-| Workflow modal probes | 5 label/state follow-ups remain: Subledger, AR, Procurement, Budget, and Admin. |
+| Workflow modal probes | Initially left 5 label/state follow-ups; closed or classified by `ERP-QA-REMEDIATION-01`. |
 
 Validation update:
 

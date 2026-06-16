@@ -411,14 +411,14 @@ New or updated backlog:
 Recommended next step:
 
 ```text
-ERP-QA-REMEDIATION-00 - Fix rendered lazy route exceptions and rerun browser QA evidence
+ERP-QA-REMEDIATION-00 - Completed rendered lazy route exception remediation
 ```
 
 ## ERP-QA-REMEDIATION-00 Backlog Update
 
 Task: `ERP-QA-REMEDIATION-00`
 Date: 2026-06-16
-Status: rendered route remediation complete; workflow probe follow-up remains
+Status: rendered route remediation complete; workflow probe follow-up superseded by `ERP-QA-REMEDIATION-01`
 
 Completed from the backlog:
 
@@ -434,7 +434,7 @@ Remaining backlog:
 
 | Priority | Item | Class | Notes |
 | --- | --- | --- | --- |
-| 1 | Reconcile remaining workflow modal probe labels/states | `safe_now` | Subledger, AR, Procurement, Budget, and Admin probes still need review. |
+| 1 | Reconcile remaining workflow modal probe labels/states | `safe_now` | Completed by `ERP-QA-REMEDIATION-01`; Subledger is intentionally gated and AR/Procurement/Budget/Admin modal probes pass. |
 | 2 | Commit or archive screenshot binaries only after artifact policy decision | `needs_design_decision` | Current screenshots are local generated evidence and were not staged. |
 | 3 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
 | 4 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing unrelated issues remain outside this frontend QA remediation task. |
@@ -443,5 +443,37 @@ Remaining backlog:
 Recommended next step:
 
 ```text
-ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
+ERP-QA-REMEDIATION-01 - Completed workflow modal probe reconciliation
+```
+
+## ERP-QA-REMEDIATION-01 Backlog Update
+
+Task: `ERP-QA-REMEDIATION-01`
+Date: 2026-06-16
+Status: workflow probe backlog closed
+
+Completed from the backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Reconcile remaining workflow modal probe labels/states | Completed. AR, Procurement, Budget, and Admin modal probes pass; Subledger is intentionally gated by source-document state. |
+| Add stable workflow probe hooks | Added `data-workflow-probe` metadata and accessible labels for the affected frontend actions. |
+| Clarify Admin config create label | Generic per-area `Create` label now reads `Create Config`; RBAC gating remains unchanged. |
+| Clarify Subledger gated state | Disabled `Create Posting Run` state now includes visible helper copy when no selectable source documents exist. |
+| Rerun rendered workflow QA | Focused and full CDP rendered QA pass with 0 route failures, 0 workflow failures, and 0 console events. |
+
+Remaining backlog:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | ERP accessibility/focus QA | `safe_now` | Keyboard traversal and focus-return behavior were not fully automated in this task. |
+| 2 | Screenshot artifact policy | `needs_design_decision` | Generated QA screenshots remain local/untracked evidence. |
+| 3 | ERP deployment provisioning | `needs_auth_or_deployment_approval` | Still blocked by deployment approvals, hosting/DNS/TLS/environment decisions, and production persistence signoff. |
+| 4 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing unrelated issues remain outside this frontend QA remediation task. |
+| 5 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next step:
+
+```text
+ERP accessibility/focus QA or ERP deployment provisioning after required Product/Security/Ops approvals
 ```

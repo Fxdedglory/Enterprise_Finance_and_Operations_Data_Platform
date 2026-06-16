@@ -455,9 +455,17 @@ function AdminConfigSection({ area, busy, canManage, loading, onCreate, onEdit, 
       <div className="module-intro module-intro-actions">
         <p>{area.description}</p>
         <div className="control-grid compact">
-          <button className="control-button compact primary" disabled={busy || !canManage} onClick={() => onCreate(area.key)} type="button">
+          <button
+            aria-label={`Create Config - ${area.title}`}
+            className="control-button compact primary"
+            data-workflow-probe="admin-create-config"
+            disabled={busy || !canManage}
+            onClick={() => onCreate(area.key)}
+            title={canManage ? `Create Config - ${area.title}` : "Configuration commits require System Admin or ERP Admin"}
+            type="button"
+          >
             <Plus size={16} />
-            <span>Create</span>
+            <span>Create Config</span>
           </button>
           <button className="control-button compact" disabled={loading} onClick={onRefresh} type="button">
             <RefreshCw size={16} />
