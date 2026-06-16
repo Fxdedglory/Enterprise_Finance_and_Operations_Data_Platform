@@ -171,3 +171,17 @@ Recommended next work:
 2. ERP deployment provisioning only after hosting, DNS, TLS, persistence/environment, and owner approvals.
 3. Site-wide follow-up only after ERP launch activation is explicitly approved.
 4. Browser DOM QA or screenshot evidence workflow after Product approves tooling and artifact policy.
+
+## ERP-FRONTEND-QA-00 Evidence Update
+
+Browser/CDP QA captured desktop, tablet, and mobile screenshots for all 26 requested routes. The FE-02 mobile dense-table/card treatment passed on rendered routes: no page-level horizontal overflow was detected and no visible raw JSON samples were found.
+
+Responsive QA is blocked for three routes because they render blank at all captured viewports:
+
+| Route | Mobile/tablet/desktop result | Runtime evidence |
+| --- | --- | --- |
+| `/finance/cash-management` | Blank page. | `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
+| `/reporting` | Blank page. | `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
+| `/administration/audit-log` | Blank page. | `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+
+Generated screenshots remain local under `metadata/visual_audit/erp/frontend_qa/current/` and were not staged. Deployment, DNS, launch-link activation, package changes, and unrelated ruff fixes were not performed.

@@ -378,3 +378,38 @@ Recommended next step:
 ```text
 ERP frontend route split performance track can pause; proceed to visual QA evidence, deployment provisioning, or site-wide follow-up when approved.
 ```
+
+## ERP-FRONTEND-QA-00 Backlog Update
+
+Task: `ERP-FRONTEND-QA-00`
+Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
+Status: QA evidence captured; remediation required
+
+Completed from the backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Browser DOM QA or screenshot evidence workflow | Completed with installed Chrome through CDP, without adding Playwright or other browser dependencies. |
+| Screenshot evidence index | Added `docs/erp/ERP_FRONTEND_SCREENSHOT_EVIDENCE_INDEX.md`; generated local screenshots are under `metadata/visual_audit/erp/frontend_qa/current/`. |
+| Route matrix | Added `docs/erp/ERP_FRONTEND_QA_ROUTE_MATRIX.md` for all 26 requested routes. |
+| Manual browser QA checklist | Added `docs/erp/ERP_FRONTEND_MANUAL_BROWSER_QA.md` with the 20 requested QA areas. |
+
+New or updated backlog:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Fix blank Cash Management lazy route | `safe_now` | Browser QA found `ReferenceError: vendorCurrencies is not defined` in `CashManagementPage.jsx`; route blanks across desktop/tablet/mobile. |
+| 2 | Fix blank Financial Reporting lazy route | `safe_now` | Browser QA found `ReferenceError: vendorCurrencies is not defined` in `FinancialReportingPage.jsx`; route blanks across desktop/tablet/mobile. |
+| 3 | Fix blank Audit Log lazy route | `safe_now` | Browser QA found `ReferenceError: CheckCircle2 is not defined` in `AuditLogPage.jsx`; route blanks across desktop/tablet/mobile. |
+| 4 | Reconcile workflow modal probe labels/states | `safe_now` | GL and AP representative modals pass; Subledger, AR, Procurement, Inventory, Budget, and Admin probes require review. |
+| 5 | Rerun browser/CDP route QA after remediation | `safe_now` | Build and HTTP route smoke pass, but rendered browser evidence must be clean before deployment readiness. |
+| 6 | Commit or archive screenshot binaries only after artifact policy decision | `needs_design_decision` | Current screenshots are local generated evidence and were not staged. |
+| 7 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 8 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing unrelated issues remain outside this frontend QA evidence task. |
+| 9 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next step:
+
+```text
+ERP-QA-REMEDIATION-00 - Fix rendered lazy route exceptions and rerun browser QA evidence
+```

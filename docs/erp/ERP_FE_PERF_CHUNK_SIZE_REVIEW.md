@@ -373,3 +373,24 @@ Improvement:
 | Largest JS gzip | 123.75 kB | 102.19 kB | -21.56 kB |
 
 The Vite large chunk warning is eliminated. Remaining performance follow-up should focus on monitoring future bundle growth and splitting simulator routes only if the warning returns.
+
+## ERP-FRONTEND-QA-00 Lazy Route Evidence Update
+
+The `ERP-FRONTEND-QA-00` browser/CDP pass confirmed that the build still emits lazy chunks and the Vite large chunk warning remains eliminated:
+
+```text
+dist/assets/index-CMZKfj5I.js                                      388.70 kB | gzip: 102.19 kB
+dist/assets/CashManagementPage-CmVU7mPj.js                          26.17 kB | gzip:   5.61 kB
+dist/assets/AuditLogPage-BZKoj_iw.js                                 7.11 kB | gzip:   1.83 kB
+dist/assets/FinancialReportingPage-D0wJk8-8.js                     108.50 kB | gzip:  13.46 kB
+```
+
+However, rendered browser QA found lazy-route runtime failures that HTTP route smoke did not catch:
+
+| Route | Lazy module result | Runtime evidence |
+| --- | --- | --- |
+| `/finance/cash-management` | Blank page across all viewports. | `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
+| `/reporting` | Blank page across all viewports. | `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
+| `/administration/audit-log` | Blank page across all viewports. | `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+
+Performance acceptance should remain paused at "build warning eliminated, rendered lazy-route remediation required" until these exceptions are fixed and screenshot QA is rerun.

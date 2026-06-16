@@ -163,3 +163,15 @@ Current status:
 - Remaining embedded simulator pages can stay in `App.jsx` unless new performance evidence shows they should be split.
 - Manual browser DOM/screenshot QA remains pending by approved evidence policy.
 - Production deployment, DNS, TLS, SSO, durable production persistence, and `erp.teemails.com` activation remain outside this frontend performance track.
+
+## ERP-FRONTEND-QA-00 Rendered Lazy Route Follow-Up
+
+Browser/CDP QA has now been run for the PERF-04 lazy-route baseline. Mechanical build and HTTP route smoke remain green, but rendered route evidence found three runtime failures:
+
+| Route | PERF split relationship | Browser result | Runtime evidence |
+| --- | --- | --- | --- |
+| `/finance/cash-management` | Split in `ERP-FE-PERF-03`, verified after PERF-04. | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
+| `/reporting` | Split in `ERP-FE-PERF-01`, verified after PERF-04. | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
+| `/administration/audit-log` | Split in `ERP-FE-PERF-04`. | Blank page across desktop/tablet/mobile. | `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+
+The Vite large chunk warning remains eliminated, but PERF-04 should now carry a rendered-browser remediation follow-up before ERP deployment provisioning or launch activation proceeds.

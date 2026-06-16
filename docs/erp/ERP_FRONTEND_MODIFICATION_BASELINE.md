@@ -558,3 +558,47 @@ Validation update:
 | Local Vite preview route smoke | Passed for all ERP and simulator routes listed in this baseline. |
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted.
+
+## ERP-FRONTEND-QA-00 Browser Evidence Update
+
+Task: `ERP-FRONTEND-QA-00`
+Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
+Status: browser QA evidence captured; remediation required before deployment readiness
+
+New QA documentation:
+
+| File | Purpose |
+| --- | --- |
+| `docs/erp/ERP_FRONTEND_QA_ROUTE_MATRIX.md` | Route-by-route expected behavior, evidence status, and blockers. |
+| `docs/erp/ERP_FRONTEND_MANUAL_BROWSER_QA.md` | Manual/CDP browser QA checklist, findings, validation results, and next step. |
+| `docs/erp/ERP_FRONTEND_SCREENSHOT_EVIDENCE_INDEX.md` | Screenshot inventory for generated local browser evidence. |
+
+Evidence capture:
+
+| Item | Result |
+| --- | --- |
+| Browser plugin | Not available; installed Chrome was used through CDP. |
+| Evidence path | `metadata/visual_audit/erp/frontend_qa/current/`. |
+| Route/viewport checks | 78 checks across 26 routes and desktop/tablet/mobile viewports. |
+| Screenshots generated | 86 local PNG screenshots. |
+| Raw JSON audit | Passed for rendered route/modal text; no standalone visible JSON samples found. |
+| Rendered route failures | `/finance/cash-management`, `/reporting`, and `/administration/audit-log` rendered blank across all three viewports. |
+| Runtime findings | `vendorCurrencies is not defined` in `CashManagementPage.jsx` and `FinancialReportingPage.jsx`; `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `..\.venv\Scripts\python.exe scripts\preflight_check.py` | Failed because parent `..\.venv` path does not exist from this repo. |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette deprecation warning. |
+| `npm --prefix app/frontend run build` | Passed under Vite 8.0.16; no large chunk warning. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check. |
+| `npm --prefix app/frontend run check` | Not defined; npm reported missing `check` script. |
+| Local Vite preview route smoke | Passed for all 26 requested routes with HTTP 200 and SPA root. |
+| Browser/CDP rendered route QA | Failed on the three blank lazy routes listed above. |
+
+Deployment, DNS, `erp.teemails.com` activation, package changes, backend workflow logic changes, database schema changes, unrelated ruff fixes, and cross-repository changes were not performed.
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted. Generated `metadata/visual_audit/` evidence remained untracked and was not staged.

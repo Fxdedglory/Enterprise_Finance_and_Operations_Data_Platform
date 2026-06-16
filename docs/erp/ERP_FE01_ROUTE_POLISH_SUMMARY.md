@@ -164,3 +164,15 @@ Recommended next work:
 3. `ERP-FE-03`: deeper workflow modal consistency after route polish stabilizes.
 4. ERP deployment provisioning only after hosting, DNS, TLS, persistence/environment, and owner approvals.
 5. Site-wide follow-up only after ERP launch activation is explicitly approved.
+
+## ERP-FRONTEND-QA-00 Evidence Update
+
+Browser/CDP QA added route and screenshot evidence for the FE-01 polished surfaces. Most FE-01 route-context, table, status, and disabled-launch shell behavior remains visible on rendered routes, but QA found three rendered lazy-route failures after the later performance splits:
+
+| Route | Result | Evidence |
+| --- | --- | --- |
+| `/finance/cash-management` | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
+| `/reporting` | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
+| `/administration/audit-log` | Blank page across desktop/tablet/mobile. | `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+
+GL and AP representative Preview-to-Commit modal evidence passed. Several other workflow probes need label/state review. Deployment, DNS, launch-link activation, package changes, and unrelated ruff fixes were not performed.
