@@ -129,6 +129,7 @@ export function CashManagementPage({
   cashPositionLoading,
   cashPositionReport,
   fiscalPeriods,
+  vendorCurrencies,
   onBankAccountFormChange,
   onBankAccountStatusChange,
   onBankStatementAction,

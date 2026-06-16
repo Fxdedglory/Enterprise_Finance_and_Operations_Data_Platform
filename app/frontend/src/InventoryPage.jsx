@@ -1,5 +1,14 @@
 import { Archive, Ban, CheckCircle2, ClipboardCheck, ClipboardList, Edit3, Eye, FileOutput, Lock, Play, Plus, RefreshCw, Save, X } from "lucide-react";
 
+const adjustmentDirections = ["Increase", "Decrease"];
+const cycleCountTypes = ["Cycle", "Full", "Spot", "ABC"];
+const inventoryTransactionTypes = ["Receipt", "Issue", "Transfer", "Adjustment"];
+const itemStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
+const itemTypes = ["Inventory", "Non-Inventory", "Service", "Consumable"];
+const itemValuationMethods = ["Standard Cost", "Average Cost", "FIFO"];
+const warehouseStatuses = ["Draft", "Active", "Blocked", "Inactive", "Retired"];
+const warehouseTypes = ["Main", "Distribution", "Production", "Quarantine", "Service", "Virtual"];
+
 function formatNumber(value) {
   return Number(value ?? 0).toLocaleString();
 }

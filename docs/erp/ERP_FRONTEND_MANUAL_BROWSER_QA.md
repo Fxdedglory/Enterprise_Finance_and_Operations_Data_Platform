@@ -2,7 +2,18 @@
 
 Task: `ERP-FRONTEND-QA-00`
 Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
-Status: manual/CDP browser QA evidence captured; remediation required
+Status: rendered route remediation complete; workflow probe follow-up remains
+
+## ERP-QA-REMEDIATION-00 Update
+
+`ERP-QA-REMEDIATION-00` fixed the three blank lazy routes identified below and reran focused and full Chrome/CDP browser QA.
+
+| Evidence | Result |
+| --- | --- |
+| Focused browser QA | `/finance/cash-management`, `/reporting`, and `/administration/audit-log` passed desktop/tablet/mobile checks with 0 failures and 0 console events. |
+| Full rendered browser QA | 78 route/viewport checks passed with 0 route failures and 0 console events. |
+| Inventory modal probe | Prior `itemTypes` ReferenceError fixed. |
+| Remaining modal probes | 5 label/state follow-ups remain: Subledger, AR, Procurement, Budget, and Admin. |
 
 ## QA Environment
 
@@ -11,8 +22,8 @@ Status: manual/CDP browser QA evidence captured; remediation required
 | Repository | `E:\Enterprise_Finance_and_Operations_Data_Platform` |
 | Browser plugin | Not available. |
 | Browser fallback | Installed Chrome through CDP. |
-| Frontend | `http://127.0.0.1:5295` Vite dev server. |
-| Backend | `http://127.0.0.1:8035` FastAPI dev server. |
+| Frontend | Original QA used `http://127.0.0.1:5295`; remediation rerun used `http://127.0.0.1:5298`. |
+| Backend | Original QA used `http://127.0.0.1:8035`; remediation rerun used `http://127.0.0.1:8037`. |
 | Viewports | Desktop `1440x1000`, tablet `820x1180`, mobile `390x844`. |
 | Evidence directory | `metadata/visual_audit/erp/frontend_qa/current/` |
 | Manifest | `metadata/visual_audit/erp/frontend_qa/current/manifest.json` |
@@ -22,55 +33,55 @@ Generated screenshot metadata is local evidence output and was not staged. No he
 
 ## Findings
 
-| Severity | Finding | Evidence | Recommended owner |
+| Severity | Finding | Evidence | Status |
 | --- | --- | --- | --- |
-| High | `/finance/cash-management` renders a blank page across desktop, tablet, and mobile. | Screenshots `erp-finance-cash-management-*`; console `ReferenceError: vendorCurrencies is not defined` in `CashManagementPage.jsx`. | ERP frontend remediation |
-| High | `/reporting` renders a blank page across desktop, tablet, and mobile. | Screenshots `erp-reporting-*`; console `ReferenceError: vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. | ERP frontend remediation |
-| High | `/administration/audit-log` renders a blank page across desktop, tablet, and mobile. | Screenshots `erp-administration-audit-log-*`; console `ReferenceError: CheckCircle2 is not defined` in `AuditLogPage.jsx`. | ERP frontend remediation |
-| Medium | Several workflow probes did not find/open expected modal actions. | `modal-subledger-create-run-desktop.png`, `modal-ar-create-customer-desktop.png`, `modal-procurement-create-requisition-desktop.png`, `modal-inventory-create-item-desktop.png`, `modal-budget-create-version-desktop.png`, `modal-admin-create-config-desktop.png`. | ERP frontend/manual workflow QA |
+| High | `/finance/cash-management` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-finance-cash-management-*`; console `ReferenceError: vendorCurrencies is not defined` in `CashManagementPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
+| High | `/reporting` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-reporting-*`; console `ReferenceError: vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
+| High | `/administration/audit-log` originally rendered a blank page across desktop, tablet, and mobile. | Screenshots `erp-administration-audit-log-*`; console `ReferenceError: CheckCircle2 is not defined` in `AuditLogPage.jsx`. | Fixed in `ERP-QA-REMEDIATION-00`. |
+| Medium | Five workflow probes did not find/open expected modal actions. | `modal-subledger-create-run-desktop.png`, `modal-ar-create-customer-desktop.png`, `modal-procurement-create-requisition-desktop.png`, `modal-budget-create-version-desktop.png`, `modal-admin-create-config-desktop.png`. | Follow-up in `ERP-QA-REMEDIATION-01`. |
 
 ## Checklist
 
 | # | Area | Expected evidence | Result | Notes |
 | ---: | --- | --- | --- | --- |
-| 1 | Shell/navigation | App shell, sidebar, topbar, route context, and nav groups render without blank shell. | Fail | 23 of 26 routes render; 3 lazy routes blank the app root. |
-| 2 | Route headers and module context | Each route shows meaningful heading/context. | Fail | Missing on cash management, reporting, and audit log due runtime exceptions. |
+| 1 | Shell/navigation | App shell, sidebar, topbar, route context, and nav groups render without blank shell. | Pass | Full rendered rerun passed 78 route/viewport checks. |
+| 2 | Route headers and module context | Each route shows meaningful heading/context. | Pass | Cash Management, Financial Reporting, and Audit Log now render headings after remediation. |
 | 3 | Production-disabled messaging | ERP launch remains disabled and no `erp.teemails.com` activation is introduced. | Pass | Dashboard/module routes keep disabled-state messaging; no deployment performed. |
-| 4 | Dense tables and workbenches | Tables remain readable, wrapped, or horizontally contained. | Pass with exceptions | Passing rendered routes show no page-level horizontal overflow; failed routes could not be assessed. |
-| 5 | Mobile responsive layout | Header, nav, chips, action bars, tables, and cards stack at mobile width. | Pass with exceptions | Passing routes render at `390x844`; failed routes blank on mobile. |
+| 4 | Dense tables and workbenches | Tables remain readable, wrapped, or horizontally contained. | Pass | Full rendered rerun found no page-level horizontal overflow on captured routes. |
+| 5 | Mobile responsive layout | Header, nav, chips, action bars, tables, and cards stack at mobile width. | Pass | Full rendered rerun passed at `390x844` after lazy-route remediation. |
 | 6 | General Ledger workflows | GL tables render and create journal modal exposes Preview and Commit. | Pass | `Create Journal Entry` modal captured with Preview and Commit controls. |
 | 7 | Subledger posting workflows | Workbench renders and posting run workflow is findable/openable when eligible. | Follow-up | Route renders; probe did not find `Create Posting Run`. |
 | 8 | AP/AR workflows | AP and AR routes render; create/edit workflows are visible. | Pass with follow-up | AP Create Vendor passes; AR create customer probe did not find a button. |
 | 9 | Procurement and receiving workflows | Procurement route renders and receiving/requisition workflows remain visible. | Follow-up | Route renders; `Create Requisition` probe did not find a button. |
-| 10 | Inventory and fixed asset workflows | Inventory/fixed assets routes render and lifecycle workflows are usable. | Pass with follow-up | Fixed Assets renders; Inventory `Create Item` button clicked but no modal detected. |
-| 11 | Cash management and bank reconciliation workflows | Cash management route renders bank/reconciliation content. | Fail | Cash route is blank due `vendorCurrencies` runtime exception. |
+| 10 | Inventory and fixed asset workflows | Inventory/fixed assets routes render and lifecycle workflows are usable. | Pass | Fixed Assets renders; Inventory `Create Item` probe no longer fails after inventory option lists were localized. |
+| 11 | Cash management and bank reconciliation workflows | Cash management route renders bank/reconciliation content. | Pass | `vendorCurrencies` scope fixed; route renders across desktop/tablet/mobile. |
 | 12 | Budget and forecast workflows | Budget/forecast routes render planning views and workflows. | Pass with follow-up | Both routes render; Budget create-version probe did not find a button. |
-| 13 | Reporting and exports | Reporting route renders close/reporting content; Exports route renders export evidence. | Fail | Exports passes; Reporting route is blank due `vendorCurrencies` runtime exception. |
-| 14 | Administration, RBAC, and audit log | Admin/RBAC and audit ledger render. | Fail | Administration route passes; Audit Log route is blank due missing `CheckCircle2`. |
+| 13 | Reporting and exports | Reporting route renders close/reporting content; Exports route renders export evidence. | Pass | Static reporting option lists localized; route renders across desktop/tablet/mobile. |
+| 14 | Administration, RBAC, and audit log | Admin/RBAC and audit ledger render. | Pass | `CheckCircle2` import fixed; Audit Log route renders across desktop/tablet/mobile. |
 | 15 | Modal Preview to Commit clarity | Representative modals show Preview and Commit controls. | Pass with follow-up | GL and AP pass; remaining probes require label/state review. |
-| 16 | Status badge consistency | Status indicators render consistently on module and simulator routes. | Pass with exceptions | Passing routes show status indicators; failed routes could not be assessed. |
-| 17 | Loading/empty/error states | Routes avoid stale loading, hidden errors, or raw browser error overlays. | Fail | Failed routes blank without visible user-facing error or boundary. |
+| 16 | Status badge consistency | Status indicators render consistently on module and simulator routes. | Pass | Full rendered rerun found remediated route status indicators visible. |
+| 17 | Loading/empty/error states | Routes avoid stale loading, hidden errors, or raw browser error overlays. | Pass | Full rendered rerun found 0 route failures and 0 console events. |
 | 18 | Keyboard/focus/disabled states | Visible controls remain focusable and disabled states are not hidden. | Follow-up | No automated focus traversal was added; disabled launch state remains visible. |
 | 19 | No raw JSON visible to normal users | No standalone raw JSON or `[object Object]` appears in rendered body/modal text. | Pass | Refined text audit found no visible raw JSON samples on rendered routes/modals. |
-| 20 | Lazy route/module loading behavior | Lazy chunks load and render after route navigation. | Fail | Three lazy route modules throw runtime exceptions despite HTTP route smoke passing. |
+| 20 | Lazy route/module loading behavior | Lazy chunks load and render after route navigation. | Pass | Focused and full rendered reruns passed after route-module scope fixes. |
 
 ## Responsive QA Summary
 
 | Behavior | Result |
 | --- | --- |
-| Route header stacking | Pass on rendered routes; not assessable on blank routes. |
+| Route header stacking | Pass after remediation rerun. |
 | Module chip wrapping | Pass on rendered routes. |
 | Action-bar wrapping | Pass on rendered routes. |
 | Mobile table/card behavior | Pass on rendered routes; no page-level horizontal overflow detected. |
 | Modal body scroll | Pass for GL/AP representative modals; other modal probes require follow-up. |
-| Workflow panel readability | Pass on rendered routes; failed lazy routes block cash/report/audit assessment. |
-| Planning/report/export cards | Budget, Forecast, and Exports render; Reporting fails. |
-| Admin/audit table usability | Administration renders; Audit Log fails. |
+| Workflow panel readability | Pass on rendered routes, including remediated cash/report/audit pages. |
+| Planning/report/export cards | Budget, Forecast, Reporting, and Exports render. |
+| Admin/audit table usability | Administration and Audit Log render after remediation. |
 | No horizontal page overflow | Pass for captured rendered routes. |
 
 ## Performance/Lazy-Route QA Summary
 
-The production build still passes under Vite 8.0.16 and emits lazy chunks without the previous Vite large chunk warning. However, browser QA found runtime failures in three lazy route modules. This means build and HTTP smoke are insufficient evidence for deployment readiness until rendered lazy-route QA is rerun after remediation.
+The production build still passes under Vite 8.0.16 and emits lazy chunks without the previous Vite large chunk warning. Browser QA was rerun after remediation and now reports 0 rendered route failures. Build and HTTP smoke remain necessary but are no longer the only evidence for these three routes.
 
 ## Validation Results
 
@@ -84,16 +95,16 @@ The production build still passes under Vite 8.0.16 and emits lazy chunks withou
 | `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check: `app.backend.main:app`. |
 | `npm --prefix app/frontend run check` | Failed as expected: no `check` script is defined. |
 | Local Vite preview route smoke | Passed for all 26 requested routes with HTTP 200 and SPA root. |
-| Browser/CDP route QA | Failed on 3 rendered routes and 6 modal probes. |
+| Browser/CDP route QA | Remediation rerun passed all rendered routes; 5 modal probe gaps remain. |
 
 `ruff check .` was not run for this QA documentation task; known unrelated ruff/Python/import issues remain carried forward and were not fixed.
 
 ## QA Decision
 
-The frontend is mechanically buildable and testable, but rendered QA is not clean. Do not treat ERP as deployment-ready until the blank lazy routes are fixed and the modal-probe follow-ups are either remediated or documented as intentionally gated workflow states.
+The rendered lazy-route exceptions are fixed. Do not treat ERP as fully deployment-ready until the five remaining modal-probe follow-ups are reconciled and the broader deployment approval gates are satisfied.
 
 Recommended next step:
 
 ```text
-ERP-QA-REMEDIATION-00 - Fix rendered lazy route exceptions and rerun browser QA evidence
+ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
 ```

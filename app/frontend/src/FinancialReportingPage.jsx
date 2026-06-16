@@ -19,6 +19,24 @@ const emptyFinancialCloseDashboard = {
   generated_at: "",
 };
 
+const arAgingBuckets = ["Current", "1-30", "31-60", "61-90", "Over 90"];
+const apPaymentStatuses = ["Not Scheduled", "Payment Scheduled", "Paid"];
+const bankAccountStatuses = ["Draft", "Active", "Inactive", "Closed"];
+const cashFlowSections = ["Operating Activities", "Investing Activities", "Financing Activities", "Unclassified Cash Activity"];
+const chartAccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"];
+const customerCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const customerStatuses = ["Draft", "Active", "Credit Hold", "Blocked", "Inactive"];
+const fixedAssetDepreciationMethods = ["Straight Line", "None"];
+const fixedAssetDisposalMethods = ["Sale", "Scrap", "Donation", "Retirement", "Trade-In", "Loss/Theft", "Other"];
+const fixedAssetLifecycleStatuses = ["Draft", "Pending Approval", "Approved", "Posted", "Rejected", "Voided"];
+const fixedAssetStatuses = ["Draft", "Active", "Impaired", "Retired", "Disposed"];
+const fixedAssetTypes = ["Equipment", "Vehicle", "Furniture", "Building", "Leasehold Improvement", "Software", "Other"];
+const itemTypes = ["Inventory", "Non-Inventory", "Service", "Consumable"];
+const itemValuationMethods = ["Standard Cost", "Average Cost", "FIFO"];
+const journalEntryStatuses = ["Draft", "Pending Approval", "Approved", "Rejected", "Posted", "Voided"];
+const vendorCurrencies = ["USD", "CAD", "EUR", "GBP", "JPY"];
+const vendorStatuses = ["Draft", "Active", "On Hold", "Blocked", "Inactive"];
+
 function formatNumber(value) {
   return Number(value ?? 0).toLocaleString();
 }

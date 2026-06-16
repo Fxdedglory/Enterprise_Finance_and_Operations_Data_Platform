@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, RefreshCw, X } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, RefreshCw, X } from "lucide-react";
 
 function statusToken(value) {
   return String(value || "unknown")

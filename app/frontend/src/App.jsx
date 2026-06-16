@@ -9143,6 +9143,7 @@ function App() {
             cashPositionLoading={cashPositionLoading}
             cashPositionReport={cashPositionReport}
             fiscalPeriods={fiscalPeriods}
+            vendorCurrencies={vendorCurrencies}
             onBankAccountFormChange={updateBankAccountForm}
             onBankAccountStatusChange={openBankAccountStatus}
             onCashLedgerEntryAction={openCashLedgerEntryAction}

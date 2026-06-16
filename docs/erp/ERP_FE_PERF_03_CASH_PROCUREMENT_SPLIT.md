@@ -155,3 +155,17 @@ Likely scope:
 - Keep API state and workflow commit handlers in `App.jsx` unless a deeper state-management decision is approved.
 
 Production deployment, DNS, TLS, SSO, durable production persistence, and `erp.teemails.com` activation remain outside this frontend performance track.
+
+## ERP-QA-REMEDIATION-00 Cash Management Follow-Up
+
+The `/finance/cash-management` lazy route split from `ERP-FE-PERF-03` was retested after browser QA found a rendered `vendorCurrencies is not defined` exception. `ERP-QA-REMEDIATION-00` passed `vendorCurrencies` from `App.jsx` into `CashManagementPage.jsx` while preserving state ownership and API callbacks in `App.jsx`.
+
+Remediation result:
+
+| Check | Result |
+| --- | --- |
+| Focused `/finance/cash-management` desktop/tablet/mobile QA | Passed; `Cash Management` heading rendered on all three viewports. |
+| Full rendered QA rerun | Passed with 0 route failures and 0 console events. |
+| Package/backend/deployment boundaries | Preserved; no package files, backend workflow logic, schema, DNS, or launch links changed. |
+
+The Procurement route from this split continues to render; its remaining follow-up is the `Create Requisition` modal probe label/state review in `ERP-QA-REMEDIATION-01`.

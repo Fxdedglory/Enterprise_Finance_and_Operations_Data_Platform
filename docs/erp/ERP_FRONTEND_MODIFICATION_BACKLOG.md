@@ -413,3 +413,35 @@ Recommended next step:
 ```text
 ERP-QA-REMEDIATION-00 - Fix rendered lazy route exceptions and rerun browser QA evidence
 ```
+
+## ERP-QA-REMEDIATION-00 Backlog Update
+
+Task: `ERP-QA-REMEDIATION-00`
+Date: 2026-06-16
+Status: rendered route remediation complete; workflow probe follow-up remains
+
+Completed from the backlog:
+
+| Backlog item | Completion notes |
+| --- | --- |
+| Fix blank Cash Management lazy route | Fixed by passing `vendorCurrencies` from `App.jsx` into `CashManagementPage.jsx`. |
+| Fix blank Financial Reporting lazy route | Fixed by localizing static report filter option lists in `FinancialReportingPage.jsx`. |
+| Fix blank Audit Log lazy route | Fixed by importing `CheckCircle2` in `AuditLogPage.jsx`. |
+| Rerun browser/CDP route QA after remediation | Focused QA passed 9 route/viewport checks; full rendered QA passed 78 route/viewport checks with 0 route failures and 0 console events. |
+| Fix inventory modal runtime exception | Fixed by localizing inventory option lists in `InventoryPage.jsx`; prior `itemTypes` ReferenceError no longer appears in full QA. |
+
+Remaining backlog:
+
+| Priority | Item | Class | Notes |
+| --- | --- | --- | --- |
+| 1 | Reconcile remaining workflow modal probe labels/states | `safe_now` | Subledger, AR, Procurement, Budget, and Admin probes still need review. |
+| 2 | Commit or archive screenshot binaries only after artifact policy decision | `needs_design_decision` | Current screenshots are local generated evidence and were not staged. |
+| 3 | Activate `https://erp.teemails.com` launcher behavior | `needs_auth_or_deployment_approval` | Still blocked by hosting, DNS, TLS, health checks, environment/persistence approval, and Product/Security/Ops signoff. |
+| 4 | Fix unrelated ruff/Python/import baseline issues | `defer` | Existing unrelated issues remain outside this frontend QA remediation task. |
+| 5 | Use or commit `erp_data_expansion_result.md` | `blocked_by_dirty_worktree` | Protected untracked local evidence file remains out of scope. |
+
+Recommended next step:
+
+```text
+ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
+```

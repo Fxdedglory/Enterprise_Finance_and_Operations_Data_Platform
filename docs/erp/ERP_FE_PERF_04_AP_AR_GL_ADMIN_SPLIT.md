@@ -164,14 +164,17 @@ Current status:
 - Manual browser DOM/screenshot QA remains pending by approved evidence policy.
 - Production deployment, DNS, TLS, SSO, durable production persistence, and `erp.teemails.com` activation remain outside this frontend performance track.
 
-## ERP-FRONTEND-QA-00 Rendered Lazy Route Follow-Up
+## ERP-FRONTEND-QA-00 Rendered Lazy Route Follow-Up And ERP-QA-REMEDIATION-00 Resolution
 
-Browser/CDP QA has now been run for the PERF-04 lazy-route baseline. Mechanical build and HTTP route smoke remain green, but rendered route evidence found three runtime failures:
+Browser/CDP QA for the PERF-04 lazy-route baseline initially found three runtime failures. `ERP-QA-REMEDIATION-00` fixed those rendered route exceptions and one additional inventory modal scope issue found during the full rerun.
 
-| Route | PERF split relationship | Browser result | Runtime evidence |
+| Route or probe | PERF split relationship | Initial browser result | Remediation result |
 | --- | --- | --- | --- |
-| `/finance/cash-management` | Split in `ERP-FE-PERF-03`, verified after PERF-04. | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
-| `/reporting` | Split in `ERP-FE-PERF-01`, verified after PERF-04. | Blank page across desktop/tablet/mobile. | `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
-| `/administration/audit-log` | Split in `ERP-FE-PERF-04`. | Blank page across desktop/tablet/mobile. | `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+| `/finance/cash-management` | Split in `ERP-FE-PERF-03`, verified after PERF-04. | Blank page across desktop/tablet/mobile; `vendorCurrencies is not defined` in `CashManagementPage.jsx`. | Passed after `vendorCurrencies` was supplied to the lazy route. |
+| `/reporting` | Split in `ERP-FE-PERF-01`, verified after PERF-04. | Blank page across desktop/tablet/mobile; `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. | Passed after report filter option lists were localized in `FinancialReportingPage.jsx`. |
+| `/administration/audit-log` | Split in `ERP-FE-PERF-04`. | Blank page across desktop/tablet/mobile; `CheckCircle2 is not defined` in `AuditLogPage.jsx`. | Passed after `CheckCircle2` was imported in `AuditLogPage.jsx`. |
+| Inventory `Create Item` modal probe | Split in `ERP-FE-PERF-02`, verified after PERF-04. | Full QA rerun exposed a route-module option-list scope issue. | Passed after inventory option lists were localized in `InventoryPage.jsx`. |
 
-The Vite large chunk warning remains eliminated, but PERF-04 should now carry a rendered-browser remediation follow-up before ERP deployment provisioning or launch activation proceeds.
+Focused remediation QA passed 9 route/viewport checks with 0 failures and 0 console events. Full rendered QA passed 78 route/viewport checks with 0 route failures and 0 console events. The Vite large chunk warning remains eliminated.
+
+The remaining follow-up is limited to the five workflow modal probe label/state gaps in `ERP-QA-REMEDIATION-01`.

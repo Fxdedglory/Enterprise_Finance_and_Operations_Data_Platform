@@ -158,3 +158,17 @@ Likely scope:
 - Keep API state and workflow commit handlers in `App.jsx` unless a deeper state-management decision is approved.
 
 Production deployment, DNS, TLS, SSO, durable production persistence, and `erp.teemails.com` activation remain outside this frontend performance track.
+
+## ERP-QA-REMEDIATION-00 Reporting Follow-Up
+
+The `/reporting` lazy route split from `ERP-FE-PERF-01` was retested after browser QA found a rendered `vendorCurrencies is not defined` exception. `ERP-QA-REMEDIATION-00` localized the report filter option lists inside `FinancialReportingPage.jsx` and removed stale prop shadowing.
+
+Remediation result:
+
+| Check | Result |
+| --- | --- |
+| Focused `/reporting` desktop/tablet/mobile QA | Passed; `Financial Reporting` heading rendered on all three viewports. |
+| Full rendered QA rerun | Passed with 0 route failures and 0 console events. |
+| Package/backend/deployment boundaries | Preserved; no package files, backend workflow logic, schema, DNS, or launch links changed. |
+
+Remaining follow-up is limited to non-reporting workflow modal probe label/state reconciliation in `ERP-QA-REMEDIATION-01`.

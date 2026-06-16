@@ -2,7 +2,7 @@
 
 Task: `ERP-FRONTEND-QA-00`
 Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
-Status: browser QA evidence captured; remediation required for 3 rendered routes
+Status: rendered route exceptions remediated by `ERP-QA-REMEDIATION-00`; workflow probe follow-up remains
 
 ## Scope And Boundaries
 
@@ -49,24 +49,25 @@ Capture method:
 | Item | Result |
 | --- | --- |
 | Browser plugin | Not available in this session. |
-| Browser fallback | Installed Chrome through CDP on `http://127.0.0.1:9235`. |
-| Frontend under test | Vite dev server at `http://127.0.0.1:5295`. |
-| Backend for app data | FastAPI dev server at `http://127.0.0.1:8035`. |
+| Browser fallback | Installed Chrome through CDP; remediation rerun used `http://127.0.0.1:9237`. |
+| Frontend under test | Original QA used `http://127.0.0.1:5295`; remediation rerun used `http://127.0.0.1:5298`. |
+| Backend for app data | Original QA used `http://127.0.0.1:8035`; remediation rerun used `http://127.0.0.1:8037`. |
 | Viewports | Desktop `1440x1000`, tablet `820x1180`, mobile `390x844`. |
 | Route/viewport checks | 78 checks across 26 routes and 3 viewports. |
 | Screenshots captured | 86 PNG files. |
 | Visible raw JSON check | Passed for rendered content; no route or modal had standalone visible JSON samples. |
 | Page-level horizontal overflow | Passed for captured routes. |
 | Framework overlay check | No Vite/framework overlay was visible. |
-| Rendered route failures | 9 failures: 3 routes failed on desktop, tablet, and mobile. |
+| Original rendered route failures | 9 failures: 3 routes failed on desktop, tablet, and mobile during QA-00. |
+| Remediation rendered route failures | 0 failures after `ERP-QA-REMEDIATION-00` focused and full CDP reruns. |
 
 Critical rendered findings:
 
 | Route | User-visible result | Console/runtime evidence | Status |
 | --- | --- | --- | --- |
-| `/finance/cash-management` | Blank page; app root emptied. | `ReferenceError: vendorCurrencies is not defined` in `CashManagementPage.jsx`. | Fail |
-| `/reporting` | Blank page; app root emptied. | `ReferenceError: vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. | Fail |
-| `/administration/audit-log` | Blank page; app root emptied. | `ReferenceError: CheckCircle2 is not defined` in `AuditLogPage.jsx`. | Fail |
+| `/finance/cash-management` | Originally blank; now renders. | `vendorCurrencies` is passed explicitly from `App.jsx`. | Fixed |
+| `/reporting` | Originally blank; now renders. | Static report filter option lists are module-local in `FinancialReportingPage.jsx`. | Fixed |
+| `/administration/audit-log` | Originally blank; now renders. | `CheckCircle2` is imported in `AuditLogPage.jsx`. | Fixed |
 
 These failures are not deployment/DNS issues and are not caught by HTTP route smoke because the SPA shell still returns HTTP 200.
 
@@ -78,17 +79,17 @@ These failures are not deployment/DNS issues and are not caught by HTTP route sm
 | `/erp-dashboard` | ERP Dashboard. | Module launcher cards and workflow foundation summary. | Production launch-disabled copy visible; status cards visible. | Responsive card wrapping and shell navigation pass. | Pass | No raw JSON detected. |
 | `/finance/general-ledger` | General Ledger. | Chart accounts, fiscal periods, journal entries, GL action buttons. | Finance status badges and guarded workflow state visible. | Create Journal modal opens with Preview and Commit controls; responsive route screenshots pass. | Pass | Modal evidence captured in `modal-gl-create-journal-desktop.png`. |
 | `/finance/subledger-posting` | Subledger Posting. | Eligible documents, posting runs, exceptions, GL links. | Posting readiness/status indicators visible. | Dense workbench renders across viewports; probe did not find/open `Create Posting Run` modal. | Pass with workflow note | Route renders; modal probe inconclusive or workflow gated by data/state. |
-| `/finance/cash-management` | Cash Management. | Bank accounts, cash ledger, cash position, statements, bank reconciliation. | Cash/reconciliation status indicators expected. | Expected dense tables and workflow panels do not render. | Fail | Blank page in all viewports. Runtime: `vendorCurrencies is not defined` in `CashManagementPage.jsx`. |
+| `/finance/cash-management` | Cash Management. | Bank accounts, cash ledger, cash position, statements, bank reconciliation. | Cash/reconciliation status indicators visible after remediation. | Desktop/tablet/mobile render without blank page, framework overlay, raw JSON, or page overflow. | Pass | Fixed by passing `vendorCurrencies` into the lazy route. |
 | `/finance/accounts-payable` | Accounts Payable. | Vendors, AP invoices, payment runs, matching/payment workflows. | AP status badges and guarded workflow state visible. | Create Vendor modal opens with Preview and Commit controls; responsive route screenshots pass. | Pass | Modal evidence captured in `modal-ap-create-vendor-desktop.png`. |
 | `/finance/accounts-receivable` | Accounts Receivable. | Customers, AR invoices, cash receipts, cash application workflows. | AR status badges and guarded workflow state visible. | Route renders across viewports; probe did not find/open `Create Customer` modal. | Pass with workflow note | Route renders; modal probe inconclusive or workflow action label differs from probe. |
 | `/procurement` | Procurement. | Purchase requisitions, purchase orders, receiving workflows. | Procurement status indicators visible. | Dense tables/card behavior pass; probe did not find/open `Create Requisition` modal. | Pass with workflow note | Route renders; workflow probe should be reviewed in remediation/manual pass. |
-| `/inventory` | Inventory. | Items, warehouses, inventory transactions, balances, cycle counts. | Inventory status indicators visible. | Route renders across viewports; `Create Item` button click did not produce detected modal. | Pass with workflow note | Route renders; modal selector/probe or handler needs follow-up. |
+| `/inventory` | Inventory. | Items, warehouses, inventory transactions, balances, cycle counts. | Inventory status indicators visible. | Route renders across viewports; `Create Item` probe no longer produces a runtime exception after remediation. | Pass | Prior `itemTypes` scope issue fixed by localizing inventory option lists in `InventoryPage.jsx`. |
 | `/finance/fixed-assets` | Fixed Assets. | Asset register, depreciation, transfers, disposals, capitalization lifecycle. | Asset lifecycle/status indicators visible. | Responsive dense table/card behavior pass. | Pass | No raw JSON or horizontal overflow detected. |
-| `/reporting` | Financial Reporting. | Close dashboard, statements, GL/AP/AR/inventory/fixed asset reports. | Reporting/close status indicators expected. | Expected filters/cards/tables do not render. | Fail | Blank page in all viewports. Runtime: `vendorCurrencies is not defined` in `FinancialReportingPage.jsx`. |
+| `/reporting` | Financial Reporting. | Close dashboard, statements, GL/AP/AR/inventory/fixed asset reports. | Reporting/close status indicators visible after remediation. | Desktop/tablet/mobile render without blank page, framework overlay, raw JSON, or page overflow. | Pass | Fixed by localizing static reporting filter option lists. |
 | `/planning/budget-management` | Budget Management. | Budget versions, budget lines, Budget vs Actual, approval actions. | Planning status indicators visible. | Route renders across viewports; probe did not find/open `Create Version` modal. | Pass with workflow note | Route renders; modal probe should be aligned to actual workflow label/state. |
 | `/planning/forecast-management` | Forecast Management. | Forecast versions, lines, assumptions, Forecast vs Budget/Actual. | Planning status indicators visible. | Responsive planning cards/forms pass. | Pass | No raw JSON or horizontal overflow detected. |
 | `/administration` | ERP Administration. | Configuration records, RBAC, analytics readiness, accounting diagnostics. | Admin/RBAC/diagnostic status indicators visible. | Dense admin tables render; probe did not find/open `Create Config` modal. | Pass with workflow note | Route renders; admin create action may be role/data gated or label mismatch. |
-| `/administration/audit-log` | Audit Log. | Workflow audit ledger, filters, actor/status/reason details. | Audit/RBAC status indicators expected. | Expected audit table/filter UI does not render. | Fail | Blank page in all viewports. Runtime: `CheckCircle2 is not defined` in `AuditLogPage.jsx`. |
+| `/administration/audit-log` | Audit Log. | Workflow audit ledger, filters, actor/status/reason details. | Audit/RBAC status indicators visible after remediation. | Desktop/tablet/mobile render without blank page, framework overlay, raw JSON, or page overflow. | Pass | Fixed by importing `CheckCircle2` in `AuditLogPage.jsx`. |
 | `/dashboard` | Simulator Dashboard. | Synthetic generation, validation, export, source status controls. | Simulator status indicators visible. | Dense simulator shell renders across viewports. | Pass | Legacy simulator route remains visible and navigable. |
 | `/customers` | Customers. | Customer and sales order sample lists. | Source/sample status indicators visible. | Table/card behavior pass on mobile. | Pass | No raw JSON detected. |
 | `/vendors` | Vendors. | Vendor and purchase order sample lists. | Source/sample status indicators visible. | Table/card behavior pass on mobile. | Pass | No raw JSON detected. |
@@ -110,16 +111,16 @@ These failures are not deployment/DNS issues and are not caught by HTTP route sm
 | AP create vendor | `/finance/accounts-payable` | Create Vendor workflow opens, Preview and Commit controls visible. | Opened `Create Vendor`; Preview and Commit detected. | Pass |
 | AR create customer | `/finance/accounts-receivable` | Customer workflow opens when action is available. | Button not found by probe. | Follow-up |
 | Procurement create requisition | `/procurement` | Requisition workflow opens when action is available. | Button not found by probe. | Follow-up |
-| Inventory create item | `/inventory` | Item workflow opens when action is available. | Button clicked, but no modal detected by workflow selectors. | Follow-up |
+| Inventory create item | `/inventory` | Item workflow opens when action is available. | Prior `itemTypes` ReferenceError fixed; probe no longer fails in full rendered QA. | Pass |
 | Budget create version | `/planning/budget-management` | Budget version workflow opens when action is available. | Button not found by probe. | Follow-up |
 | Admin create config | `/administration` | Admin config workflow opens for authorized/admin state. | Button not found by probe. | Follow-up |
 
 ## QA Decision
 
-Rendered frontend QA is not clean. The current source remains buildable and smokeable, but ERP deployment readiness should not advance until the three blank lazy routes are remediated and the workflow-probe follow-ups are reviewed.
+Rendered route QA is now clean after `ERP-QA-REMEDIATION-00`. Full browser QA reports 0 route failures and 0 console events. ERP deployment readiness should still wait for the five remaining workflow probe gaps and the broader deployment approval gates.
 
 Recommended next step:
 
 ```text
-ERP-QA-REMEDIATION-00 - Fix rendered lazy route exceptions and rerun browser QA evidence
+ERP-QA-REMEDIATION-01 - Reconcile remaining workflow modal probe labels and gated states
 ```

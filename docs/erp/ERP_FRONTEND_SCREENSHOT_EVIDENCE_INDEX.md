@@ -2,7 +2,7 @@
 
 Task: `ERP-FRONTEND-QA-00`
 Date: 2026-06-15 local / 2026-06-16 UTC evidence capture
-Status: local screenshot evidence generated; binaries not staged
+Status: remediation screenshots generated locally; binaries not staged
 
 ## Evidence Location
 
@@ -33,14 +33,15 @@ This directory contains generated QA screenshots and metadata. It is intentional
 | Browser | Installed Chrome through CDP. |
 | Browser plugin | Not available. |
 | Playwright | Not installed; no dependency added. |
-| Base URL | `http://127.0.0.1:5295`. |
+| Base URL | Original QA used `http://127.0.0.1:5295`; remediation rerun used `http://127.0.0.1:5298`. |
 | Viewports | Desktop, tablet, mobile. |
 | Route/viewport screenshots | 78. |
 | Modal screenshots | 8. |
 | Total screenshots | 86. |
-| Route failures | 9 route/viewport failures across 3 routes. |
-| Modal probe follow-ups | 6. |
+| Original route failures | 9 route/viewport failures across 3 routes before remediation. |
+| Current modal probe follow-ups | 5. |
 | Raw JSON findings | 0 visible raw JSON samples detected. |
+| Remediation route failures | 0 after `ERP-QA-REMEDIATION-00` focused and full reruns. |
 
 ## Route Screenshot Index
 
@@ -50,17 +51,17 @@ This directory contains generated QA screenshots and metadata. It is intentional
 | `/erp-dashboard` | `erp-erp-dashboard-desktop.png` | `erp-erp-dashboard-tablet.png` | `erp-erp-dashboard-mobile.png` | ERP dashboard and launch-disabled context. | Pass | No raw JSON. |
 | `/finance/general-ledger` | `erp-finance-general-ledger-desktop.png` | `erp-finance-general-ledger-tablet.png` | `erp-finance-general-ledger-mobile.png` | GL tables/actions/status. | Pass | Modal evidence also captured. |
 | `/finance/subledger-posting` | `erp-finance-subledger-posting-desktop.png` | `erp-finance-subledger-posting-tablet.png` | `erp-finance-subledger-posting-mobile.png` | Posting workbench. | Pass | Modal probe follow-up. |
-| `/finance/cash-management` | `erp-finance-cash-management-desktop.png` | `erp-finance-cash-management-tablet.png` | `erp-finance-cash-management-mobile.png` | Cash/bank/reconciliation page. | Fail | Blank due `vendorCurrencies` ReferenceError. |
+| `/finance/cash-management` | `erp-finance-cash-management-desktop.png` | `erp-finance-cash-management-tablet.png` | `erp-finance-cash-management-mobile.png` | Cash/bank/reconciliation page. | Pass | Remediated in `ERP-QA-REMEDIATION-00`; focused screenshots also available as `erp-qa-remediation-00-finance-cash-management-*`. |
 | `/finance/accounts-payable` | `erp-finance-accounts-payable-desktop.png` | `erp-finance-accounts-payable-tablet.png` | `erp-finance-accounts-payable-mobile.png` | AP tables/actions/status. | Pass | Modal evidence also captured. |
 | `/finance/accounts-receivable` | `erp-finance-accounts-receivable-desktop.png` | `erp-finance-accounts-receivable-tablet.png` | `erp-finance-accounts-receivable-mobile.png` | AR tables/actions/status. | Pass | Modal probe follow-up. |
 | `/procurement` | `erp-procurement-desktop.png` | `erp-procurement-tablet.png` | `erp-procurement-mobile.png` | Procurement and receiving workbench. | Pass | Modal probe follow-up. |
-| `/inventory` | `erp-inventory-desktop.png` | `erp-inventory-tablet.png` | `erp-inventory-mobile.png` | Inventory workbench. | Pass | Modal probe follow-up. |
+| `/inventory` | `erp-inventory-desktop.png` | `erp-inventory-tablet.png` | `erp-inventory-mobile.png` | Inventory workbench. | Pass | Inventory modal scope issue fixed during `ERP-QA-REMEDIATION-00`. |
 | `/finance/fixed-assets` | `erp-finance-fixed-assets-desktop.png` | `erp-finance-fixed-assets-tablet.png` | `erp-finance-fixed-assets-mobile.png` | Fixed asset lifecycle workbench. | Pass | No raw JSON. |
-| `/reporting` | `erp-reporting-desktop.png` | `erp-reporting-tablet.png` | `erp-reporting-mobile.png` | Financial reporting/close page. | Fail | Blank due `vendorCurrencies` ReferenceError. |
+| `/reporting` | `erp-reporting-desktop.png` | `erp-reporting-tablet.png` | `erp-reporting-mobile.png` | Financial reporting/close page. | Pass | Remediated in `ERP-QA-REMEDIATION-00`; focused screenshots also available as `erp-qa-remediation-00-reporting-*`. |
 | `/planning/budget-management` | `erp-planning-budget-management-desktop.png` | `erp-planning-budget-management-tablet.png` | `erp-planning-budget-management-mobile.png` | Budget planning page. | Pass | Modal probe follow-up. |
 | `/planning/forecast-management` | `erp-planning-forecast-management-desktop.png` | `erp-planning-forecast-management-tablet.png` | `erp-planning-forecast-management-mobile.png` | Forecast planning page. | Pass | No raw JSON. |
 | `/administration` | `erp-administration-desktop.png` | `erp-administration-tablet.png` | `erp-administration-mobile.png` | Admin/RBAC/diagnostics page. | Pass | Modal probe follow-up. |
-| `/administration/audit-log` | `erp-administration-audit-log-desktop.png` | `erp-administration-audit-log-tablet.png` | `erp-administration-audit-log-mobile.png` | Audit ledger page. | Fail | Blank due `CheckCircle2` ReferenceError. |
+| `/administration/audit-log` | `erp-administration-audit-log-desktop.png` | `erp-administration-audit-log-tablet.png` | `erp-administration-audit-log-mobile.png` | Audit ledger page. | Pass | Remediated in `ERP-QA-REMEDIATION-00`; focused screenshots also available as `erp-qa-remediation-00-administration-audit-log-*`. |
 | `/dashboard` | `erp-dashboard-desktop.png` | `erp-dashboard-tablet.png` | `erp-dashboard-mobile.png` | Simulator dashboard. | Pass | Legacy simulator surface. |
 | `/customers` | `erp-customers-desktop.png` | `erp-customers-tablet.png` | `erp-customers-mobile.png` | Customer sample lists. | Pass | No raw JSON. |
 | `/vendors` | `erp-vendors-desktop.png` | `erp-vendors-tablet.png` | `erp-vendors-mobile.png` | Vendor sample lists. | Pass | No raw JSON. |
@@ -82,10 +83,10 @@ This directory contains generated QA screenshots and metadata. It is intentional
 | AP create vendor | `/finance/accounts-payable` | `modal-ap-create-vendor-desktop.png` | Preview and Commit controls visible. | Pass | `Create Vendor` opened. |
 | AR create customer | `/finance/accounts-receivable` | `modal-ar-create-customer-desktop.png` | Customer workflow opens when available. | Follow-up | Probe did not find/open modal. |
 | Procurement create requisition | `/procurement` | `modal-procurement-create-requisition-desktop.png` | Requisition workflow opens when available. | Follow-up | Probe did not find/open modal. |
-| Inventory create item | `/inventory` | `modal-inventory-create-item-desktop.png` | Item workflow opens when available. | Follow-up | Button clicked, but no modal detected. |
+| Inventory create item | `/inventory` | `modal-inventory-create-item-desktop.png` | Item workflow opens when available. | Pass | `itemTypes` scope issue fixed during `ERP-QA-REMEDIATION-00`. |
 | Budget create version | `/planning/budget-management` | `modal-budget-create-version-desktop.png` | Budget version workflow opens when available. | Follow-up | Probe did not find/open modal. |
 | Admin create config | `/administration` | `modal-admin-create-config-desktop.png` | Admin config workflow opens for authorized/admin state. | Follow-up | Probe did not find/open modal. |
 
 ## Evidence Interpretation
 
-HTTP route smoke proves the built SPA shell returns for every route. The screenshot evidence proves a stronger claim: whether the lazy module actually renders visible UI after navigation. The stronger browser evidence currently fails for Cash Management, Financial Reporting, and Audit Log. Treat the screenshot evidence as a remediation input, not as deployment acceptance evidence.
+HTTP route smoke proves the built SPA shell returns for every route. The screenshot evidence proves a stronger claim: whether the lazy module actually renders visible UI after navigation. After `ERP-QA-REMEDIATION-00`, focused and full browser evidence show 0 rendered route failures. Treat the five remaining modal probe gaps as the next QA input.

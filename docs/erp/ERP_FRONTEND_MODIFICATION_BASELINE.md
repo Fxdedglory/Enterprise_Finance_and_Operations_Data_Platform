@@ -602,3 +602,47 @@ Validation update:
 Deployment, DNS, `erp.teemails.com` activation, package changes, backend workflow logic changes, database schema changes, unrelated ruff fixes, and cross-repository changes were not performed.
 
 `erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted. Generated `metadata/visual_audit/` evidence remained untracked and was not staged.
+
+## ERP-QA-REMEDIATION-00 Rendered Route Fix Update
+
+Task: `ERP-QA-REMEDIATION-00`
+Date: 2026-06-16
+Status: rendered lazy-route exceptions fixed; workflow probe follow-up remains
+
+`ERP-QA-REMEDIATION-00` fixed the three blank lazy routes discovered during `ERP-FRONTEND-QA-00` and one additional inventory modal scope issue found during the full rendered rerun.
+
+Files intentionally changed:
+
+| File | Purpose |
+| --- | --- |
+| `app/frontend/src/App.jsx` | Passed `vendorCurrencies` into the lazy Cash Management route. |
+| `app/frontend/src/CashManagementPage.jsx` | Accepted the explicit `vendorCurrencies` prop needed by cash filters. |
+| `app/frontend/src/FinancialReportingPage.jsx` | Added module-local static report option lists and removed stale prop shadowing. |
+| `app/frontend/src/AuditLogPage.jsx` | Imported `CheckCircle2` used by the audit metric renderer. |
+| `app/frontend/src/InventoryPage.jsx` | Added module-local static inventory option lists required by modal/helper renderers. |
+| `docs/erp/ERP_QA_REMEDIATION_00_RENDERED_ROUTE_FIXES.md` | Added remediation root cause, validation, and browser QA evidence summary. |
+
+Browser QA update:
+
+| Evidence | Result |
+| --- | --- |
+| Focused rendered browser QA | Passed 9 route/viewport checks for `/finance/cash-management`, `/reporting`, and `/administration/audit-log` with 0 failures and 0 console events. |
+| Full rendered browser QA | Passed 78 route/viewport checks with 0 route failures and 0 console events. |
+| Workflow modal probes | 5 label/state follow-ups remain: Subledger, AR, Procurement, Budget, and Admin. |
+
+Validation update:
+
+| Command | Result |
+| --- | --- |
+| `..\.venv\Scripts\python.exe scripts\preflight_check.py` | Failed because parent `..\.venv` path does not exist from this repo. |
+| `.\.venv\Scripts\python.exe scripts\preflight_check.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m pytest` | Passed: 625 tests passed, 1 known Starlette TestClient deprecation warning. |
+| `npm --prefix app/frontend run build` | Passed under Vite 8.0.16; no large chunk warning. |
+| `cd app\frontend; npm audit --audit-level=high` | Passed: found 0 vulnerabilities. |
+| `.\.venv\Scripts\python.exe scripts\start_app_service.py --check` | Passed startup target check. |
+| `npm --prefix app/frontend run check` | Not defined; npm reported missing `check` script. |
+| Local Vite preview route smoke | Passed for all 26 requested routes with HTTP 200 and SPA root. |
+
+Package files, backend workflow logic, database schema, deployment, DNS, launch links, unrelated ruff findings, and other repositories were not changed.
+
+`erp_data_expansion_result.md` remained protected, unmodified, unstaged, and uncommitted. Generated `metadata/visual_audit/` evidence remained untracked and was not staged.
