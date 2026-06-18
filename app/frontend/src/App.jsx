@@ -90,7 +90,7 @@ const moduleConfigs = {
   "finance": {
     "title": "Finance",
     "eyebrow": "General ledger, AP, AR, close",
-    "description": "Control the monthly close, journal posting, subledger reconciliation, invoice matching, cash application, and financial reporting.",
+    "description": "Control journals, AP matching, close tasks, cash application, and financial reporting.",
     "idPrefix": "FIN",
     "owner": "Controller",
     "rows": [
@@ -124,9 +124,77 @@ const moduleConfigs = {
         "eventType": "erp.journal.created",
         "label": "Create Journal",
         "idPrefix": "GL",
-        "rowDescription": "New manual journal entry",
-        "rowStatus": "Created",
-        "owner": "Controller"
+        "rowDescription": "Manual journal entry",
+        "rowStatus": "Draft",
+        "owner": "Controller",
+        "fields": [
+          {
+            "name": "journalId",
+            "label": "Journal ID",
+            "type": "text",
+            "default": "GL-AUTO",
+            "required": true
+          },
+          {
+            "name": "journalDate",
+            "label": "Journal Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "ledgerAccount",
+            "label": "Ledger Account",
+            "type": "text",
+            "default": "6100-Operations Expense",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "label": "Amount",
+            "type": "number",
+            "default": "84200",
+            "required": true
+          },
+          {
+            "name": "debitCredit",
+            "label": "Debit/Credit",
+            "type": "select",
+            "default": "Debit",
+            "required": true,
+            "options": [
+              "Debit",
+              "Credit"
+            ]
+          },
+          {
+            "name": "description",
+            "label": "Description",
+            "type": "textarea",
+            "default": "Accrual journal entry",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Controller Review",
+            "required": true,
+            "options": [
+              "Draft",
+              "Controller Review",
+              "Ready to Post",
+              "Posted"
+            ]
+          },
+          {
+            "name": "owner",
+            "label": "Owner",
+            "type": "text",
+            "default": "Controller",
+            "required": true
+          }
+        ]
       },
       {
         "eventType": "erp.ap_invoice.matched",
@@ -134,7 +202,64 @@ const moduleConfigs = {
         "idPrefix": "AP",
         "rowDescription": "AP three-way match run",
         "rowStatus": "Matched",
-        "owner": "AP Analyst"
+        "owner": "AP Analyst",
+        "fields": [
+          {
+            "name": "invoiceNumber",
+            "label": "Invoice Number",
+            "type": "text",
+            "default": "AP-INV-AUTO",
+            "required": true
+          },
+          {
+            "name": "vendor",
+            "label": "Vendor",
+            "type": "text",
+            "default": "Northline Materials",
+            "required": true
+          },
+          {
+            "name": "poNumber",
+            "label": "Purchase Order",
+            "type": "text",
+            "default": "PO-77818",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "label": "Amount",
+            "type": "number",
+            "default": "17890",
+            "required": true
+          },
+          {
+            "name": "matchStatus",
+            "label": "Match Status",
+            "type": "select",
+            "default": "Matched",
+            "required": true,
+            "options": [
+              "Matched",
+              "Variance",
+              "Needs Buyer",
+              "Exception"
+            ]
+          },
+          {
+            "name": "varianceReason",
+            "label": "Variance Reason",
+            "type": "textarea",
+            "default": "",
+            "required": false
+          },
+          {
+            "name": "owner",
+            "label": "Owner",
+            "type": "text",
+            "default": "AP Analyst",
+            "required": true
+          }
+        ]
       },
       {
         "eventType": "erp.close_task.completed",
@@ -142,7 +267,56 @@ const moduleConfigs = {
         "idPrefix": "CLOSE",
         "rowDescription": "Close task completion",
         "rowStatus": "Completed",
-        "owner": "Controller"
+        "owner": "Controller",
+        "fields": [
+          {
+            "name": "taskId",
+            "label": "Close Task ID",
+            "type": "text",
+            "default": "CLOSE-AUTO",
+            "required": true
+          },
+          {
+            "name": "period",
+            "label": "Close Period",
+            "type": "text",
+            "default": "2026-06",
+            "required": true
+          },
+          {
+            "name": "taskName",
+            "label": "Task Name",
+            "type": "text",
+            "default": "Revenue cutoff review",
+            "required": true
+          },
+          {
+            "name": "evidenceLink",
+            "label": "Evidence Reference",
+            "type": "text",
+            "default": "sharepoint://close/evidence",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Completed",
+            "required": true,
+            "options": [
+              "In Progress",
+              "Completed",
+              "Controller Review"
+            ]
+          },
+          {
+            "name": "owner",
+            "label": "Owner",
+            "type": "text",
+            "default": "Controller",
+            "required": true
+          }
+        ]
       },
       {
         "eventType": "erp.cash_receipt.posted",
@@ -150,14 +324,69 @@ const moduleConfigs = {
         "idPrefix": "AR",
         "rowDescription": "Cash receipt posting",
         "rowStatus": "Posted",
-        "owner": "AR Analyst"
+        "owner": "AR Analyst",
+        "fields": [
+          {
+            "name": "receiptId",
+            "label": "Receipt ID",
+            "type": "text",
+            "default": "AR-AUTO",
+            "required": true
+          },
+          {
+            "name": "customer",
+            "label": "Customer",
+            "type": "text",
+            "default": "CUST-2188 Meridian Health",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "label": "Amount",
+            "type": "number",
+            "default": "126500",
+            "required": true
+          },
+          {
+            "name": "receiptDate",
+            "label": "Receipt Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "paymentMethod",
+            "label": "Payment Method",
+            "type": "select",
+            "default": "ACH",
+            "required": true,
+            "options": [
+              "ACH",
+              "Wire",
+              "Check",
+              "Card"
+            ]
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Posted",
+            "required": true,
+            "options": [
+              "Ready to Post",
+              "Posted",
+              "Exception"
+            ]
+          }
+        ]
       }
     ]
   },
   "procurement": {
     "title": "Procurement",
     "eyebrow": "Vendors, requisitions, POs, receiving",
-    "description": "Manage supplier onboarding, purchase requisitions, purchase orders, receiving, invoice exceptions, and vendor scorecards.",
+    "description": "Manage requisitions, purchase orders, approvals, receiving exceptions, and vendor reviews.",
     "idPrefix": "PROC",
     "owner": "Buyer",
     "rows": [
@@ -191,17 +420,129 @@ const moduleConfigs = {
         "eventType": "erp.requisition.created",
         "label": "Create Requisition",
         "idPrefix": "REQ",
-        "rowDescription": "New purchase requisition",
+        "rowDescription": "Purchase requisition",
         "rowStatus": "Created",
-        "owner": "Buyer"
+        "owner": "Buyer",
+        "fields": [
+          {
+            "name": "requisitionId",
+            "label": "Requisition ID",
+            "type": "text",
+            "default": "REQ-AUTO",
+            "required": true
+          },
+          {
+            "name": "requester",
+            "label": "Requester",
+            "type": "text",
+            "default": "Operations Planner",
+            "required": true
+          },
+          {
+            "name": "department",
+            "label": "Department",
+            "type": "select",
+            "default": "Operations",
+            "required": true,
+            "options": [
+              "Finance",
+              "Procurement",
+              "Inventory",
+              "Operations",
+              "Quality"
+            ]
+          },
+          {
+            "name": "itemDescription",
+            "label": "Item Description",
+            "type": "text",
+            "default": "Packaging supplies",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "label": "Amount",
+            "type": "number",
+            "default": "24300",
+            "required": true
+          },
+          {
+            "name": "neededBy",
+            "label": "Needed By",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Pending Approval",
+              "Approved"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.purchase_order.created",
         "label": "Create Purchase Order",
         "idPrefix": "PO",
-        "rowDescription": "New purchase order",
+        "rowDescription": "Purchase order",
         "rowStatus": "Created",
-        "owner": "Buyer"
+        "owner": "Buyer",
+        "fields": [
+          {
+            "name": "poNumber",
+            "label": "PO Number",
+            "type": "text",
+            "default": "PO-AUTO",
+            "required": true
+          },
+          {
+            "name": "vendor",
+            "label": "Vendor",
+            "type": "text",
+            "default": "Northline Materials",
+            "required": true
+          },
+          {
+            "name": "buyer",
+            "label": "Buyer",
+            "type": "text",
+            "default": "Buyer",
+            "required": true
+          },
+          {
+            "name": "amount",
+            "label": "Amount",
+            "type": "number",
+            "default": "118400",
+            "required": true
+          },
+          {
+            "name": "deliveryDate",
+            "label": "Delivery Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Sent to Vendor",
+              "Approved"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.purchase_order.approved",
@@ -209,7 +550,54 @@ const moduleConfigs = {
         "idPrefix": "PO",
         "rowDescription": "Purchase order approval",
         "rowStatus": "Approved",
-        "owner": "Procurement Manager"
+        "owner": "Procurement Manager",
+        "fields": [
+          {
+            "name": "poNumber",
+            "label": "PO Number",
+            "type": "text",
+            "default": "PO-77818",
+            "required": true
+          },
+          {
+            "name": "approver",
+            "label": "Approver",
+            "type": "text",
+            "default": "Procurement Manager",
+            "required": true
+          },
+          {
+            "name": "decision",
+            "label": "Decision",
+            "type": "select",
+            "default": "Approved",
+            "required": true,
+            "options": [
+              "Approved",
+              "Rejected",
+              "Needs Revision"
+            ]
+          },
+          {
+            "name": "approvalNotes",
+            "label": "Approval Notes",
+            "type": "textarea",
+            "default": "Approved for vendor fulfillment",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Approved",
+            "required": true,
+            "options": [
+              "Approved",
+              "Rejected",
+              "Needs Revision"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.vendor.reviewed",
@@ -217,14 +605,68 @@ const moduleConfigs = {
         "idPrefix": "VEN",
         "rowDescription": "Vendor scorecard review",
         "rowStatus": "Reviewed",
-        "owner": "Vendor Manager"
+        "owner": "Vendor Manager",
+        "fields": [
+          {
+            "name": "vendorId",
+            "label": "Vendor ID",
+            "type": "text",
+            "default": "VEN-204",
+            "required": true
+          },
+          {
+            "name": "vendorName",
+            "label": "Vendor Name",
+            "type": "text",
+            "default": "Northline Materials",
+            "required": true
+          },
+          {
+            "name": "score",
+            "label": "Score",
+            "type": "number",
+            "default": "98.4",
+            "required": true
+          },
+          {
+            "name": "riskRating",
+            "label": "Risk Rating",
+            "type": "select",
+            "default": "Low",
+            "required": true,
+            "options": [
+              "Low",
+              "Moderate",
+              "High"
+            ]
+          },
+          {
+            "name": "reviewNotes",
+            "label": "Review Notes",
+            "type": "textarea",
+            "default": "Vendor remains active",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Reviewed",
+            "required": true,
+            "options": [
+              "Reviewed",
+              "Active",
+              "Watchlist"
+            ]
+          }
+        ]
       }
     ]
   },
   "inventory": {
     "title": "Inventory",
     "eyebrow": "Items, warehouses, lots, adjustments",
-    "description": "Track item master data, warehouse balances, lot controls, cycle counts, transfers, adjustments, and valuation.",
+    "description": "Track item master, warehouse balances, lots, transfers, adjustments, cycle counts, and valuation.",
     "idPrefix": "INV",
     "owner": "Inventory Manager",
     "rows": [
@@ -258,9 +700,70 @@ const moduleConfigs = {
         "eventType": "erp.item.created",
         "label": "Create Item",
         "idPrefix": "ITEM",
-        "rowDescription": "New item master record",
+        "rowDescription": "Item master record",
         "rowStatus": "Created",
-        "owner": "Inventory Manager"
+        "owner": "Inventory Manager",
+        "fields": [
+          {
+            "name": "itemNumber",
+            "label": "Item Number",
+            "type": "text",
+            "default": "ITEM-AUTO",
+            "required": true
+          },
+          {
+            "name": "itemName",
+            "label": "Item Name",
+            "type": "text",
+            "default": "Clinical kit assembly",
+            "required": true
+          },
+          {
+            "name": "category",
+            "label": "Category",
+            "type": "select",
+            "default": "Assembly",
+            "required": true,
+            "options": [
+              "Raw Material",
+              "Assembly",
+              "Finished Good",
+              "Service"
+            ]
+          },
+          {
+            "name": "uom",
+            "label": "Unit of Measure",
+            "type": "select",
+            "default": "EA",
+            "required": true,
+            "options": [
+              "EA",
+              "BOX",
+              "CASE",
+              "LOT"
+            ]
+          },
+          {
+            "name": "standardCost",
+            "label": "Standard Cost",
+            "type": "number",
+            "default": "42.50",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Active",
+              "Hold"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.inventory.adjustment.created",
@@ -268,7 +771,56 @@ const moduleConfigs = {
         "idPrefix": "ADJ",
         "rowDescription": "Inventory adjustment",
         "rowStatus": "Created",
-        "owner": "Inventory Analyst"
+        "owner": "Inventory Analyst",
+        "fields": [
+          {
+            "name": "adjustmentId",
+            "label": "Adjustment ID",
+            "type": "text",
+            "default": "ADJ-AUTO",
+            "required": true
+          },
+          {
+            "name": "itemNumber",
+            "label": "Item Number",
+            "type": "text",
+            "default": "ITEM-10024",
+            "required": true
+          },
+          {
+            "name": "warehouse",
+            "label": "Warehouse",
+            "type": "text",
+            "default": "WH-WCUS-01",
+            "required": true
+          },
+          {
+            "name": "quantityDelta",
+            "label": "Quantity Delta",
+            "type": "number",
+            "default": "-42",
+            "required": true
+          },
+          {
+            "name": "reason",
+            "label": "Reason",
+            "type": "textarea",
+            "default": "Cycle count variance",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Pending Review",
+            "required": true,
+            "options": [
+              "Created",
+              "Pending Review",
+              "Approved"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.inventory.transfer.created",
@@ -276,7 +828,56 @@ const moduleConfigs = {
         "idPrefix": "XFER",
         "rowDescription": "Warehouse transfer",
         "rowStatus": "Created",
-        "owner": "Warehouse Lead"
+        "owner": "Warehouse Lead",
+        "fields": [
+          {
+            "name": "transferId",
+            "label": "Transfer ID",
+            "type": "text",
+            "default": "XFER-AUTO",
+            "required": true
+          },
+          {
+            "name": "itemNumber",
+            "label": "Item Number",
+            "type": "text",
+            "default": "ITEM-10024",
+            "required": true
+          },
+          {
+            "name": "fromWarehouse",
+            "label": "From Warehouse",
+            "type": "text",
+            "default": "WH-WCUS-01",
+            "required": true
+          },
+          {
+            "name": "toWarehouse",
+            "label": "To Warehouse",
+            "type": "text",
+            "default": "WH-EAST-01",
+            "required": true
+          },
+          {
+            "name": "quantity",
+            "label": "Quantity",
+            "type": "number",
+            "default": "250",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "In Transit",
+              "Received"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.cycle_count.approved",
@@ -284,14 +885,63 @@ const moduleConfigs = {
         "idPrefix": "COUNT",
         "rowDescription": "Cycle count approval",
         "rowStatus": "Approved",
-        "owner": "Inventory Manager"
+        "owner": "Inventory Manager",
+        "fields": [
+          {
+            "name": "countId",
+            "label": "Cycle Count ID",
+            "type": "text",
+            "default": "COUNT-AUTO",
+            "required": true
+          },
+          {
+            "name": "warehouse",
+            "label": "Warehouse",
+            "type": "text",
+            "default": "WH-WCUS-01",
+            "required": true
+          },
+          {
+            "name": "itemNumber",
+            "label": "Item Number",
+            "type": "text",
+            "default": "ITEM-10024",
+            "required": true
+          },
+          {
+            "name": "countedQty",
+            "label": "Counted Quantity",
+            "type": "number",
+            "default": "14280",
+            "required": true
+          },
+          {
+            "name": "variance",
+            "label": "Variance",
+            "type": "number",
+            "default": "-42",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Approved",
+            "required": true,
+            "options": [
+              "Pending Review",
+              "Approved",
+              "Rejected"
+            ]
+          }
+        ]
       }
     ]
   },
   "operations": {
     "title": "Operations",
     "eyebrow": "Work orders, quality, maintenance",
-    "description": "Coordinate work orders, manufacturing activities, supplier quality, maintenance schedules, and planning readiness.",
+    "description": "Coordinate work orders, quality issues, maintenance, and demand planning readiness.",
     "idPrefix": "OPS",
     "owner": "Operations Planner",
     "rows": [
@@ -327,7 +977,56 @@ const moduleConfigs = {
         "idPrefix": "WO",
         "rowDescription": "Work order released",
         "rowStatus": "Released",
-        "owner": "Production Lead"
+        "owner": "Production Lead",
+        "fields": [
+          {
+            "name": "workOrderId",
+            "label": "Work Order ID",
+            "type": "text",
+            "default": "WO-AUTO",
+            "required": true
+          },
+          {
+            "name": "item",
+            "label": "Item",
+            "type": "text",
+            "default": "Clinical kit assembly",
+            "required": true
+          },
+          {
+            "name": "quantity",
+            "label": "Quantity",
+            "type": "number",
+            "default": "500",
+            "required": true
+          },
+          {
+            "name": "line",
+            "label": "Production Line",
+            "type": "text",
+            "default": "Line 2",
+            "required": true
+          },
+          {
+            "name": "dueDate",
+            "label": "Due Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Released",
+            "required": true,
+            "options": [
+              "Created",
+              "Released",
+              "In Process"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.quality_issue.created",
@@ -335,7 +1034,55 @@ const moduleConfigs = {
         "idPrefix": "QIR",
         "rowDescription": "Quality issue record",
         "rowStatus": "Created",
-        "owner": "Quality Manager"
+        "owner": "Quality Manager",
+        "fields": [
+          {
+            "name": "qualityIssueId",
+            "label": "Quality Issue ID",
+            "type": "text",
+            "default": "QIR-AUTO",
+            "required": true
+          },
+          {
+            "name": "subject",
+            "label": "Subject",
+            "type": "text",
+            "default": "Supplier nonconformance",
+            "required": true
+          },
+          {
+            "name": "severity",
+            "label": "Severity",
+            "type": "select",
+            "default": "High",
+            "required": true,
+            "options": [
+              "Low",
+              "Moderate",
+              "High",
+              "Critical"
+            ]
+          },
+          {
+            "name": "description",
+            "label": "Issue Description",
+            "type": "textarea",
+            "default": "Documented supplier quality issue",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "CAPA Open",
+            "required": true,
+            "options": [
+              "Created",
+              "CAPA Open",
+              "Closed"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.maintenance_order.scheduled",
@@ -343,7 +1090,61 @@ const moduleConfigs = {
         "idPrefix": "MAINT",
         "rowDescription": "Maintenance order",
         "rowStatus": "Scheduled",
-        "owner": "Maintenance Lead"
+        "owner": "Maintenance Lead",
+        "fields": [
+          {
+            "name": "maintenanceId",
+            "label": "Maintenance ID",
+            "type": "text",
+            "default": "MAINT-AUTO",
+            "required": true
+          },
+          {
+            "name": "asset",
+            "label": "Asset",
+            "type": "text",
+            "default": "Line calibration station",
+            "required": true
+          },
+          {
+            "name": "maintenanceType",
+            "label": "Maintenance Type",
+            "type": "select",
+            "default": "Calibration",
+            "required": true,
+            "options": [
+              "Calibration",
+              "Preventive",
+              "Corrective"
+            ]
+          },
+          {
+            "name": "scheduledDate",
+            "label": "Scheduled Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "owner",
+            "label": "Owner",
+            "type": "text",
+            "default": "Maintenance Lead",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Scheduled",
+            "required": true,
+            "options": [
+              "Scheduled",
+              "In Progress",
+              "Completed"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.plan.published",
@@ -351,14 +1152,63 @@ const moduleConfigs = {
         "idPrefix": "PLAN",
         "rowDescription": "Demand plan publication",
         "rowStatus": "Published",
-        "owner": "Planner"
+        "owner": "Planner",
+        "fields": [
+          {
+            "name": "planId",
+            "label": "Plan ID",
+            "type": "text",
+            "default": "PLAN-AUTO",
+            "required": true
+          },
+          {
+            "name": "horizon",
+            "label": "Planning Horizon",
+            "type": "text",
+            "default": "2026-W3",
+            "required": true
+          },
+          {
+            "name": "planner",
+            "label": "Planner",
+            "type": "text",
+            "default": "Operations Planner",
+            "required": true
+          },
+          {
+            "name": "version",
+            "label": "Version",
+            "type": "text",
+            "default": "v5",
+            "required": true
+          },
+          {
+            "name": "notes",
+            "label": "Notes",
+            "type": "textarea",
+            "default": "Updated demand plan",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Published",
+            "required": true,
+            "options": [
+              "Draft",
+              "Published",
+              "Superseded"
+            ]
+          }
+        ]
       }
     ]
   },
   "reports": {
     "title": "Reports",
     "eyebrow": "ERP analytics readiness",
-    "description": "Prepare ERP marts for Power BI: financial summary, procurement performance, inventory valuation, operational throughput, and exception management.",
+    "description": "Prepare ERP marts for finance, procurement, inventory, operational throughput, and exception reporting.",
     "idPrefix": "RPT",
     "owner": "Analytics",
     "rows": [
@@ -394,7 +1244,54 @@ const moduleConfigs = {
         "idPrefix": "RPT",
         "rowDescription": "Report execution",
         "rowStatus": "Run",
-        "owner": "Analytics"
+        "owner": "Analytics",
+        "fields": [
+          {
+            "name": "reportId",
+            "label": "Report ID",
+            "type": "text",
+            "default": "RPT-AUTO",
+            "required": true
+          },
+          {
+            "name": "reportName",
+            "label": "Report Name",
+            "type": "text",
+            "default": "Executive finance summary",
+            "required": true
+          },
+          {
+            "name": "dateRange",
+            "label": "Date Range",
+            "type": "text",
+            "default": "June 2026",
+            "required": true
+          },
+          {
+            "name": "outputTarget",
+            "label": "Output Target",
+            "type": "select",
+            "default": "Power BI",
+            "required": true,
+            "options": [
+              "Power BI",
+              "CSV",
+              "Snowflake Table"
+            ]
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Run",
+            "required": true,
+            "options": [
+              "Run",
+              "Ready",
+              "Failed"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.report.exported",
@@ -402,7 +1299,53 @@ const moduleConfigs = {
         "idPrefix": "EXP",
         "rowDescription": "Report export",
         "rowStatus": "Exported",
-        "owner": "Analytics"
+        "owner": "Analytics",
+        "fields": [
+          {
+            "name": "exportId",
+            "label": "Export ID",
+            "type": "text",
+            "default": "EXP-AUTO",
+            "required": true
+          },
+          {
+            "name": "reportName",
+            "label": "Report Name",
+            "type": "text",
+            "default": "Supplier performance",
+            "required": true
+          },
+          {
+            "name": "format",
+            "label": "Format",
+            "type": "select",
+            "default": "CSV",
+            "required": true,
+            "options": [
+              "CSV",
+              "XLSX",
+              "PDF"
+            ]
+          },
+          {
+            "name": "destination",
+            "label": "Destination",
+            "type": "text",
+            "default": "SharePoint Reports",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Exported",
+            "required": true,
+            "options": [
+              "Exported",
+              "Failed"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.analytics.snapshot.created",
@@ -410,7 +1353,54 @@ const moduleConfigs = {
         "idPrefix": "SNAP",
         "rowDescription": "Analytics snapshot",
         "rowStatus": "Created",
-        "owner": "Data Engineering"
+        "owner": "Data Engineering",
+        "fields": [
+          {
+            "name": "snapshotId",
+            "label": "Snapshot ID",
+            "type": "text",
+            "default": "SNAP-AUTO",
+            "required": true
+          },
+          {
+            "name": "subjectArea",
+            "label": "Subject Area",
+            "type": "select",
+            "default": "Finance",
+            "required": true,
+            "options": [
+              "Finance",
+              "Procurement",
+              "Inventory",
+              "Operations"
+            ]
+          },
+          {
+            "name": "asOfDate",
+            "label": "As Of Date",
+            "type": "date",
+            "default": "",
+            "required": true
+          },
+          {
+            "name": "warehouse",
+            "label": "Target Warehouse",
+            "type": "text",
+            "default": "Snowflake MARTS_DEV",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Published"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.reconciliation.reported",
@@ -418,14 +1408,56 @@ const moduleConfigs = {
         "idPrefix": "REC",
         "rowDescription": "Reconciliation run",
         "rowStatus": "Run",
-        "owner": "Controller"
+        "owner": "Controller",
+        "fields": [
+          {
+            "name": "reconciliationId",
+            "label": "Reconciliation ID",
+            "type": "text",
+            "default": "REC-AUTO",
+            "required": true
+          },
+          {
+            "name": "sourceSystem",
+            "label": "Source System",
+            "type": "text",
+            "default": "ERP Subledger",
+            "required": true
+          },
+          {
+            "name": "targetSystem",
+            "label": "Target System",
+            "type": "text",
+            "default": "General Ledger",
+            "required": true
+          },
+          {
+            "name": "period",
+            "label": "Period",
+            "type": "text",
+            "default": "2026-06",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Run",
+            "required": true,
+            "options": [
+              "Run",
+              "Exception",
+              "Balanced"
+            ]
+          }
+        ]
       }
     ]
   },
   "administration": {
     "title": "Administration",
     "eyebrow": "Users, security, integrations, data lake",
-    "description": "Configure ERP roles, integration settings, approval policy, audit evidence, and data lake telemetry.",
+    "description": "Configure roles, integrations, audit evidence, approval policy, and data lake telemetry.",
     "idPrefix": "ADM",
     "owner": "System Administrator",
     "rows": [
@@ -461,7 +1493,56 @@ const moduleConfigs = {
         "idPrefix": "USR",
         "rowDescription": "ERP user account",
         "rowStatus": "Created",
-        "owner": "System Administrator"
+        "owner": "System Administrator",
+        "fields": [
+          {
+            "name": "userId",
+            "label": "User ID",
+            "type": "text",
+            "default": "USR-AUTO",
+            "required": true
+          },
+          {
+            "name": "fullName",
+            "label": "Full Name",
+            "type": "text",
+            "default": "ERP Controller",
+            "required": true
+          },
+          {
+            "name": "email",
+            "label": "Email",
+            "type": "email",
+            "default": "controller@meridian.example",
+            "required": true
+          },
+          {
+            "name": "role",
+            "label": "Role",
+            "type": "select",
+            "default": "Controller",
+            "required": true,
+            "options": [
+              "Controller",
+              "Buyer",
+              "Inventory Manager",
+              "Operations Planner",
+              "System Administrator"
+            ]
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Active",
+              "Disabled"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.admin.role.updated",
@@ -469,7 +1550,41 @@ const moduleConfigs = {
         "idPrefix": "ROLE",
         "rowDescription": "Role permission update",
         "rowStatus": "Updated",
-        "owner": "System Administrator"
+        "owner": "System Administrator",
+        "fields": [
+          {
+            "name": "roleId",
+            "label": "Role ID",
+            "type": "text",
+            "default": "ROLE-CONTROLLER",
+            "required": true
+          },
+          {
+            "name": "roleName",
+            "label": "Role Name",
+            "type": "text",
+            "default": "Controller",
+            "required": true
+          },
+          {
+            "name": "permissions",
+            "label": "Permissions",
+            "type": "textarea",
+            "default": "finance.manage, reports.view, approvals.approve",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Updated",
+            "required": true,
+            "options": [
+              "Updated",
+              "Pending Review"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.admin.integration.created",
@@ -477,7 +1592,55 @@ const moduleConfigs = {
         "idPrefix": "INT",
         "rowDescription": "Integration connection",
         "rowStatus": "Created",
-        "owner": "Data Engineering"
+        "owner": "Data Engineering",
+        "fields": [
+          {
+            "name": "integrationId",
+            "label": "Integration ID",
+            "type": "text",
+            "default": "INT-AUTO",
+            "required": true
+          },
+          {
+            "name": "systemName",
+            "label": "System Name",
+            "type": "text",
+            "default": "Snowflake",
+            "required": true
+          },
+          {
+            "name": "integrationType",
+            "label": "Integration Type",
+            "type": "select",
+            "default": "Analytics Feed",
+            "required": true,
+            "options": [
+              "Analytics Feed",
+              "API",
+              "File Export",
+              "Webhook"
+            ]
+          },
+          {
+            "name": "endpoint",
+            "label": "Endpoint/Target",
+            "type": "text",
+            "default": "MARTS_DEV.ERP",
+            "required": true
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Created",
+            "required": true,
+            "options": [
+              "Created",
+              "Testing",
+              "Active"
+            ]
+          }
+        ]
       },
       {
         "eventType": "erp.admin.audit.exported",
@@ -485,7 +1648,59 @@ const moduleConfigs = {
         "idPrefix": "AUD",
         "rowDescription": "Audit evidence export",
         "rowStatus": "Exported",
-        "owner": "Auditor"
+        "owner": "Auditor",
+        "fields": [
+          {
+            "name": "exportId",
+            "label": "Export ID",
+            "type": "text",
+            "default": "AUD-AUTO",
+            "required": true
+          },
+          {
+            "name": "dateRange",
+            "label": "Date Range",
+            "type": "text",
+            "default": "June 2026",
+            "required": true
+          },
+          {
+            "name": "scope",
+            "label": "Scope",
+            "type": "select",
+            "default": "All ERP Events",
+            "required": true,
+            "options": [
+              "All ERP Events",
+              "Finance",
+              "Procurement",
+              "Security"
+            ]
+          },
+          {
+            "name": "format",
+            "label": "Format",
+            "type": "select",
+            "default": "JSON",
+            "required": true,
+            "options": [
+              "JSON",
+              "CSV",
+              "PDF"
+            ]
+          },
+          {
+            "name": "status",
+            "label": "Status",
+            "type": "select",
+            "default": "Exported",
+            "required": true,
+            "options": [
+              "Exported",
+              "Failed"
+            ]
+          }
+        ]
       }
     ]
   }
@@ -575,10 +1790,12 @@ function statusTone(status = "") {
     normalized.includes("active") ||
     normalized.includes("confirmed") ||
     normalized.includes("approved") ||
-    normalized.includes("pass") ||
+    normalized.includes("verified") ||
     normalized.includes("posted") ||
     normalized.includes("published") ||
-    normalized.includes("completed")
+    normalized.includes("completed") ||
+    normalized.includes("exported") ||
+    normalized.includes("refreshed")
   ) return "good";
 
   if (
@@ -589,7 +1806,10 @@ function statusTone(status = "") {
     normalized.includes("capa") ||
     normalized.includes("pending") ||
     normalized.includes("needs") ||
-    normalized.includes("created")
+    normalized.includes("created") ||
+    normalized.includes("requested") ||
+    normalized.includes("flagged") ||
+    normalized.includes("escalated")
   ) return "warning";
 
   return "neutral";
@@ -655,18 +1875,232 @@ function DataTable({ rows }) {
   );
 }
 
-function createActionRow(action, moduleKey, moduleConfig) {
-  const timestamp = new Date();
-  const id = makeId(action.idPrefix || moduleConfig.idPrefix || moduleKey.toUpperCase());
+function initialValuesFor(action) {
+  return Object.fromEntries(
+    (action.fields || []).map((field) => {
+      if (field.type === "date" && !field.default) {
+        return [field.name, new Date().toISOString().slice(0, 10)];
+      }
+
+      return [field.name, field.default ?? ""];
+    })
+  );
+}
+
+function ModalField({ field, value, onChange }) {
+  const fieldId = `field-${field.name}`;
+
+  if (field.type === "textarea") {
+    return (
+      <label className="modal-field" htmlFor={fieldId}>
+        <span>{field.label}</span>
+        <textarea
+          id={fieldId}
+          required={field.required}
+          value={value}
+          onChange={(event) => onChange(field.name, event.target.value)}
+        />
+      </label>
+    );
+  }
+
+  if (field.type === "select") {
+    return (
+      <label className="modal-field" htmlFor={fieldId}>
+        <span>{field.label}</span>
+        <select
+          id={fieldId}
+          required={field.required}
+          value={value}
+          onChange={(event) => onChange(field.name, event.target.value)}
+        >
+          {(field.options || []).map((option) => (
+            <option key={option} value={option}>{option}</option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  return (
+    <label className="modal-field" htmlFor={fieldId}>
+      <span>{field.label}</span>
+      <input
+        id={fieldId}
+        type={field.type || "text"}
+        required={field.required}
+        value={value}
+        onChange={(event) => onChange(field.name, event.target.value)}
+      />
+    </label>
+  );
+}
+
+function ActionFormModal({ formState, onClose, onSubmit }) {
+  const [values, setValues] = useState({});
+
+  useEffect(() => {
+    if (formState?.action) {
+      setValues(initialValuesFor(formState.action));
+    }
+  }, [formState]);
+
+  if (!formState) {
+    return null;
+  }
+
+  const { moduleConfig, action } = formState;
+
+  function updateValue(name, value) {
+    setValues((current) => ({
+      ...current,
+      [name]: value
+    }));
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    onSubmit(values);
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <section className="modal-card" role="dialog" aria-modal="true" aria-label={action.label}>
+        <div className="modal-header">
+          <div>
+            <p className="eyebrow">{moduleConfig.title}</p>
+            <h2>{action.label}</h2>
+            <span>Review and edit the data before creating the worklist row and data lake event.</span>
+          </div>
+
+          <button className="ghost-button" type="button" onClick={onClose}>Close</button>
+        </div>
+
+        <form onSubmit={submit}>
+          <div className="modal-grid">
+            {(action.fields || []).map((field) => (
+              <ModalField
+                key={field.name}
+                field={field}
+                value={values[field.name] ?? ""}
+                onChange={updateValue}
+              />
+            ))}
+          </div>
+
+          <div className="modal-actions">
+            <button className="ghost-button" type="button" onClick={onClose}>Cancel</button>
+            <button type="submit">Submit {action.label}</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function createActionRow(action, moduleKey, moduleConfig, values) {
+  const idCandidate =
+    values.journalId ||
+    values.invoiceNumber ||
+    values.taskId ||
+    values.receiptId ||
+    values.requisitionId ||
+    values.poNumber ||
+    values.vendorId ||
+    values.itemNumber ||
+    values.adjustmentId ||
+    values.transferId ||
+    values.countId ||
+    values.workOrderId ||
+    values.qualityIssueId ||
+    values.maintenanceId ||
+    values.planId ||
+    values.reportId ||
+    values.exportId ||
+    values.snapshotId ||
+    values.reconciliationId ||
+    values.userId ||
+    values.roleId ||
+    values.integrationId ||
+    values.auditId ||
+    values.donorCaseId ||
+    values.consentId ||
+    values.screeningId ||
+    values.eligibilityId ||
+    values.deferralId ||
+    values.evidenceId ||
+    values.appointmentId ||
+    values.vendorWindowId ||
+    values.followUpId ||
+    values.reviewId ||
+    values.dispositionId ||
+    values.labReadinessId ||
+    values.escalationId ||
+    values.deviationId ||
+    values.capaId ||
+    values.releaseId ||
+    values.requestId ||
+    values.exceptionId ||
+    values.collectionId ||
+    values.accessReviewId;
+
+  const id = String(idCandidate || "").trim() && !String(idCandidate).includes("AUTO")
+    ? String(idCandidate).trim()
+    : makeId(action.idPrefix || moduleConfig.idPrefix || moduleKey.toUpperCase());
+
+  const description =
+    values.description ||
+    values.itemDescription ||
+    values.reportName ||
+    values.taskName ||
+    values.vendorName ||
+    values.itemName ||
+    values.subject ||
+    values.donorDisplayName ||
+    values.referralSource ||
+    values.evidenceType ||
+    values.appointmentType ||
+    values.disposition ||
+    values.auditScope ||
+    values.documentType ||
+    action.rowDescription ||
+    action.label;
+
+  const status =
+    values.status ||
+    values.matchStatus ||
+    values.decision ||
+    values.reviewOutcome ||
+    values.verificationStatus ||
+    values.outcome ||
+    values.readinessStatus ||
+    action.rowStatus ||
+    "Submitted";
+
+  const owner =
+    values.owner ||
+    values.approver ||
+    values.buyer ||
+    values.requester ||
+    values.verifiedBy ||
+    values.reviewer ||
+    values.auditor ||
+    values.assignedTo ||
+    values.requestedFrom ||
+    values.provider ||
+    action.owner ||
+    moduleConfig.owner ||
+    "Operations";
 
   return {
     id,
-    description: action.rowDescription || action.label,
-    status: action.rowStatus || "Created",
-    owner: action.owner || moduleConfig.owner || "Operations",
-    createdAt: timestamp.toISOString(),
+    description,
+    status,
+    owner,
+    createdAt: new Date().toISOString(),
     sourceAction: action.label,
-    sourceEventType: action.eventType
+    sourceEventType: action.eventType,
+    formData: values
   };
 }
 
@@ -852,6 +2286,8 @@ function initialWorklists() {
 function App() {
   const [path, setPath] = useState(getCurrentPath());
   const [worklists, setWorklists] = useState(initialWorklists);
+  const [activeForm, setActiveForm] = useState(null);
+  const [lastSubmission, setLastSubmission] = useState(null);
 
   const key = useMemo(() => pageKey(path), [path]);
 
@@ -876,7 +2312,7 @@ function App() {
 
   useEffect(() => {
     const dateKey = new Date().toISOString().slice(0, 10);
-    const storageKey = `${modulePrefix}-table-snapshot-${dateKey}`;
+    const storageKey = `${modulePrefix}-table-snapshot-forms-v2-${dateKey}`;
 
     if (window.localStorage.getItem(storageKey)) {
       return;
@@ -893,7 +2329,8 @@ function App() {
       aggregateType: "table_snapshot",
       aggregateId: `${modulePrefix}.tables.${dateKey}`,
       tables,
-      tableNames: Object.keys(tables)
+      tableNames: Object.keys(tables),
+      schemaVersion: "forms-v2"
     });
 
     window.localStorage.setItem(storageKey, "true");
@@ -909,9 +2346,26 @@ function App() {
     });
   }
 
-  function handleAction(moduleKey, action) {
-    const config = moduleConfigs[moduleKey];
-    const row = createActionRow(action, moduleKey, config);
+  function openActionForm(moduleKey, action) {
+    setActiveForm({
+      moduleKey,
+      moduleConfig: moduleConfigs[moduleKey],
+      action
+    });
+
+    emitDomainEvent(`${modulePrefix}.form.opened`, {
+      aggregateType: "form",
+      aggregateId: action.eventType,
+      module: moduleConfigs[moduleKey].title,
+      action: action.label
+    });
+  }
+
+  function submitActionForm(values) {
+    if (!activeForm) return;
+
+    const { moduleKey, moduleConfig, action } = activeForm;
+    const row = createActionRow(action, moduleKey, moduleConfig, values);
 
     setWorklists((current) => ({
       ...current,
@@ -921,8 +2375,9 @@ function App() {
     emitDomainEvent(action.eventType, {
       aggregateType: moduleKey,
       aggregateId: row.id,
-      module: config.title,
+      module: moduleConfig.title,
       action: action.label,
+      formData: values,
       row
     });
 
@@ -930,8 +2385,18 @@ function App() {
       aggregateType: "table",
       aggregateId: `${modulePrefix}.${moduleKey}.${row.id}`,
       table: moduleKey,
-      row
+      row,
+      formData: values,
+      schemaVersion: "forms-v2"
     });
+
+    setLastSubmission({
+      module: moduleConfig.title,
+      action: action.label,
+      rowId: row.id
+    });
+
+    setActiveForm(null);
   }
 
   let content = <DashboardPage worklists={worklists} />;
@@ -942,13 +2407,13 @@ function App() {
         moduleKey={key}
         config={moduleConfigs[key]}
         rows={worklists[key] || []}
-        onAction={handleAction}
+        onAction={openActionForm}
       />
     );
   }
 
   if (key === "administration") {
-    content = <AdministrationPage worklists={worklists} onAction={handleAction} />;
+    content = <AdministrationPage worklists={worklists} onAction={openActionForm} />;
   }
 
   return (
@@ -958,10 +2423,10 @@ function App() {
       <div className={`${classPrefix}-shell`}>
         <aside className={`${classPrefix}-sidebar`}>
           <div className={`${classPrefix}-product`}>
-            <span className={`${classPrefix}-product-mark`}>{"E"}</span>
+            <span className={`${classPrefix}-product-mark`}>E</span>
             <div>
               <strong>{appName}</strong>
-              <small>{"Finance & Operations"}</small>
+              <small>Finance & Operations</small>
             </div>
           </div>
 
@@ -986,9 +2451,22 @@ function App() {
         </aside>
 
         <main className={`${classPrefix}-main`}>
+          {lastSubmission && (
+            <div className="submission-toast">
+              <strong>{lastSubmission.action} submitted</strong>
+              <span>{lastSubmission.module} row {lastSubmission.rowId} was added and written to the data lake event stream.</span>
+            </div>
+          )}
+
           {content}
         </main>
       </div>
+
+      <ActionFormModal
+        formState={activeForm}
+        onClose={() => setActiveForm(null)}
+        onSubmit={submitActionForm}
+      />
     </>
   );
 }
