@@ -33,3 +33,8 @@ app/frontend/.vite/
 *.sqlite3
 *.db
 *.local
+
+artifacts/
+metadata/
+node_modules/
+deprecated/
