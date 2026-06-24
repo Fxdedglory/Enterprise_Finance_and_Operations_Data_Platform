@@ -9,4 +9,4 @@ pyarrow>=16.0.0,<23.0.0
 azure-identity>=1.17.0,<2.0.0
 azure-storage-blob>=12.20.0,<13.0.0
 pytest>=9.0.3,<10.0.0
-ruff>=0.8.0,<1.0.0
+ruff>=0.15.19,<1.0.0
